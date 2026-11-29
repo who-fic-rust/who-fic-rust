@@ -1,5 +1,8 @@
 #!/bin/sh
-# Line coverage with cargo-tarpaulin.
+# Line coverage with cargo-llvm-cov (cargo install cargo-llvm-cov).
+# HTML report: target/llvm-cov/html/
 set -eu
+IGNORE='/\.cargo/registry/|/rustc/'
 cd "$(dirname "$0")/.."
-cargo tarpaulin --workspace
+cargo llvm-cov --workspace --ignore-filename-regex "$IGNORE" --html --output-dir target/llvm-cov
+cargo llvm-cov report --ignore-filename-regex "$IGNORE"
