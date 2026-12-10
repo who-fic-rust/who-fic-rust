@@ -324,3 +324,25 @@ async fn linearization_search_hits_linearization_search_endpoint() {
 
     assert!(results.destination_entities.is_empty());
 }
+
+/// Post-quantum key exchange (spec/post-quantum-cryptography, rules 3 and 9):
+/// the TLS provider this crate installs must *prefer* the hybrid
+/// X25519MLKEM768 group, not merely offer it. Fails if the `prefer-post-quantum`
+/// feature is dropped or the provider changes.
+#[test]
+fn tls_provider_prefers_post_quantum_hybrid() {
+    let provider = rustls::crypto::aws_lc_rs::default_provider();
+    let first = provider
+        .kx_groups
+        .first()
+        .map(|group| group.name())
+        .expect("the provider offers at least one key-exchange group");
+    assert_eq!(first, rustls::NamedGroup::X25519MLKEM768);
+}
+
+/// Building the default client must not panic (it installs the TLS provider).
+#[test]
+fn default_client_builds_with_aws_lc_rs() {
+    let _client = IcdApiClient::builder("id", "secret").build();
+    assert!(rustls::crypto::CryptoProvider::get_default().is_some());
+}

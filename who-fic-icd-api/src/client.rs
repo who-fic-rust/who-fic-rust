@@ -410,9 +410,11 @@ impl IcdApiClientBuilder {
     /// ```
     pub fn build(self) -> IcdApiClient {
         let http = self.http_client.unwrap_or_else(|| {
-            // reqwest is built with `rustls-no-provider`; install the `ring`
-            // provider (an Err only means one is already installed).
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            // Install the aws-lc-rs provider, whose default key-exchange
+            // groups put the post-quantum hybrid X25519MLKEM768 first. This
+            // matters only when another dependency links a second provider;
+            // an Err only means a process-wide provider is already installed.
+            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
             reqwest::Client::default()
         });
         IcdApiClient {

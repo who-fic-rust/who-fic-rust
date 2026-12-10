@@ -160,6 +160,12 @@ pointing at a local mock server), an optional pre-built
 `.http_client(reqwest::Client)` (so callers can share a connection pool /
 configure proxies / TLS), and `.build()`.
 
+`.build()` without `http_client` installs the `rustls` `aws-lc-rs` crypto
+provider (if no process-wide provider is installed yet) and builds
+`reqwest::Client::default()`. TLS 1.3 then prefers the post-quantum hybrid
+`X25519MLKEM768`; see "Cryptography" in [architecture.md](architecture.md).
+The crate never links `ring`.
+
 This crate has no `[features]` table — `serde` is a required dependency
 (the client cannot function without deserializing WHO's JSON), unlike the
 optional-`serde` convention elsewhere in the workspace.

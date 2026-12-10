@@ -13,6 +13,14 @@ crates with their own independent version.
 
 ### Changed
 
+- `who-fic-icd-api`: TLS uses the `rustls` `aws-lc-rs` provider with
+  `prefer-post-quantum`, so TLS 1.3 connections prefer the hybrid
+  `X25519MLKEM768` key exchange (spec/post-quantum-cryptography). This
+  reverses the 0.2.1 move to `ring`, which has no post-quantum group;
+  `deny.toml` now bans `ring`. Building needs a C compiler (`aws-lc-sys`).
+- Dependencies refreshed under a two-day minimum publish age: `serde`
+  requirement 1.0.228 (1.0.229 was yanked), `serde_json` 1.0.157,
+  `rustls` 0.23.48.
 - License option `CC-BY-NC-SA-4.0` replaced by `CC-BY-SA-4.0` (Attribution-ShareAlike 4.0 International). The other six licenses are unchanged.
 
 ## who-fic* [0.5.0], who-fic-linearization [0.3.0], who-fic-icd-api [0.2.1] - 2026-11-24

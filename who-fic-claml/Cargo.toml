@@ -13,7 +13,7 @@ authors.workspace = true
 
 [dependencies]
 quick-xml = "0.41.0"
-serde = { version = "1.0.229", features = ["derive"], optional = true }
+serde = { version = "1.0.228", features = ["derive"], optional = true }
 
 [features]
 serde = ["dep:serde"]

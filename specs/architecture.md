@@ -217,9 +217,10 @@ Umbrella crate `who-fic`:
     typed-code convenience methods — the one intra-workspace hard
     dependency outside the umbrella), `reqwest` (`default-features =
     false`, features `json` + `rustls`; the `rustls` backend links no
-    OpenSSL — its `rustls-native-certs` transitively pulls
-    `openssl-probe`, which only *locates* system CA certificates),
-    `serde`/`serde_json`, and `tokio`
+    OpenSSL, and its certificate verifier `rustls-platform-verifier` uses
+    the operating system's trust store), `rustls` (directly, only to
+    enable the `aws_lc_rs` provider's `prefer-post-quantum` feature —
+    see "Cryptography" below), `serde`/`serde_json`, and `tokio`
     (the `sync` feature only, for the token cache's `Mutex`; it does not
     bundle a runtime — callers supply their own; `rt-multi-thread`/`macros`
     are dev-dependency-only, for tests and examples), because it is the
@@ -229,6 +230,35 @@ Umbrella crate `who-fic`:
 - Dependency versions are checked to be current (`cargo update
   --dry-run`) and audited (`cargo audit`, `cargo deny check` against
   `deny.toml`) — see "CI" below.
+
+## Cryptography
+
+Follows [`spec/post-quantum-cryptography`](../spec/post-quantum-cryptography/index.md).
+The workspace implements no cryptography of its own. Inventory (rule 11 —
+`cargo deny check` fails if a banned provider returns):
+
+| Use | Where | Library | Algorithm | At risk |
+|---|---|---|---|---|
+| HTTPS to WHO's token endpoint and ICD-API | `who-fic-icd-api` (`IcdApiClientBuilder::build`) | `reqwest` 0.13 → `rustls` 0.23 with the `aws-lc-rs` provider | TLS 1.3 key exchange: hybrid `X25519MLKEM768` preferred, classical groups kept for old peers; TLS 1.2 allowed | Key exchange: mitigated by the hybrid |
+| Server certificate verification | same | `rustls-platform-verifier` | Whatever the WHO server's certificate uses (RSA/ECDSA) | Later; owned by WHO |
+| OAuth2 client secret and bearer token | same | sent inside the TLS connection; not hashed or stored on disk | — | Only via the TLS connection |
+
+Rules this workspace enforces:
+
+- **`ring` is banned** in `deny.toml`: it has no post-quantum group, and a
+  dependency that selects it removes the hybrid silently.
+- `who-fic-icd-api` enables `rustls`'s `aws_lc_rs` + `prefer-post-quantum`
+  features and installs the `aws-lc-rs` provider in
+  `IcdApiClientBuilder::build` (an existing process-wide provider wins). A
+  test asserts the provider's first key-exchange group is `X25519MLKEM768`.
+- No group or curve list is pinned in code. A caller who supplies their own
+  `reqwest::Client` via `IcdApiClientBuilder::http_client` owns its TLS
+  configuration.
+- No document here claims the crates are "quantum-safe". The negotiated
+  group with WHO's live servers has not been measured from this workspace
+  (no credentials); `openssl s_client -connect id.who.int:443 -tls1_3
+  -groups X25519MLKEM768` checks the server side.
+- The other six crates do no networking and no cryptography.
 
 ## Testing
 
