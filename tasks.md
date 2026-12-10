@@ -533,6 +533,22 @@ docs already promised, adding no new API surface.
       two days after them for `who-fic` and `who-fic-icd-api` — unless the
       maintainer decides otherwise (see `AGENTS/release.md`).
 
+## Work in progress (handoff, 2026-12-10)
+
+- Done this session: P0 (WHO content removed), P1-02 (ICD-11 grammars),
+  dependency/PQC update, audits triaged. All on `main`; GitHub CI green at
+  `8a161a5`.
+- Next: P1-01 (ICF body-structure qualifiers), then P1-03, P1-04 below.
+- Publishing: `who-fic-linearization` 0.3.2 and `who-fic-claml` 0.2.2 are
+  live. From 2026-12-12 publish `who-fic-icd`, `-icf`, `-ichi` 0.5.1; two
+  days later `who-fic` 0.5.1 and `who-fic-icd-api` 0.2.2 (see Phase 18 and
+  `AGENTS/release.md`). 0.5.1 now includes the P1-02 breaking change.
+- Codeberg push fails with `Permission denied (publickey)` since
+  2026-12-10 17:25; GitHub, GitLab and Codefloe are current. Maintainer to
+  check the SSH key, then `git push origin main`.
+- Optional: yank `who-fic-linearization` 0.3.1 and `who-fic-claml` 0.2.1
+  (they contain WHO titles); maintainer's decision.
+
 ## Audit follow-ups (2026-12-10)
 
 Assessed from two external audits, then removed from `docs/audits/`:
