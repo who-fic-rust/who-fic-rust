@@ -128,11 +128,34 @@ who-fic-rust/ (virtual workspace)
   entries carry their own code, `iter()`/`IntoIterator` in ascending order)
   — see `specs/architecture.md`'s "Data-loading index conventions".
 
+## Security and cryptography
+
+- `who-fic-icd-api` is the only crate that does networking or cryptography.
+  TLS is `rustls` with the `aws-lc-rs` provider and `prefer-post-quantum`,
+  so TLS 1.3 prefers the hybrid `X25519MLKEM768`
+  (`spec/post-quantum-cryptography/index.md`; inventory in
+  `specs/architecture.md` "Cryptography"). `deny.toml` bans `ring`; do not
+  reintroduce it.
+- Vulnerability reports go through GitHub private vulnerability reporting
+  (`SECURITY.md`).
+- New dependency versions must be at least two days old (the maintainer's
+  cargo `global-min-publish-age`). If `cargo update` refuses a too-new or
+  yanked version, lower the requirement rather than overriding the policy.
+
+## Benchmarks and coverage
+
+- `make test-benchmarks` (`bin/test-benchmarks`): criterion benches in
+  `who-fic/benches/parse.rs`.
+- `make test-coverage` (`bin/test-coverage`): `cargo-llvm-cov`, HTML in
+  `target/llvm-cov/html/`.
+- `make ci-minimum-supported-rust-version`: check and test on Rust N-2
+  (the MSRV) and N-1.
+
 ## Deeper topics
 
 - **[AGENTS/release.md](AGENTS/release.md)** — the actual publish
   process: version bumping, dry-run, the chicken-and-egg dependency
-  ordering, pushing to three git remotes, verifying CI after.
+  ordering, pushing to four git remotes, verifying CI after.
 - **[AGENTS/testing.md](AGENTS/testing.md)** — testing conventions per
   crate kind (pure parsers, format parsers, network clients), the
   `wiremock` pattern for `who-fic-icd-api`, property testing.

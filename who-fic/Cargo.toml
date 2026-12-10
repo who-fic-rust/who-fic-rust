@@ -29,9 +29,16 @@ who-fic-ichi = { workspace = true, optional = true }
 name = "who-fic-readme"
 path = "examples/readme.rs"
 
+[[bench]]
+name = "parse"
+harness = false
+required-features = ["icd", "icf", "ichi"]
+
 [dev-dependencies]
+# Benchmarks only (benches/parse.rs; `make test-benchmarks`).
+criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 serde_json = "1.0.157"
-# For the serde feature-forwarding regression tests (tests/serde_forwarding.rs):
+# For the serde feature-forwarding regression tests (tests/main/serde_forwarding.rs):
 # the same crate instances the `linearization`/`claml` features activate, so
 # the tests can name the parser types the umbrella doesn't re-export.
 who-fic-linearization = { workspace = true }

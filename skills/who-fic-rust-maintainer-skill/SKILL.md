@@ -6,7 +6,7 @@ description: Maintain the who-fic-rust Cargo workspace (who-fic, who-fic-icd, wh
 # who-fic-rust-maintainer-skill - changing this repository
 
 Canonical: `AGENTS.md` (read first), then `AGENTS/lessons.md` before multi-crate changes, `AGENTS/testing.md`, `AGENTS/release.md`.
-Note: there is no `CLAUDE.md` in this repo even though `README.md` mentions one; `AGENTS.md` is the entry point.
+There is no `CLAUDE.md`; `AGENTS.md` is the entry point. `llms.txt` / `llms.json` summarize the project for AI tools.
 
 ## The hard constraint
 
@@ -17,14 +17,14 @@ in `specs/architecture.md`.
 ## Spec-driven
 
 Two spec locations: `specs/` (`index.md`, `architecture.md`, one file per crate such as `who-fic-icd.md`) is the authoritative behavior spec;
-`spec/` (`index.md`, `licenses/`, `rust-checked-arithmetic/`) is repository policy. Check the spec before implementing; update it with the code; after
+`spec/` (`index.md`, `licenses/`, `rust-checked-arithmetic/`, `post-quantum-cryptography/`, `lessons/`) is repository policy. Check the spec before implementing; update it with the code; after
 implementing, verify signatures, error variants, feature names and examples still match. A new crate gets `specs/<crate>.md` first and an entry in
 `specs/index.md`. `plan.md` (goals, phases) and `tasks.md` (shipped and queued, "Published" sections) are updated alongside.
 
 ## Layout
 
-Virtual workspace (`Cargo.toml`, resolver 3, edition 2024, `rust-version` 1.98, toolchain pinned 1.100.0 in `rust-toolchain.toml`), crates are top-level dirs:
-`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, `who-fic-claml`, `who-fic-icd-api`. Also `docs/audits`, `bin/`
+Virtual workspace (`Cargo.toml`, resolver 3, edition 2024, `rust-version` 1.98, toolchain pinned 1.100.1 in `rust-toolchain.toml`), crates are top-level dirs:
+`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, `who-fic-claml`, `who-fic-icd-api`. Also `bin/`
 (`test-benchmarks`, `test-coverage`, `make-ci-minimum-supported-rust-version`), `Makefile` (same three targets), `deny.toml`, `clippy.toml`,
 `.config/nextest.toml`, `.github/workflows/ci.yml`. Lockstep version = `[workspace.package].version` (who-fic, -icd, -icf, -ichi, currently 0.5.0, with matching
 `[workspace.dependencies]` constraints); the other three crates carry their own `version`.
@@ -61,11 +61,14 @@ Prereqs: maintainer's `cargo login`, clean tree (never `--allow-dirty`), `gh aut
 `cargo semver-checks check-release -p <crate> --baseline-version <last>` first. Publish in dependency order, letting each land before the next
 (dry-run of a dependent fails until its sibling deps are live): `who-fic-linearization`, `who-fic-claml`, then `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`
 (dry-run each first), last `who-fic`; `who-fic-icd-api` depends on `who-fic-icd`. Afterwards confirm with `cargo info <crate>` run outside the workspace, record in
-`tasks.md`/`CHANGELOG.md`, `git push origin main` (origin pushes to GitHub, Codeberg and GitLab), then confirm CI green with `gh run list/view --repo who-fic-rust/who-fic-rust`.
+`tasks.md`/`CHANGELOG.md`, `git push origin main` (origin pushes to GitHub, GitLab, Codeberg and Codefloe), then confirm CI green with `gh run list/view --repo who-fic-rust/who-fic-rust`.
 
 ## Pitfalls
 
 - Harmonize shared shapes across crates (four independently built `Index` types once drifted; see `AGENTS/lessons.md`).
 - Per-crate README install snippets drift from the workspace version; check every `who-fic*/README.md` and `TUTORIAL.md` when bumping a minor version.
 - Do not claim CI green from local runs; read the actual run.
+- TLS in `who-fic-icd-api` is rustls + `aws-lc-rs` with `prefer-post-quantum`; `deny.toml` bans `ring` (`spec/post-quantum-cryptography`).
+- Dependency versions must be two days old (cargo `global-min-publish-age`); lower a requirement instead of overriding when `cargo update` refuses.
+- External audits land in `docs/audits/`; assess them into `tasks.md` in priority order, then delete them.
 - Other sessions share the checkout and leave uncommitted work; branch before editing, no bare stash.

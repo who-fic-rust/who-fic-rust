@@ -111,3 +111,13 @@ hand-wave (e.g. the TSV's BOM, its Excel-style quoting inside a
 tab-delimited file, the exact `codeinfo` response shape). Prefer this over
 confident-sounding paraphrase, especially for anything a test fixture or
 type definition will encode as fact.
+
+## The TLS provider flipped twice (2026-11 → 2026-12)
+
+`who-fic-icd-api` moved from `aws-lc-rs` to `ring` in 0.2.1, then back to
+`aws-lc-rs` once `spec/post-quantum-cryptography` landed: `ring` has no
+post-quantum key exchange, and the downgrade was silent (connections still
+succeeded). **Do instead**: before changing a cryptographic dependency, read
+`spec/post-quantum-cryptography/index.md` and the "Cryptography" inventory
+in `specs/architecture.md`. `deny.toml` now bans `ring`, and a test asserts
+the preferred key-exchange group, so the next flip fails CI.

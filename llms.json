@@ -1,0 +1,79 @@
+{
+  "name": "who-fic-rust",
+  "description": "Rust crates for the WHO Family of International Classifications: ICD-10, ICD-11, ICF and ICHI code parsing and validation, parsers for WHO export formats (linearization TSV, ClaML XML), and an async WHO ICD-API client. No WHO classification content is embedded.",
+  "repository": "https://github.com/who-fic-rust/who-fic-rust",
+  "license": "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0",
+  "language": "Rust",
+  "rust_version": "1.98",
+  "crates": [
+    {
+      "name": "who-fic",
+      "description": "Umbrella crate: ICD + ICF + ICHI behind features icd/icf/ichi (default), serde, claml, linearization",
+      "version_requirement": "0.5",
+      "docs": "https://docs.rs/who-fic",
+      "crates_io": "https://crates.io/crates/who-fic"
+    },
+    {
+      "name": "who-fic-icd",
+      "description": "ICD-10 and ICD-11 code types (modules icd10, icd11), clusters, optional data-loading indexes",
+      "version_requirement": "0.5",
+      "docs": "https://docs.rs/who-fic-icd",
+      "crates_io": "https://crates.io/crates/who-fic-icd"
+    },
+    {
+      "name": "who-fic-icf",
+      "description": "ICF code types, components, qualifiers",
+      "version_requirement": "0.5",
+      "docs": "https://docs.rs/who-fic-icf",
+      "crates_io": "https://crates.io/crates/who-fic-icf"
+    },
+    {
+      "name": "who-fic-ichi",
+      "description": "ICHI code types: Target.Action.Means axes and extension codes",
+      "version_requirement": "0.5",
+      "docs": "https://docs.rs/who-fic-ichi",
+      "crates_io": "https://crates.io/crates/who-fic-ichi"
+    },
+    {
+      "name": "who-fic-linearization",
+      "description": "Parser for WHO's tab-separated linearization export (ICD-11, ICF, ICHI)",
+      "version_requirement": "0.3",
+      "docs": "https://docs.rs/who-fic-linearization",
+      "crates_io": "https://crates.io/crates/who-fic-linearization"
+    },
+    {
+      "name": "who-fic-claml",
+      "description": "Parser for ClaML XML (ICD-10)",
+      "version_requirement": "0.2",
+      "docs": "https://docs.rs/who-fic-claml",
+      "crates_io": "https://crates.io/crates/who-fic-claml"
+    },
+    {
+      "name": "who-fic-icd-api",
+      "description": "Async client for the live WHO ICD-API (OAuth2, TLS via rustls + aws-lc-rs)",
+      "version_requirement": "0.2",
+      "docs": "https://docs.rs/who-fic-icd-api",
+      "crates_io": "https://crates.io/crates/who-fic-icd-api"
+    }
+  ],
+  "docs": {
+    "readme": "README.md",
+    "tutorial": "TUTORIAL.md",
+    "faq": "FAQ.md",
+    "specs": "specs/index.md",
+    "changelog": "CHANGELOG.md",
+    "security": "SECURITY.md"
+  },
+  "agents": {
+    "instructions": "AGENTS.md",
+    "skills": [
+      "skills/who-fic-rust-skill/SKILL.md",
+      "skills/who-fic-rust-maintainer-skill/SKILL.md"
+    ],
+    "llms_txt": "llms.txt"
+  },
+  "constraints": [
+    "Never vendor or embed WHO classification content (titles, definitions, full code lists).",
+    "Users supply their own WHO export files or ICD-API credentials."
+  ]
+}

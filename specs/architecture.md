@@ -204,7 +204,8 @@ Umbrella crate `who-fic`:
   better error positions. `who-fic-linearization`'s tab/quote-aware field
   scanner follows the same principle for its (also small, fixed) format.
 - Dev-dependencies may include `proptest` for property tests,
-  `serde_json` for serde round-trip tests, and (in `who-fic-icd-api`
+  `serde_json` for serde round-trip tests, `criterion` (in `who-fic` only,
+  for `benches/parse.rs`, run by `make test-benchmarks`), and (in `who-fic-icd-api`
   only) `wiremock` plus `tokio` with `rt-multi-thread`/`macros` for the
   mock-server tests.
 - Heavier dependencies only in the two crates whose entire purpose requires

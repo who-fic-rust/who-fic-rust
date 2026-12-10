@@ -120,8 +120,8 @@ dependency first, then retry."
 2. Commit any final `tasks.md`/`CHANGELOG.md` updates recording what was
    published.
 
-3. Push to **all three** git remotes (this repo's `origin` is configured
-   to push to GitHub, Codeberg, and GitLab in one `git push`):
+3. Push to **all four** git remotes (this repo's `origin` is configured
+   to push to GitHub, GitLab, Codeberg, and Codefloe in one `git push`):
 
    ```sh
    git push origin main

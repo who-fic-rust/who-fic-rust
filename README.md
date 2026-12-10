@@ -43,8 +43,10 @@ never vendored by these crates — see
   single source of truth for documented behavior)
 - [CHANGELOG.md](CHANGELOG.md)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — for contributors
-- [AGENTS.md](AGENTS.md) (or [CLAUDE.md](CLAUDE.md)) — for AI coding
-  agents working in this repository
+- [SECURITY.md](SECURITY.md) — reporting a vulnerability
+- [AGENTS.md](AGENTS.md) — for AI coding
+  agents working in this repository; [llms.txt](llms.txt) and
+  [llms.json](llms.json) summarize the project for AI tools
 
 ## License
 
