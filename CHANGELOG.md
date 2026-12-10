@@ -11,7 +11,7 @@ crates with their own independent version.
 
 ## [Unreleased]
 
-### Changed
+### Changed (who-fic-linearization 0.3.2 and who-fic-claml 0.2.2 published 2026-12-10)
 
 - Removed WHO classification content from tests, fixtures, examples,
   rustdoc, READMEs and specs: titles, rubric labels, real export rows and
