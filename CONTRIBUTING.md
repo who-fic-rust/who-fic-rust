@@ -79,5 +79,5 @@ WHO's content, so some questions are genuinely out of scope here.
 ## License
 
 By contributing, you agree your contributions are licensed under the same
-dual [MIT](LICENSE-MIT) / [Apache-2.0](LICENSE-APACHE) terms as the rest
-of the project.
+terms as the rest of the project: any one of the licenses listed in
+[LICENSE.md](LICENSE.md), at the recipient's option.

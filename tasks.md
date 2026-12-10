@@ -503,7 +503,8 @@ docs already promised, adding no new API surface.
 
 ## Backlog / future subcrates (not scheduled)
 
-- [ ] Semantic cluster validation for ICD-11 postcoordination (needs WHO data)
+- [ ] Semantic cluster validation for ICD-11 postcoordination (needs WHO data).
+      Start with the release-specific client exercise in the [FerroTERM follow-ups](#ferroterm-follow-ups).
 - [ ] Split `who-fic-icd` into `who-fic-icd-10` / `who-fic-icd-11` if the
       revisions grow enough to justify it
 
@@ -518,3 +519,24 @@ defects:
       `who-fic-icd` without them
 - [ ] Rustdoc examples for `Icd11ClassEntry`'s six accessors (the
       parallel `Icd10ClassEntry` accessors all have them)
+
+### FerroTERM follow-ups
+
+Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohealth/index.md)
+
+- [ ] Specify an explicit local-deployment constructor in `specs/who-fic-icd-api.md`
+      and update the client boundary in `specs/architecture.md`. Verify a local
+      lookup preserves the canonical WHO ID, sends the version and language
+      headers, and makes zero OAuth2 requests. Exercise hosted token reuse too.
+- [ ] Search all preferred ClaML rubrics for the requested language and add a
+      language-selecting ICD-10 index constructor. Specify the missing-title
+      policy and test split rubrics, a French-only class, an absent language
+      and the existing English default.
+- [ ] Check a supported, caller-supplied ICD-10 export for compact subcategories.
+      Record the edition and outcome. If present, specify and test ancestry-based
+      conversion using synthetic classes, including an unrelated morphology
+      code, a malformed parent graph and a collision with a dotted code.
+- [ ] Exercise the existing ICD-11 cluster backlog item with a parsed multi-stem
+      cluster and a named MMS release. Verify encoded separators, decoded axes
+      and an API rejection with wiremock. Record which release data an offline
+      validator would need before proposing one.

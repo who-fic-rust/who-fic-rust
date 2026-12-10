@@ -255,6 +255,20 @@ lockstep 0.3.1 → 0.3.2, `who-fic-claml`/`who-fic-icd-api` 0.1.2 → 0.1.3
 (`who-fic-linearization` untouched at 0.1.2), validated with
 `cargo-semver-checks` and republished in dependency order.
 
+## Proposed improvements from the FerroTERM review
+
+Prioritize an explicit local-deployment mode in `who-fic-icd-api`. WHO
+already supports that deployment, and the client already builds the
+right paths. The missing piece is making OAuth2 specific to the hosted
+mode. Next, let users of the ICD-10 ClaML index choose a title language,
+reusing the language tags the format parser already reads.
+
+Two decisions need more evidence. Confirm compact ICD-10 spellings in a
+supported export before adding hierarchy-aware normalization to the adapter.
+For ICD-11, exercise release-specific cluster resolution through the existing
+client before designing an offline validator. These proposals use the existing
+crate boundaries and caller-supplied data. [FerroTERM assessment](spec/lessons/ferrohealth/index.md) · [Unscheduled backlog](tasks.md#ferroterm-follow-ups)
+
 ## Future subcrates (create when needed, not up front)
 
 - `who-fic-icd-10` / `who-fic-icd-11` — split out only if the revisions grow
