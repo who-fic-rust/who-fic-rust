@@ -11,6 +11,21 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+### Changed (breaking, who-fic-icd 0.5.1)
+
+- ICD-11 grammars now follow WHO's ICD-11 Reference Guide (1.2.4.1, 2.10.2):
+  - `Icd11Code` requires a digit in the third position, so `1AA0` fails
+    with `InvalidCharacter { position: 2 }`.
+  - `ExtensionCode` uses its own flat grammar, `X letter digit` plus 1–3
+    base-34 characters (4–6 characters, no `.`), so `XA9HN5` and WHO's
+    cluster `2C25.Z&XK8G&XA9HN5` parse. Dotted extension strings such as
+    `XA00.6` are now rejected.
+  - `ExtensionCode::stem()` and `subdivision()` are deprecated: `stem()`
+    returns the whole code and `subdivision()` returns `None`. Use
+    `as_str()`.
+  - Both types check the `X` prefix before the shape, so a wrong-prefix
+    error is always `InvalidStructure`.
+
 ### Changed (who-fic-linearization 0.3.2 and who-fic-claml 0.2.2 published 2026-12-10)
 
 - Removed WHO classification content from tests, fixtures, examples,

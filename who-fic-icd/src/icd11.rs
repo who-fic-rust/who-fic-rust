@@ -9,9 +9,10 @@
 //! # Code syntax
 //!
 //! ```text
-//! stem        = chapterchar letter alnum alnum [ "." 1*2alnum ]
-//! chapterchar = digit / letter                  ; identifies the chapter
-//! alnum       = digit / letter
+//! stem        = chapterchar letter digit base34 [ "." 1*2base34 ]
+//! extension   = "X" letter digit 1*3base34       ; 4 to 6 characters, no "."
+//! chapterchar = digit / letter, not "X"          ; identifies the chapter
+//! base34      = digit / letter
 //! letter      = A–Z excluding "I" and "O"        ; excluded to avoid 1/0 confusion
 //! ```
 //!
@@ -20,6 +21,7 @@
 //! - The letters `I` and `O` never appear anywhere in an ICD-11 code.
 //! - The second character is always a letter — this distinguishes ICD-11
 //!   codes from ICD-10 codes (`letter digit digit`) at a glance.
+//! - The third character is always a digit (WHO's "forced number").
 //! - Codes beginning with `X` are [`ExtensionCode`]s, used only in
 //!   postcoordination ([`Cluster`]); [`Icd11Code`] rejects them.
 //!
@@ -149,13 +151,12 @@ impl FromStr for Icd11Code {
     /// assert!(Icd11Code::from_str("XK9J").is_err());
     /// ```
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let canonical = parse_stem_shape(s)?;
-        if canonical.as_bytes()[0] == b'X' {
+        if s.starts_with(['X', 'x']) {
             return Err(Icd11ParseError::InvalidStructure {
                 reason: "codes beginning with 'X' are extension codes; use ExtensionCode::from_str instead",
             });
         }
-        Ok(Icd11Code(canonical))
+        parse_stem_shape(s).map(Icd11Code)
     }
 }
 
@@ -194,7 +195,10 @@ impl<'de> serde::Deserialize<'de> for Icd11Code {
     }
 }
 
-/// An ICD-11 extension code, e.g. `XK9J`.
+/// An ICD-11 extension code, e.g. `XK8G` or `XA9HN5`.
+///
+/// Grammar (WHO ICD-11 Reference Guide, 1.2.4.1 and 2.10.2 examples):
+/// `"X" letter digit 1*3base34` — 4 to 6 characters, no `.`.
 ///
 /// Extension codes (severity, anatomy, temporality, etc.) are used only in
 /// postcoordination — attached to a stem code via `&` in a [`Cluster`] —
@@ -224,33 +228,42 @@ impl ExtensionCode {
         &self.0
     }
 
-    /// Returns the 4-character stem of the extension code (including the
-    /// leading `X`), e.g. `"XK9J"`.
+    /// Returns the whole extension code, e.g. `"XA9HN5"`.
+    ///
+    /// Before 0.5.1 extension codes were parsed with the stem grammar and
+    /// this returned the first four characters. WHO extension codes are
+    /// flat (4 to 6 characters, no `.`), so there is no separate stem.
     ///
     /// ```
+    /// # #![allow(deprecated)]
     /// use who_fic_icd::icd11::ExtensionCode;
     ///
-    /// let ext: ExtensionCode = "XK9J".parse().unwrap();
-    /// assert_eq!(ext.stem(), "XK9J");
+    /// let ext: ExtensionCode = "XA9HN5".parse().unwrap();
+    /// assert_eq!(ext.stem(), "XA9HN5");
     /// ```
+    #[deprecated(
+        since = "0.5.1",
+        note = "extension codes are flat (no stem/subdivision split); use as_str()"
+    )]
     pub fn stem(&self) -> &str {
-        &self.0[0..4]
+        &self.0
     }
 
-    /// Returns the subdivision (the part after the `.`), if present.
+    /// Always `None`: WHO extension codes have no `.` subdivision.
     ///
     /// ```
+    /// # #![allow(deprecated)]
     /// use who_fic_icd::icd11::ExtensionCode;
     ///
-    /// let ext: ExtensionCode = "XK9J.1".parse().unwrap();
-    /// assert_eq!(ext.subdivision(), Some("1"));
+    /// let ext: ExtensionCode = "XA9HN5".parse().unwrap();
+    /// assert_eq!(ext.subdivision(), None);
     /// ```
+    #[deprecated(
+        since = "0.5.1",
+        note = "extension codes have no subdivision; this always returns None"
+    )]
     pub fn subdivision(&self) -> Option<&str> {
-        if self.0.len() > 4 {
-            Some(&self.0[5..])
-        } else {
-            None
-        }
+        None
     }
 }
 
@@ -274,13 +287,15 @@ impl FromStr for ExtensionCode {
     /// assert!(ExtensionCode::from_str("8B20").is_err());
     /// ```
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let canonical = parse_stem_shape(s)?;
-        if canonical.as_bytes()[0] != b'X' {
+        if s.is_empty() {
+            return Err(Icd11ParseError::Empty);
+        }
+        if !s.starts_with(['X', 'x']) {
             return Err(Icd11ParseError::InvalidStructure {
                 reason: "extension codes must begin with 'X'; use Icd11Code::from_str for stem codes",
             });
         }
-        Ok(ExtensionCode(canonical))
+        parse_extension_shape(s).map(ExtensionCode)
     }
 }
 
@@ -319,10 +334,10 @@ impl<'de> serde::Deserialize<'de> for ExtensionCode {
     }
 }
 
-/// Parses the shared `chapterchar letter alnum alnum [ "." 1*2alnum ]`
-/// shape used by both [`Icd11Code`] and [`ExtensionCode`], without
-/// enforcing whether the leading character is or isn't `X`. Returns the
-/// canonical (uppercase) string form.
+/// Parses the stem shape `chapterchar letter digit base34 [ "." 1*2base34 ]`
+/// (WHO ICD-11 Reference Guide 1.2.4.1: a letter in the second position and
+/// a "forced number" in the third). The caller has already rejected an `X`
+/// prefix. Returns the canonical (uppercase) string form.
 fn parse_stem_shape(s: &str) -> Result<String, Icd11ParseError> {
     if s.is_empty() {
         return Err(Icd11ParseError::Empty);
@@ -344,11 +359,13 @@ fn parse_stem_shape(s: &str) -> Result<String, Icd11ParseError> {
     check_letter_no_io(chars[1], 1)?;
     canonical.push(chars[1].to_ascii_uppercase());
 
-    // Positions 2-3: alnum (excluding I/O).
-    for (pos, c) in chars.iter().enumerate().take(4).skip(2) {
-        check_alnum_no_io(*c, pos)?;
-        canonical.push(c.to_ascii_uppercase());
-    }
+    // Position 2: the "forced number", always a digit.
+    check_digit(chars[2], 2)?;
+    canonical.push(chars[2]);
+
+    // Position 3: base 34 (digit or letter, excluding I/O).
+    check_alnum_no_io(chars[3], 3)?;
+    canonical.push(chars[3].to_ascii_uppercase());
 
     if len == 4 {
         return Ok(canonical);
@@ -374,6 +391,36 @@ fn parse_stem_shape(s: &str) -> Result<String, Icd11ParseError> {
         canonical.push(c.to_ascii_uppercase());
     }
     Ok(canonical)
+}
+
+/// Parses the extension-code shape `"X" letter digit 1*3base34` (4 to 6
+/// characters, no `.`). The caller has already checked the `X` prefix and
+/// non-empty input. Returns the canonical (uppercase) string form.
+fn parse_extension_shape(s: &str) -> Result<String, Icd11ParseError> {
+    let chars: Vec<char> = s.chars().collect();
+    let len = chars.len();
+    if !(4..=6).contains(&len) {
+        return Err(Icd11ParseError::InvalidLength { found: len });
+    }
+    let mut canonical = String::with_capacity(len);
+    canonical.push('X');
+    check_letter_no_io(chars[1], 1)?;
+    canonical.push(chars[1].to_ascii_uppercase());
+    check_digit(chars[2], 2)?;
+    canonical.push(chars[2]);
+    for (pos, c) in chars.iter().enumerate().skip(3) {
+        check_alnum_no_io(*c, pos)?;
+        canonical.push(c.to_ascii_uppercase());
+    }
+    Ok(canonical)
+}
+
+fn check_digit(c: char, position: usize) -> Result<(), Icd11ParseError> {
+    if c.is_ascii_digit() {
+        Ok(())
+    } else {
+        Err(Icd11ParseError::InvalidCharacter { position, found: c })
+    }
 }
 
 fn check_alnum_no_io(c: char, position: usize) -> Result<(), Icd11ParseError> {
@@ -1246,7 +1293,9 @@ mod tests {
 
     #[test]
     fn accepts_known_good_extension_codes() {
-        for good in ["XK9J", "xk9j", "XA00.6"] {
+        // Examples from WHO's ICD-11 Reference Guide (2.10.2): 4, 5 and 6
+        // characters, never a dot.
+        for good in ["XK8G", "xk8g", "XT5R", "XN6P4", "XA9HN5", "XM05B3"] {
             assert!(
                 ExtensionCode::from_str(good).is_ok(),
                 "expected {good:?} to parse"
@@ -1362,6 +1411,66 @@ mod tests {
     }
 
     #[test]
+    fn stem_third_character_is_a_forced_digit() {
+        assert_eq!(
+            Icd11Code::from_str("1AA0"),
+            Err(Icd11ParseError::InvalidCharacter {
+                position: 2,
+                found: 'A'
+            })
+        );
+        assert!(Icd11Code::from_str("1A0A").is_ok());
+        assert!(Icd11Code::try_from("ZZ9Z.ZZ").is_ok());
+    }
+
+    #[test]
+    fn extension_code_grammar_is_flat() {
+        // Previously accepted dotted form: rejected since 0.5.1.
+        assert_eq!(
+            ExtensionCode::from_str("XA00.6"),
+            Err(Icd11ParseError::InvalidCharacter {
+                position: 4,
+                found: '.'
+            })
+        );
+        assert_eq!(
+            ExtensionCode::from_str("XAA0"),
+            Err(Icd11ParseError::InvalidCharacter {
+                position: 2,
+                found: 'A'
+            })
+        );
+        assert_eq!(
+            ExtensionCode::from_str("X1A0"),
+            Err(Icd11ParseError::InvalidCharacter {
+                position: 1,
+                found: '1'
+            })
+        );
+        assert_eq!(
+            ExtensionCode::from_str("XK8"),
+            Err(Icd11ParseError::InvalidLength { found: 3 })
+        );
+        assert_eq!(
+            ExtensionCode::from_str("XM05B3A"),
+            Err(Icd11ParseError::InvalidLength { found: 7 })
+        );
+        assert!(matches!(
+            ExtensionCode::from_str("XK8I"),
+            Err(Icd11ParseError::InvalidCharacter { position: 3, .. })
+        ));
+        assert_eq!(ExtensionCode::from_str(""), Err(Icd11ParseError::Empty));
+    }
+
+    #[test]
+    #[allow(deprecated)]
+    fn deprecated_extension_accessors() {
+        let ext = ExtensionCode::from_str("XA9HN5").unwrap();
+        assert_eq!(ext.stem(), "XA9HN5");
+        assert_eq!(ext.subdivision(), None);
+    }
+
+    #[test]
     fn icd11_code_rejects_x_prefixed_input() {
         assert_eq!(
             Icd11Code::from_str("XK9J"),
@@ -1463,14 +1572,33 @@ mod tests {
 
     #[test]
     fn cluster_parses_combined_form() {
-        let cluster = Cluster::from_str("NA07.1/8B20&XK9J&XA00.6").unwrap();
+        let cluster = Cluster::from_str("NA07.1/8B20&XK9J&XA9HN5").unwrap();
         assert_eq!(cluster.groups().len(), 2);
         assert_eq!(cluster.groups()[1].extensions().len(), 2);
         let stems: Vec<&str> = cluster.stems().map(|s| s.as_str()).collect();
         assert_eq!(stems, vec!["NA07.1", "8B20"]);
         let extensions: Vec<&str> = cluster.extensions().map(|e| e.as_str()).collect();
-        assert_eq!(extensions, vec!["XK9J", "XA00.6"]);
-        assert_eq!(cluster.to_string(), "NA07.1/8B20&XK9J&XA00.6");
+        assert_eq!(extensions, vec!["XK9J", "XA9HN5"]);
+        assert_eq!(cluster.to_string(), "NA07.1/8B20&XK9J&XA9HN5");
+    }
+
+    #[test]
+    fn cluster_parses_who_reference_examples() {
+        // WHO ICD-API release notes and ICD-11 Reference Guide 2.10.2.
+        for s in [
+            "2C25.Z&XK8G&XA9HN5",
+            "BA41.0&XA7RE3&XA7NQ7",
+            "GB51&XK8G&XN6P4",
+            "5A11/5A23",
+            "DD51&XK8G/ME24.2&XT5R",
+        ] {
+            let cluster = Cluster::from_str(s).unwrap_or_else(|e| panic!("{s}: {e}"));
+            assert_eq!(cluster.to_string(), s);
+        }
+        let who = Cluster::from_str("2C25.Z&XK8G&XA9HN5").unwrap();
+        assert_eq!(who.groups()[0].stem().as_str(), "2C25.Z");
+        let exts: Vec<&str> = who.extensions().map(|e| e.as_str()).collect();
+        assert_eq!(exts, ["XK8G", "XA9HN5"]);
     }
 
     #[test]
@@ -1554,7 +1682,7 @@ mod proptests {
         (
             valid_stem_char(),
             valid_letter_no_io(),
-            valid_stem_char(),
+            (b'0'..=b'9').prop_map(char::from),
             valid_stem_char(),
             proptest::option::of((valid_stem_char(), proptest::option::of(valid_stem_char()))),
         )
@@ -1586,6 +1714,18 @@ mod proptests {
             let formatted = parsed.to_string();
             let reparsed = Icd11Code::from_str(&formatted).expect("canonical form should reparse");
             prop_assert_eq!(parsed, reparsed);
+        }
+
+        #[test]
+        fn extension_round_trip(
+            c1 in valid_letter_no_io(),
+            c2 in (b'0'..=b'9').prop_map(char::from),
+            rest in proptest::collection::vec(valid_stem_char(), 1..=3),
+        ) {
+            let s: String = ['X', c1, c2].into_iter().chain(rest).collect::<String>().to_ascii_lowercase();
+            let parsed = ExtensionCode::from_str(&s).expect("valid-shaped extension should parse");
+            prop_assert_eq!(parsed.as_str(), s.to_ascii_uppercase());
+            prop_assert_eq!(ExtensionCode::from_str(parsed.as_str()).unwrap(), parsed);
         }
 
         #[test]

@@ -563,7 +563,14 @@ variants. In priority order (one pull request each, spec first):
 
 ### P1 — correctness against WHO's published formats
 
-- [ ] **ICD-11 stem and extension grammars (GPT P1-02).** Position 2 of a
+- [x] **ICD-11 stem and extension grammars (GPT P1-02).** Done 2026-12-10
+      from WHO's ICD-11 Reference Guide (1.2.4.1, 2.10.2) and ICD-API
+      release notes: stem position 2 is a digit; extensions are flat
+      `X letter digit 1*3base34`; dotted extensions rejected;
+      `ExtensionCode::stem()`/`subdivision()` deprecated; WHO cluster
+      examples round-trip. Follow-up: chapters with more than 240 blocks also
+      use `F`/`G` as residuals (guide 1.2.4.1); `is_residual_*` checks only
+      `.Y`/`.Z`. Original task: Position 2 of a
       stem is a digit; extensions have their own rule; clusters like
       `2C25.Z&XK8G&XA9HN5` parse. Done when `1AA0` fails at index 2, the
       WHO cluster round-trips, `ExtensionCode::stem()`/`subdivision()` are

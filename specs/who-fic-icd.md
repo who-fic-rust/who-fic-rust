@@ -77,14 +77,23 @@ crate).
 ### Code syntax
 
 ```
-stem       = chapterchar letter alnum alnum [ "." 1*2alnum ]
-chapterchar= digit / letter                  ; identifies the chapter
-alnum      = digit / letter
+stem       = chapterchar letter digit base34 [ "." 1*2base34 ]
+extension  = "X" letter digit 1*3base34      ; 4 to 6 characters, no "."
+chapterchar= digit / letter, not "X"         ; identifies the chapter
+base34     = digit / letter
 letter     = A–Z excluding "I" and "O"       ; excluded to avoid 1/0 confusion
 ```
 
+Source: WHO ICD-11 Reference Guide, 1.2.4.1 "Code structure" (range
+`1A00.00` to `ZZ9Z.ZZ`; "a letter in the second position"; "a forced number
+at the third character position"; base-34 characters exclude `O` and `I`)
+and 2.10.2 (cluster examples such as `BA41.0&XA7RE3&XA7NQ7`,
+`DD51&XK8G/ME24.2&XT5R`), plus the ICD-API v2 release notes
+(`2C25.Z&XK8G&XA9HN5`). Read 2026-12-10.
+
 - Stem codes are 4 characters before any subdivision: e.g. `8B20`,
-  `CA40`, with subdivisions like `CA40.0`.
+  `CA40`, with subdivisions like `CA40.0`. The third character is always
+  a digit: `1AA0` fails with `InvalidCharacter { position: 2 }`.
 - The letters `I` and `O` never appear in ICD-11 codes; the parser rejects
   them with `InvalidCharacter`.
 - The second character is always a letter (distinguishes ICD-11 codes from
@@ -115,13 +124,20 @@ returns `Option` for the same reason as `Icd10Code::chapter()` above.
 ### `ExtensionCode`
 
 Codes starting with `X`, used only in postcoordination. A distinct type
-from `Icd11Code`, sharing the same 4-char-plus-optional-subdivision
-grammar and accessors (`as_str`/`stem`/`subdivision`, e.g. `XA00.6`).
-`Icd11Code::from_str` rejects `X`-prefixed input;
-`ExtensionCode::from_str` requires it. Note: this crate's extension-code
-grammar always requires a `.` before the subdivision; WHO's real extension
-codes sometimes use a flat 6-character form without a dot (e.g. `XA0060`) —
-that form is out of scope for now.
+from `Icd11Code` with its own flat grammar (`extension` above): `X`, a
+letter, a digit, then 1 to 3 base-34 characters, never a `.` — e.g.
+`XK8G`, `XN6P4`, `XA9HN5`. Every extension code in WHO's reference guide
+has this shape. `Icd11Code::from_str` rejects `X`-prefixed input and
+`ExtensionCode::from_str` requires it; both check the prefix first, so the
+error is `InvalidStructure` regardless of the rest of the input.
+
+Compatibility (0.5.1): before 0.5.1 extension codes used the stem grammar,
+so dotted strings such as `XA00.6` parsed and flat 5–6 character codes
+such as `XA9HN5` did not. Dotted extension strings are now rejected
+(`InvalidCharacter` at the `.`), because WHO publishes none.
+`ExtensionCode::stem()` and `subdivision()` are deprecated: `stem()`
+returns the whole code and `subdivision()` always returns `None`. Use
+`as_str()`.
 
 ### Postcoordination clusters
 
