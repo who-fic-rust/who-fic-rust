@@ -1952,7 +1952,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-claml"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "quick-xml",
  "serde",
@@ -2005,7 +2005,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-linearization"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "proptest",
  "serde",

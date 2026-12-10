@@ -37,7 +37,7 @@ let xml = r#"
   <Class code="A00" kind="category">
     <SuperClass code="A00-A09"/>
     <Rubric kind="preferred">
-      <Label xml:lang="en">Cholera</Label>
+      <Label xml:lang="en">Example category</Label>
     </Rubric>
   </Class>
 </ClaML>
@@ -46,7 +46,7 @@ let xml = r#"
 let doc = ClamlDocument::from_str(xml).unwrap();
 let class = &doc.classes()[0];
 assert_eq!(class.code(), "A00");
-assert_eq!(class.preferred_label("en"), Some("Cholera"));
+assert_eq!(class.preferred_label("en"), Some("Example category"));
 ```
 
 More runnable examples in [`examples/`](examples): `walk_hierarchy.rs`

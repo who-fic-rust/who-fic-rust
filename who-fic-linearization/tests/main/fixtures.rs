@@ -1,9 +1,9 @@
-//! Fixture-based tests against small, hand-written excerpts that reproduce
-//! the *exact* shape of real WHO Simplified Linearization Output exports
-//! (verified against real downloads, 2026-08 — see
-//! `specs/who-fic-linearization.md`). These are not vendored WHO files:
-//! each fixture below is a handful of representative lines, not a full
-//! export.
+//! Fixture-based tests against small, hand-written rows in the *exact*
+//! shape of WHO Simplified Linearization Output exports (column layout,
+//! quoting, depth markers, residual URIs and short rows checked against
+//! real downloads, 2026-08 — see `specs/who-fic-linearization.md`). The
+//! titles and entity IDs are invented: no WHO classification content is
+//! reproduced here (`specs/architecture.md`, "Licensing constraint").
 
 use who_fic_linearization::{LinearizationError, LinearizationReader};
 
@@ -11,34 +11,34 @@ const ICF_HEADER: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlo
 
 const MMS_HEADER: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\tVersion:2026 Apr 15 - 14:33 UTC";
 
-/// Real ICF chapter row (`ClassKind` = `chapter`), from
-/// `LinearizationMiniOutput-ICF-en.txt`.
-const ICF_CHAPTER_ROW: &str = "http://id.who.int/icd/entity/619527855\thttp://id.who.int/icd/release/11/beta/icf/619527855\t\t\t\"ICF Category\"\tchapter\t1\tFalse\tTrue\t\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-icf/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F619527855\"\",\"\"browser\"\")\"\tFalse\t4";
+/// Invented ICF chapter row (`ClassKind` = `chapter`), in the
+/// shape of `LinearizationMiniOutput-ICF-en.txt`.
+const ICF_CHAPTER_ROW: &str = "http://id.who.int/icd/entity/900000005\thttp://id.who.int/icd/release/11/beta/icf/900000005\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-icf/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F900000005\"\",\"\"browser\"\")\"\tFalse\t4";
 
-/// Real ICF category row (`b110`), depth 1, four `"- "` markers.
-const ICF_CATEGORY_ROW: &str = "http://id.who.int/icd/entity/1060289548\thttp://id.who.int/icd/release/11/beta/icf/1060289548\tb110\t\t\"- - - - Consciousness functions\"\tcategory\t1\tFalse\tTrue\t\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-icf/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F1060289548\"\",\"\"browser\"\")\"\tFalse\t3";
+/// Invented ICF category row (`b110`), depth 1, four `"- "` markers.
+const ICF_CATEGORY_ROW: &str = "http://id.who.int/icd/entity/900000006\thttp://id.who.int/icd/release/11/beta/icf/900000006\tb110\t\t\"- - - - Example functions\"\tcategory\t1\tFalse\tTrue\t\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-icf/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F900000006\"\",\"\"browser\"\")\"\tFalse\t3";
 
-/// Real ICF residual row: empty `Foundation URI`, `/other` linearization
+/// Invented ICF residual row: empty `Foundation URI`, `/other` linearization
 /// URI suffix.
-const ICF_RESIDUAL_ROW: &str = "\thttp://id.who.int/icd/release/11/beta/icf/1060289548/other\tb1108\t\t\"- - - - - Other specified consciousness functions\"\tcategory\t2\tTrue\tTrue\t\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-icf/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F1060289548%2Ficf%2Fother\"\",\"\"browser\"\")\"\tTrue\t0";
+const ICF_RESIDUAL_ROW: &str = "\thttp://id.who.int/icd/release/11/beta/icf/900000006/other\tb1108\t\t\"- - - - - Other specified example functions\"\tcategory\t2\tTrue\tTrue\t\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-icf/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F900000006%2Ficf%2Fother\"\",\"\"browser\"\")\"\tTrue\t0";
 
-/// Real MMS chapter row with all trailing MMS-only columns omitted (a
-/// genuinely short line), from `LinearizationMiniOutput-MMS-en.txt`.
-const MMS_CHAPTER_ROW_SHORT: &str = "http://id.who.int/icd/entity/1435254666\thttp://id.who.int/icd/release/11/beta/mms/1435254666\t\t\t\"Certain infectious or parasitic diseases\"\tchapter\t1\tFalse\tTrue\t01\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-m/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F1435254666\"\",\"\"browser\"\")\"\tFalse\t22";
+/// Invented MMS chapter row with all trailing MMS-only columns omitted (a
+/// genuinely short line), in the shape of `LinearizationMiniOutput-MMS-en.txt`.
+const MMS_CHAPTER_ROW_SHORT: &str = "http://id.who.int/icd/entity/900000001\thttp://id.who.int/icd/release/11/beta/mms/900000001\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t01\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-m/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F900000001\"\",\"\"browser\"\")\"\tFalse\t22";
 
-/// Real MMS block row (`BlockId` = `BlockL2-1A0`), with `Grouping1` set.
-const MMS_BLOCK_ROW: &str = "http://id.who.int/icd/entity/135352227\thttp://id.who.int/icd/release/11/beta/mms/135352227\t\tBlockL2-1A0\t\"- - Bacterial intestinal infections\"\tblock\t2\tFalse\tTrue\t01\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-m/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F135352227\"\",\"\"browser\"\")\"\tFalse\t8\t\tBlockL1-1A0\t\t\t\t";
+/// Invented MMS block row (`BlockId` = `BlockL2-1A0`), with `Grouping1` set.
+const MMS_BLOCK_ROW: &str = "http://id.who.int/icd/entity/900000002\thttp://id.who.int/icd/release/11/beta/mms/900000002\t\tBlockL2-1A0\t\"- - Example block\"\tblock\t2\tFalse\tTrue\t01\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-m/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F900000002\"\",\"\"browser\"\")\"\tFalse\t8\t\tBlockL1-1A0\t\t\t\t";
 
-/// Real MMS category row (`1A00`, Cholera) with two `Grouping` columns set.
-const MMS_CATEGORY_ROW: &str = "http://id.who.int/icd/entity/257068234\thttp://id.who.int/icd/release/11/beta/mms/257068234\t1A00\t\t\"- - - Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-m/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F257068234\"\",\"\"browser\"\")\"\tTrue\t0\tTrue\tBlockL1-1A0\tBlockL2-1A0\t\t\t";
+/// Invented MMS category row (`1A00`, Example category) with two `Grouping` columns set.
+const MMS_CATEGORY_ROW: &str = "http://id.who.int/icd/entity/900000003\thttp://id.who.int/icd/release/11/beta/mms/900000003\t1A00\t\t\"- - - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-m/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F900000003\"\",\"\"browser\"\")\"\tTrue\t0\tTrue\tBlockL1-1A0\tBlockL2-1A0\t\t\t";
 
-/// Real MMS residual row (`1A03.Y`): empty `Foundation URI`, `/other`
+/// Invented MMS residual row (`1A03.Y`): empty `Foundation URI`, `/other`
 /// linearization URI suffix.
-const MMS_RESIDUAL_ROW: &str = "\thttp://id.who.int/icd/release/11/beta/mms/344162786/other\t1A03.Y\t\t\"- - - - Intestinal infections due to other specified Escherichia coli\"\tcategory\t2\tTrue\tTrue\t01\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-m/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F344162786%2Fmms%2Fother\"\",\"\"browser\"\")\"\tTrue\t0\tTrue\tBlockL1-1A0\tBlockL2-1A0\t\t\t";
+const MMS_RESIDUAL_ROW: &str = "\thttp://id.who.int/icd/release/11/beta/mms/900000004/other\t1A03.Y\t\t\"- - - - Example residual category\"\tcategory\t2\tTrue\tTrue\t01\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-m/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F900000004%2Fmms%2Fother\"\",\"\"browser\"\")\"\tTrue\t0\tTrue\tBlockL1-1A0\tBlockL2-1A0\t\t\t";
 
-/// Real ICHI row (`??.BA.BH`), from `LinearizationMiniOutput-ICHI-en.txt`
+/// Invented ICHI row (`??.BA.BH`), in the shape of `LinearizationMiniOutput-ICHI-en.txt`
 /// (13-column header, identical shape to ICF).
-const ICHI_ROW: &str = "http://id.who.int/icd/entity/84065804\thttp://id.who.int/icd/release/11/beta/ichi/84065804\t??.BA.BH\t\t\"- - - - - Magnetic resonance angiography of intracranial vessels (proposed)\"\tcategory\t1\tFalse\tTrue\t\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-ichi/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F84065804\"\",\"\"browser\"\")\"\tTrue\t0";
+const ICHI_ROW: &str = "http://id.who.int/icd/entity/900000007\thttp://id.who.int/icd/release/11/beta/ichi/900000007\t??.BA.BH\t\t\"- - - - - Example intervention (proposed)\"\tcategory\t1\tFalse\tTrue\t\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-ichi/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F900000007\"\",\"\"browser\"\")\"\tTrue\t0";
 
 fn rows(header: &str, data_lines: &[&str]) -> Vec<who_fic_linearization::LinearizationRow> {
     let mut tsv = String::from(header);
@@ -59,13 +59,13 @@ fn chapter_row() {
     assert_eq!(row.class_kind(), "chapter");
     assert_eq!(row.code(), None);
     assert_eq!(row.block_id(), None);
-    assert_eq!(row.title(), "ICF Category");
+    assert_eq!(row.title(), "Example chapter");
     assert_eq!(row.depth_in_kind(), 1);
     assert!(!row.is_residual());
     assert_eq!(row.no_of_non_residual_children(), 4);
     assert_eq!(
         row.foundation_uri(),
-        Some("http://id.who.int/icd/entity/619527855")
+        Some("http://id.who.int/icd/entity/900000005")
     );
 }
 
@@ -76,7 +76,7 @@ fn block_row() {
     assert_eq!(row.class_kind(), "block");
     assert_eq!(row.code(), None);
     assert_eq!(row.block_id(), Some("BlockL2-1A0"));
-    assert_eq!(row.title(), "Bacterial intestinal infections");
+    assert_eq!(row.title(), "Example block");
     assert_eq!(row.depth_in_kind(), 2);
     assert_eq!(row.groupings(), &["BlockL1-1A0".to_string()]);
 }
@@ -88,7 +88,7 @@ fn category_row() {
     assert_eq!(row.class_kind(), "category");
     assert_eq!(row.code(), Some("1A00"));
     assert_eq!(row.block_id(), None);
-    assert_eq!(row.title(), "Cholera");
+    assert_eq!(row.title(), "Example category");
     assert!(!row.is_residual());
     assert!(row.is_leaf());
     assert_eq!(row.primary_tabulation(), Some(true));
@@ -187,21 +187,21 @@ fn bom_is_stripped_from_header() {
     // The BOM must not leak into the first column of the first data row.
     assert_eq!(
         row.foundation_uri(),
-        Some("http://id.who.int/icd/entity/1060289548")
+        Some("http://id.who.int/icd/entity/900000006")
     );
 }
 
 #[test]
 fn title_depth_markers_are_stripped() {
     let parsed = rows(MMS_HEADER, &[MMS_CATEGORY_ROW]);
-    assert_eq!(parsed[0].title(), "Cholera");
+    assert_eq!(parsed[0].title(), "Example category");
 
     let block = rows(MMS_HEADER, &[MMS_BLOCK_ROW]);
-    assert_eq!(block[0].title(), "Bacterial intestinal infections");
+    assert_eq!(block[0].title(), "Example block");
 
     // A title with no depth markers at all is left untouched.
     let chapter = rows(ICF_HEADER, &[ICF_CHAPTER_ROW]);
-    assert_eq!(chapter[0].title(), "ICF Category");
+    assert_eq!(chapter[0].title(), "Example chapter");
 }
 
 #[test]

@@ -26,8 +26,8 @@ authors = ["Joel Parker Henderson <joel@joelparkerhenderson.com>"]
 who-fic-icd = { version = "0.5.1", path = "who-fic-icd" }
 who-fic-icf = { version = "0.5.1", path = "who-fic-icf" }
 who-fic-ichi = { version = "0.5.1", path = "who-fic-ichi" }
-who-fic-linearization = { version = "0.3.1", path = "who-fic-linearization" }
-who-fic-claml = { version = "0.2.1", path = "who-fic-claml" }
+who-fic-linearization = { version = "0.3.2", path = "who-fic-linearization" }
+who-fic-claml = { version = "0.2.2", path = "who-fic-claml" }
 
 [profile.dev]
 debug = "line-tables-only"

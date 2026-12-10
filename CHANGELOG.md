@@ -11,6 +11,15 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+### Changed
+
+- Removed WHO classification content from tests, fixtures, examples,
+  rustdoc, READMEs and specs: titles, rubric labels, real export rows and
+  their entity IDs are replaced with invented text in the same format, and
+  the `Icd10Chapter`/`Icd11Chapter` docs no longer list WHO chapter titles.
+  `who-fic-linearization` 0.3.2 and `who-fic-claml` 0.2.2 replace 0.3.1 and
+  0.2.1, which shipped such content. No API changes.
+
 ## who-fic* [0.5.1], who-fic-linearization [0.3.1], who-fic-claml [0.2.1], who-fic-icd-api [0.2.2] - 2026-12-10
 
 First crates.io release of the 0.5 line: who-fic* 0.5.0 and

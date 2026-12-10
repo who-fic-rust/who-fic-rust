@@ -279,8 +279,8 @@ mod tests {
     /// rows, and one `(proposed)` category row using the `??`-placeholder
     /// target axis.
     const FIXTURE: &str = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-        http://id.who.int/ichi/entity/1\thttp://id.who.int/ichi/release/1/beta/ichi/1\t\t\t\"Interventions on the nervous system\"\tchapter\t1\tFalse\tTrue\t\t\tFalse\t2\n\
-        http://id.who.int/ichi/entity/2\thttp://id.who.int/ichi/release/1/beta/ichi/2\t\tBlockL1-IAA\t\"- Nervous system procedures\"\tblock\t1\tFalse\tTrue\t\t\tFalse\t2\n\
+        http://id.who.int/ichi/entity/1\thttp://id.who.int/ichi/release/1/beta/ichi/1\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t\t\tFalse\t2\n\
+        http://id.who.int/ichi/entity/2\thttp://id.who.int/ichi/release/1/beta/ichi/2\t\tBlockL1-IAA\t\"- Example block\"\tblock\t1\tFalse\tTrue\t\t\tFalse\t2\n\
         http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"- - Excision of brain tissue, open approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n\
         http://id.who.int/ichi/entity/4\thttp://id.who.int/ichi/release/1/beta/ichi/4\tIAA.BA.BC\t\t\"- - Excision of brain tissue, endoscopic approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n\
         http://id.who.int/ichi/entity/5\thttp://id.who.int/ichi/release/1/beta/ichi/5\t??.BA.BH\t\t\"- - Excision of brain tissue, other approach (proposed)\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";

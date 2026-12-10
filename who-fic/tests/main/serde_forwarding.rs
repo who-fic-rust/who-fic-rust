@@ -12,7 +12,7 @@ mod linearization_forwarding {
     use who_fic_linearization::LinearizationReader;
 
     const MMS_HEADER: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\tVersion:2026 Apr 15 - 14:33 UTC\n";
-    const MMS_CATEGORY_ROW: &str = "http://id.who.int/icd/entity/257068234\thttp://id.who.int/icd/release/11/beta/mms/257068234\t1A00\t\t\"- - - Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\tTrue\t0\tTrue\tBlockL1-1A0\t\t\t\t\n";
+    const MMS_CATEGORY_ROW: &str = "http://id.who.int/icd/entity/900000003\thttp://id.who.int/icd/release/11/beta/mms/900000003\t1A00\t\t\"- - - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\tTrue\t0\tTrue\tBlockL1-1A0\t\t\t\t\n";
 
     #[test]
     fn umbrella_serde_reaches_linearization_row() {
@@ -48,7 +48,7 @@ mod claml_forwarding {
             r#"<ClaML version="2.0.0">
                  <Class code="A00" kind="category">
                    <Rubric kind="preferred">
-                     <Label xml:lang="en">Cholera</Label>
+                     <Label xml:lang="en">Example category</Label>
                    </Rubric>
                  </Class>
                </ClaML>"#,

@@ -16,14 +16,14 @@
 //!
 //! let tsv = "\
 //! Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-//! \thttp://id.who.int/icd/release/11/beta/icf/1\t\t\t\"Mental functions\"\tchapter\t1\tFalse\tTrue\t\t\tFalse\t1\n\
-//! \thttp://id.who.int/icd/release/11/beta/icf/2\tb110\t\t\"Consciousness functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+//! \thttp://id.who.int/icd/release/11/beta/icf/1\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t\t\tFalse\t1\n\
+//! \thttp://id.who.int/icd/release/11/beta/icf/2\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
 //!
 //! let reader = LinearizationReader::from_str(tsv);
 //! let index = IcfLinearizationIndex::from_rows(reader).unwrap();
 //!
 //! let code = IcfCode::from_str("b110").unwrap();
-//! assert_eq!(index.title(&code), Some("Consciousness functions"));
+//! assert_eq!(index.title(&code), Some("Example functions"));
 //! ```
 
 use std::collections::BTreeMap;
@@ -48,12 +48,12 @@ use crate::IcfCode;
 ///
 /// let tsv = "\
 /// Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-/// \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Consciousness functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+/// \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
 /// let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
 ///
 /// let entry = index.get(&IcfCode::from_str("b110").unwrap()).unwrap();
 /// assert_eq!(entry.code(), &IcfCode::from_str("b110").unwrap());
-/// assert_eq!(entry.title(), "Consciousness functions");
+/// assert_eq!(entry.title(), "Example functions");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -104,7 +104,7 @@ impl IcfClassEntry {
 ///
 /// let tsv = "\
 /// Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-/// \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Consciousness functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+/// \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
 ///
 /// let reader = LinearizationReader::from_str(tsv);
 /// let index = IcfLinearizationIndex::from_rows(reader).unwrap();
@@ -152,11 +152,11 @@ impl IcfLinearizationIndex {
     ///
     /// let tsv = "\
     /// Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-    /// \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Consciousness functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
     ///
     /// let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
     /// let code = IcfCode::from_str("b110").unwrap();
-    /// assert_eq!(index.title(&code), Some("Consciousness functions"));
+    /// assert_eq!(index.title(&code), Some("Example functions"));
     /// ```
     pub fn from_rows<I>(rows: I) -> Result<Self, IcfLinearizationError>
     where
@@ -198,12 +198,12 @@ impl IcfLinearizationIndex {
     ///
     /// let tsv = "\
     /// Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-    /// \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Consciousness functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
     /// let reader = LinearizationReader::from_str(tsv);
     /// let index = IcfLinearizationIndex::from_rows(reader).unwrap();
     ///
     /// let indexed = IcfCode::from_str("b110").unwrap();
-    /// assert_eq!(index.title(&indexed), Some("Consciousness functions"));
+    /// assert_eq!(index.title(&indexed), Some("Example functions"));
     ///
     /// let unindexed = IcfCode::from_str("b280").unwrap();
     /// assert_eq!(index.title(&unindexed), None);
@@ -313,8 +313,8 @@ mod tests {
     fn fixture_tsv() -> String {
         format!(
             "{HEADER}\
-             \thttp://id.who.int/icd/release/11/beta/icf/1\t\t\t\"Mental functions\"\tchapter\t1\tFalse\tTrue\t\t\tFalse\t2\n\
-             \thttp://id.who.int/icd/release/11/beta/icf/2\tb110\t\t\"Consciousness functions\"\tcategory\t2\tFalse\tTrue\t\t\tFalse\t1\n\
+             \thttp://id.who.int/icd/release/11/beta/icf/1\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t\t\tFalse\t2\n\
+             \thttp://id.who.int/icd/release/11/beta/icf/2\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tFalse\t1\n\
              \thttp://id.who.int/icd/release/11/beta/icf/3\tb1100\t\t\"State of consciousness\"\tcategory\t3\tFalse\tTrue\t\t\tTrue\t0\n\
              \thttp://id.who.int/icd/release/11/beta/icf/4\tb1xyz\t\t\"Proposed placeholder entry\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n"
         )
@@ -330,7 +330,7 @@ mod tests {
         let index = fixture_index();
         let b110 = IcfCode::from_str("b110").unwrap();
         let b1100 = IcfCode::from_str("b1100").unwrap();
-        assert_eq!(index.title(&b110), Some("Consciousness functions"));
+        assert_eq!(index.title(&b110), Some("Example functions"));
         assert_eq!(index.title(&b1100), Some("State of consciousness"));
         assert_eq!(index.get(&b110).unwrap().class_kind(), "category");
         assert_eq!(index.get(&b110).unwrap().code(), &b110);

@@ -16,15 +16,15 @@ use who_fic_claml::{ClamlDocument, Class};
 const XML: &str = r#"
 <ClaML version="2.0">
   <Class code="I" kind="chapter">
-    <Rubric kind="preferred"><Label xml:lang="en">Certain infectious or parasitic diseases</Label></Rubric>
+    <Rubric kind="preferred"><Label xml:lang="en">Example chapter</Label></Rubric>
   </Class>
   <Class code="A00-A09" kind="block">
     <SuperClass code="I"/>
-    <Rubric kind="preferred"><Label xml:lang="en">Intestinal infectious diseases</Label></Rubric>
+    <Rubric kind="preferred"><Label xml:lang="en">Example block</Label></Rubric>
   </Class>
   <Class code="A00" kind="category">
     <SuperClass code="A00-A09"/>
-    <Rubric kind="preferred"><Label xml:lang="en">Cholera</Label></Rubric>
+    <Rubric kind="preferred"><Label xml:lang="en">Example category</Label></Rubric>
   </Class>
 </ClaML>
 "#;

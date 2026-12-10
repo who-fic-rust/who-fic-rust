@@ -523,6 +523,8 @@ docs already promised, adding no new API surface.
   published; this phase publishes 0.5.1 / 0.2.2 instead of moving tags.
 - [x] Published `who-fic-linearization` 0.3.1 and `who-fic-claml` 0.2.1
       (2026-12-10)
+- [ ] Publish `who-fic-linearization` 0.3.2 and `who-fic-claml` 0.2.2 (P0
+      content removal; 0.3.1/0.2.1 still carry WHO titles)
 - [ ] Publish `who-fic-icd`, `who-fic-icf`, `who-fic-ichi` 0.5.1, then
       `who-fic` 0.5.1 and `who-fic-icd-api` 0.2.2. Blocked: the
       maintainer's cargo `global-min-publish-age = "2 days"` refuses
@@ -545,7 +547,11 @@ variants. In priority order (one pull request each, spec first):
 
 ### P0 — licensing (blocks the next minor release)
 
-- [ ] **Remove WHO content from packaged files (GPT P1-05).** Replace
+- [x] **Remove WHO content from packaged files (GPT P1-05).** Done
+      2026-12-10: invented titles and entity IDs throughout; chapter enum
+      docs keep numerals, ranges and leading characters only; a new
+      English/French ClaML test covers multilingual labels; package lists
+      of all seven crates grepped clean. Original task: Replace
       source-derived titles, notes and complete export rows in
       `who-fic-linearization/tests/main/fixtures.rs`, examples (e.g.
       `who-fic-claml/examples/walk_hierarchy.rs`) and rustdoc with invented

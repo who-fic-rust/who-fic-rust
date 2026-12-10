@@ -30,10 +30,10 @@ document, not an error.)
   <SubClass code="A00.0"/>
   <SubClass code="A00.1"/>
   <Rubric kind="preferred">
-    <Label xml:lang="en">Cholera</Label>
+    <Label xml:lang="en">Example category</Label>
   </Rubric>
   <Rubric kind="inclusion">
-    <Label xml:lang="en">Cholera due to Vibrio cholerae</Label>
+    <Label xml:lang="en">Example inclusion term</Label>
   </Rubric>
 </Class>
 ```

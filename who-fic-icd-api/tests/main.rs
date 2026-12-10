@@ -41,7 +41,7 @@ fn test_client(server: &MockServer) -> IcdApiClient {
 }
 
 const FIXTURE_ENTITY: &str = r#"{
-    "@id": "http://id.who.int/icd/entity/257068234",
+    "@id": "http://id.who.int/icd/entity/900000003",
     "title": {"@language": "en", "@value": "Example"},
     "parent": [],
     "child": []
@@ -52,15 +52,15 @@ async fn fetches_token_on_first_request() {
     let server = MockServer::start().await;
     mount_token_endpoint(&server, 3600).await;
     Mock::given(method("GET"))
-        .and(path("/icd/entity/257068234"))
+        .and(path("/icd/entity/900000003"))
         .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
         .mount(&server)
         .await;
 
     let client = test_client(&server);
-    let entity = client.entity("257068234").await.unwrap();
+    let entity = client.entity("900000003").await.unwrap();
 
-    assert_eq!(entity.id, "http://id.who.int/icd/entity/257068234");
+    assert_eq!(entity.id, "http://id.who.int/icd/entity/900000003");
     assert_eq!(token_hits(&server).await, 1);
 }
 
@@ -69,14 +69,14 @@ async fn reuses_cached_token_on_second_request() {
     let server = MockServer::start().await;
     mount_token_endpoint(&server, 3600).await;
     Mock::given(method("GET"))
-        .and(path("/icd/entity/257068234"))
+        .and(path("/icd/entity/900000003"))
         .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
         .mount(&server)
         .await;
 
     let client = test_client(&server);
-    client.entity("257068234").await.unwrap();
-    client.entity("257068234").await.unwrap();
+    client.entity("900000003").await.unwrap();
+    client.entity("900000003").await.unwrap();
 
     // Two API calls, but the token endpoint should only have been hit once
     // — the second call must reuse the cached token.
@@ -91,15 +91,15 @@ async fn refreshes_token_after_simulated_expiry() {
     // sleep past the literal expiry to exercise real elapsed-time behavior.
     mount_token_endpoint(&server, 1).await;
     Mock::given(method("GET"))
-        .and(path("/icd/entity/257068234"))
+        .and(path("/icd/entity/900000003"))
         .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
         .mount(&server)
         .await;
 
     let client = test_client(&server);
-    client.entity("257068234").await.unwrap();
+    client.entity("900000003").await.unwrap();
     tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-    client.entity("257068234").await.unwrap();
+    client.entity("900000003").await.unwrap();
 
     assert_eq!(token_hits(&server).await, 2);
 }
@@ -109,7 +109,7 @@ async fn required_headers_are_sent_on_api_requests() {
     let server = MockServer::start().await;
     mount_token_endpoint(&server, 3600).await;
     Mock::given(method("GET"))
-        .and(path("/icd/entity/257068234"))
+        .and(path("/icd/entity/900000003"))
         .and(header("Authorization", "Bearer test-access-token"))
         .and(header("Accept", "application/json"))
         .and(header("API-Version", "v2"))
@@ -123,7 +123,7 @@ async fn required_headers_are_sent_on_api_requests() {
     // mock above and wiremock would respond 404, which entity() would
     // surface as IcdApiError::Status — so a successful result here proves
     // every header matcher was satisfied.
-    client.entity("257068234").await.unwrap();
+    client.entity("900000003").await.unwrap();
 }
 
 #[tokio::test]
@@ -131,7 +131,7 @@ async fn custom_language_is_sent() {
     let server = MockServer::start().await;
     mount_token_endpoint(&server, 3600).await;
     Mock::given(method("GET"))
-        .and(path("/icd/entity/257068234"))
+        .and(path("/icd/entity/900000003"))
         .and(header("Accept-Language", "fr"))
         .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
         .mount(&server)
@@ -142,7 +142,7 @@ async fn custom_language_is_sent() {
         .api_base_url(server.uri())
         .language("fr")
         .build();
-    client.entity("257068234").await.unwrap();
+    client.entity("900000003").await.unwrap();
 }
 
 #[tokio::test]
@@ -153,9 +153,9 @@ async fn code_info_parses_fixture_with_postcoordination_axes() {
         .and(path("/icd/release/11/2024-01/mms/codeinfo/1A00.0"))
         .respond_with(ResponseTemplate::new(200).set_body_string(
             r#"{
-                "@id": "http://id.who.int/icd/release/11/2024-01/mms/257068234/other",
+                "@id": "http://id.who.int/icd/release/11/2024-01/mms/900000003/other",
                 "code": "1A00.0",
-                "stemId": "http://id.who.int/icd/release/11/2024-01/mms/257068234",
+                "stemId": "http://id.who.int/icd/release/11/2024-01/mms/900000003",
                 "stemCode": "1A00",
                 "laterality": ["http://id.who.int/icd/entity/111"]
             }"#,
@@ -201,13 +201,13 @@ async fn malformed_json_response_maps_to_decode_error() {
     let server = MockServer::start().await;
     mount_token_endpoint(&server, 3600).await;
     Mock::given(method("GET"))
-        .and(path("/icd/entity/257068234"))
+        .and(path("/icd/entity/900000003"))
         .respond_with(ResponseTemplate::new(200).set_body_string("{ not valid json"))
         .mount(&server)
         .await;
 
     let client = test_client(&server);
-    let err = client.entity("257068234").await.unwrap_err();
+    let err = client.entity("900000003").await.unwrap_err();
 
     assert!(matches!(err, IcdApiError::Decode(_)), "got {err:?}");
 }
@@ -222,7 +222,7 @@ async fn token_endpoint_failure_maps_to_auth_error() {
         .await;
 
     let client = test_client(&server);
-    let err = client.entity("257068234").await.unwrap_err();
+    let err = client.entity("900000003").await.unwrap_err();
 
     assert!(matches!(err, IcdApiError::Auth(_)), "got {err:?}");
 }
@@ -297,7 +297,7 @@ async fn entity_search_hits_foundation_search_endpoint() {
         .and(path("/icd/entity/search"))
         .and(query_param("q", "cholera"))
         .respond_with(ResponseTemplate::new(200).set_body_string(
-            r#"{"destinationEntities": [{"id": "http://id.who.int/icd/entity/257068234", "title": "Example"}]}"#,
+            r#"{"destinationEntities": [{"id": "http://id.who.int/icd/entity/900000003", "title": "Example"}]}"#,
         ))
         .mount(&server)
         .await;

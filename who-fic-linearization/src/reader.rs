@@ -34,12 +34,12 @@ fn strip_bom(line: &str) -> &str {
 /// ```
 /// use who_fic_linearization::LinearizationReader;
 ///
-/// let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:2026 Apr 15 - 14:33 UTC\nhttp://id.who.int/icd/entity/1435254666\thttp://id.who.int/icd/release/11/beta/mms/1435254666\t\t\t\"Certain infectious or parasitic diseases\"\tchapter\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t22\n";
+/// let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:2026 Apr 15 - 14:33 UTC\nhttp://id.who.int/icd/entity/900000001\thttp://id.who.int/icd/release/11/beta/mms/900000001\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t22\n";
 /// let reader = LinearizationReader::from_str(tsv);
 /// let rows: Vec<_> = reader.collect::<Result<_, _>>().unwrap();
 /// assert_eq!(rows.len(), 1);
 /// assert_eq!(rows[0].class_kind(), "chapter");
-/// assert_eq!(rows[0].foundation_uri(), Some("http://id.who.int/icd/entity/1435254666"));
+/// assert_eq!(rows[0].foundation_uri(), Some("http://id.who.int/icd/entity/900000001"));
 /// ```
 pub struct LinearizationReader<R> {
     reader: BufReader<R>,
@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn detects_mms_layout_and_parses_groupings() {
         let input = format!(
-            "{MMS_HEADER}http://id.who.int/icd/entity/257068234\thttp://id.who.int/icd/release/11/beta/mms/257068234\t1A00\t\t\"- - - Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\tTrue\tBlockL1-1A0\tBlockL2-1A0\t\t\t\n"
+            "{MMS_HEADER}http://id.who.int/icd/entity/900000003\thttp://id.who.int/icd/release/11/beta/mms/900000003\t1A00\t\t\"- - - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\tTrue\tBlockL1-1A0\tBlockL2-1A0\t\t\t\n"
         );
         let mut reader = LinearizationReader::from_str(&input);
         let row = reader.next().unwrap().unwrap();

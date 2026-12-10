@@ -169,7 +169,7 @@ let reader = LinearizationReader::from_reader(file);
 let index = Icd11LinearizationIndex::from_rows(reader).unwrap();
 
 let code = "1A00".parse().unwrap();
-println!("{:?}", index.title(&code));   // Some("Cholera")
+println!("{:?}", index.title(&code));   // Some("Example category")
 ```
 
 `who-fic-icd`'s `icd10::claml` module works the same way against a ClaML

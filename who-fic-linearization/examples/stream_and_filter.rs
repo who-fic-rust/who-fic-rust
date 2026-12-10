@@ -13,10 +13,10 @@
 use who_fic_linearization::LinearizationReader;
 
 const TSV: &str = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-http://id.who.int/icd/entity/1\thttp://id.who.int/icd/release/11/beta/mms/1\t\t\t\"Certain infectious or parasitic diseases\"\tchapter\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t2\n\
-http://id.who.int/icd/entity/2\thttp://id.who.int/icd/release/11/beta/mms/2\t\tBlockL1-1A0\t\"- Gastroenteritis or colitis of infectious origin\"\tblock\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t1\n\
-http://id.who.int/icd/entity/3\thttp://id.who.int/icd/release/11/beta/mms/3\t1A00\t\t\"- - Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n\
-\thttp://id.who.int/icd/release/11/beta/mms/3/other\t1A00.Y\t\t\"- - - Cholera, other specified\"\tcategory\t2\tTrue\tTrue\t01\t\"link\"\tTrue\t0\n";
+http://id.who.int/icd/entity/1\thttp://id.who.int/icd/release/11/beta/mms/1\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t2\n\
+http://id.who.int/icd/entity/2\thttp://id.who.int/icd/release/11/beta/mms/2\t\tBlockL1-1A0\t\"- Example block\"\tblock\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t1\n\
+http://id.who.int/icd/entity/3\thttp://id.who.int/icd/release/11/beta/mms/3\t1A00\t\t\"- - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n\
+\thttp://id.who.int/icd/release/11/beta/mms/3/other\t1A00.Y\t\t\"- - - Example category, other specified\"\tcategory\t2\tTrue\tTrue\t01\t\"link\"\tTrue\t0\n";
 
 fn main() {
     let reader = LinearizationReader::from_str(TSV);

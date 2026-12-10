@@ -318,6 +318,16 @@ This repository must not vendor or embed that content. What ships here:
 - **Structural** facts (components, axes, qualifier scales, chapter ranges
   and their leading characters)
 - Small numbers of individual codes in tests and docs as factual examples
+  (a code, or a WHO entity ID passed to the live API, is a fact; its title
+  is content)
+
+Tests, fixtures, examples, rustdoc and READMEs use **invented** titles,
+labels, notes and entity IDs ("Example category", "Example block",
+`900000003`) in the exact shape of WHO's formats. No row, rubric or
+chapter title is copied from a WHO export or publication, including
+chapter-title lists in enum docs (those carry numerals, code ranges and
+leading characters only). Before publishing, grep the files that
+`cargo package --list -p <crate>` lists for WHO titles.
 
 Anything requiring the full classification data (titles, existence checks,
 search) is out of scope for the core crates and is delegated to:

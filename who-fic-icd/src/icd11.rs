@@ -15,8 +15,8 @@
 //! letter      = A–Z excluding "I" and "O"        ; excluded to avoid 1/0 confusion
 //! ```
 //!
-//! - Stem codes are 4 characters before any subdivision, e.g. `8B20`
-//!   (stroke), `CA40` (pneumonia), with subdivisions like `CA40.0`.
+//! - Stem codes are 4 characters before any subdivision, e.g. `8B20`,
+//!   `CA40`, with subdivisions like `CA40.0`.
 //! - The letters `I` and `O` never appear anywhere in an ICD-11 code.
 //! - The second character is always a letter — this distinguishes ICD-11
 //!   codes from ICD-10 codes (`letter digit digit`) at a glance.
@@ -427,70 +427,61 @@ fn check_not_i_or_o(c: char, position: usize) -> Result<(), Icd11ParseError> {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Icd11Chapter {
-    /// 01: Certain infectious or parasitic diseases (leading char `1`).
+    /// Chapter 01 (leading char `1`).
     Chapter01,
-    /// 02: Neoplasms (leading char `2`).
+    /// Chapter 02 (leading char `2`).
     Chapter02,
-    /// 03: Diseases of the blood or blood-forming organs (leading char `3`).
+    /// Chapter 03 (leading char `3`).
     Chapter03,
-    /// 04: Diseases of the immune system (leading char `4`).
+    /// Chapter 04 (leading char `4`).
     Chapter04,
-    /// 05: Endocrine, nutritional or metabolic diseases (leading char `5`).
+    /// Chapter 05 (leading char `5`).
     Chapter05,
-    /// 06: Mental, behavioural or neurodevelopmental disorders (leading
-    /// char `6`).
+    /// Chapter 06 (leading char `6`).
     Chapter06,
-    /// 07: Sleep-wake disorders (leading char `7`).
+    /// Chapter 07 (leading char `7`).
     Chapter07,
-    /// 08: Diseases of the nervous system (leading char `8`).
+    /// Chapter 08 (leading char `8`).
     Chapter08,
-    /// 09: Diseases of the visual system (leading char `9`).
+    /// Chapter 09 (leading char `9`).
     Chapter09,
-    /// 10: Diseases of the ear or mastoid process (leading char `A`).
+    /// Chapter 10 (leading char `A`).
     Chapter10,
-    /// 11: Diseases of the circulatory system (leading char `B`).
+    /// Chapter 11 (leading char `B`).
     Chapter11,
-    /// 12: Diseases of the respiratory system (leading char `C`).
+    /// Chapter 12 (leading char `C`).
     Chapter12,
-    /// 13: Diseases of the digestive system (leading char `D`).
+    /// Chapter 13 (leading char `D`).
     Chapter13,
-    /// 14: Diseases of the skin (leading char `E`).
+    /// Chapter 14 (leading char `E`).
     Chapter14,
-    /// 15: Diseases of the musculoskeletal system or connective tissue
-    /// (leading char `F`).
+    /// Chapter 15 (leading char `F`).
     Chapter15,
-    /// 16: Diseases of the genitourinary system (leading char `G`).
+    /// Chapter 16 (leading char `G`).
     Chapter16,
-    /// 17: Conditions related to sexual health (leading char `H`).
+    /// Chapter 17 (leading char `H`).
     Chapter17,
-    /// 18: Pregnancy, childbirth or the puerperium (leading char `J`).
+    /// Chapter 18 (leading char `J`).
     Chapter18,
-    /// 19: Certain conditions originating in the perinatal period (leading
-    /// char `K`).
+    /// Chapter 19 (leading char `K`).
     Chapter19,
-    /// 20: Developmental anomalies (leading char `L`).
+    /// Chapter 20 (leading char `L`).
     Chapter20,
-    /// 21: Symptoms, signs or clinical findings, not elsewhere classified
-    /// (leading char `M`).
+    /// Chapter 21 (leading char `M`).
     Chapter21,
-    /// 22: Injury, poisoning or certain other consequences of external
-    /// causes (leading char `N`).
+    /// Chapter 22 (leading char `N`).
     Chapter22,
-    /// 23: External causes of morbidity or mortality (leading char `P`).
+    /// Chapter 23 (leading char `P`).
     Chapter23,
-    /// 24: Factors influencing health status or contact with health
-    /// services (leading char `Q`).
+    /// Chapter 24 (leading char `Q`).
     Chapter24,
-    /// 25: Codes for special purposes (leading char `R`).
+    /// Chapter 25 (leading char `R`).
     Chapter25,
-    /// 26: Supplementary Chapter Traditional Medicine Conditions — Module I
-    /// (leading char `S`).
+    /// Chapter 26 (leading char `S`).
     Chapter26,
-    /// V: Supplementary section for functioning assessment (leading char
-    /// `V`).
+    /// Supplementary section V (leading char `V`).
     ChapterV,
-    /// X: Extension codes, used only in postcoordination (leading char
-    /// `X`).
+    /// Extension codes, used only in postcoordination (leading char `X`).
     ChapterX,
 }
 
@@ -872,12 +863,12 @@ pub mod linearization {
     /// use std::str::FromStr;
     ///
     /// let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-    ///            uri\turi\t1A00\t\t\"Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+    ///            uri\turi\t1A00\t\t\"Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
     /// let reader = LinearizationReader::from_str(tsv);
     /// let index = Icd11LinearizationIndex::from_rows(reader).unwrap();
     /// let entry = index.get(&Icd11Code::from_str("1A00").unwrap()).unwrap();
     /// assert_eq!(entry.code().as_str(), "1A00");
-    /// assert_eq!(entry.title(), "Cholera");
+    /// assert_eq!(entry.title(), "Example category");
     /// assert_eq!(entry.class_kind(), "category");
     /// assert_eq!(entry.chapter_no(), Some("01"));
     /// assert!(!entry.is_residual());
@@ -950,15 +941,15 @@ pub mod linearization {
     /// use std::str::FromStr;
     ///
     /// let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-    ///            uri\turi\t\t\t\"Certain infectious or parasitic diseases\"\tchapter\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t22\n\
-    ///            uri\turi\t1A00\t\t\"Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+    ///            uri\turi\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t22\n\
+    ///            uri\turi\t1A00\t\t\"Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
     /// let reader = LinearizationReader::from_str(tsv);
     /// let index = Icd11LinearizationIndex::from_rows(reader).unwrap();
     ///
     /// // The chapter row has no `Code` and is silently skipped; only the
     /// // category row is indexed.
     /// assert_eq!(index.len(), 1);
-    /// assert_eq!(index.title(&Icd11Code::from_str("1A00").unwrap()), Some("Cholera"));
+    /// assert_eq!(index.title(&Icd11Code::from_str("1A00").unwrap()), Some("Example category"));
     /// ```
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub struct Icd11LinearizationIndex {
@@ -1019,10 +1010,10 @@ pub mod linearization {
         /// use std::str::FromStr;
         ///
         /// let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-        ///            uri\turi\t1A00\t\t\"Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+        ///            uri\turi\t1A00\t\t\"Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
         /// let reader = LinearizationReader::from_str(tsv);
         /// let index = Icd11LinearizationIndex::from_rows(reader).unwrap();
-        /// assert_eq!(index.title(&Icd11Code::from_str("1A00").unwrap()), Some("Cholera"));
+        /// assert_eq!(index.title(&Icd11Code::from_str("1A00").unwrap()), Some("Example category"));
         /// assert_eq!(index.title(&Icd11Code::from_str("CA40").unwrap()), None);
         /// ```
         pub fn title(&self, code: &Icd11Code) -> Option<&str> {
@@ -1038,7 +1029,7 @@ pub mod linearization {
         /// use std::str::FromStr;
         ///
         /// let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-        ///            uri\turi\t1A00\t\t\"Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+        ///            uri\turi\t1A00\t\t\"Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
         /// let reader = LinearizationReader::from_str(tsv);
         /// let index = Icd11LinearizationIndex::from_rows(reader).unwrap();
         /// assert!(index.get(&Icd11Code::from_str("1A00").unwrap()).is_some());
@@ -1055,7 +1046,7 @@ pub mod linearization {
         /// use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
         ///
         /// let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-        ///            uri\turi\t1A00\t\t\"Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+        ///            uri\turi\t1A00\t\t\"Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
         /// let reader = LinearizationReader::from_str(tsv);
         /// let index = Icd11LinearizationIndex::from_rows(reader).unwrap();
         /// assert_eq!(index.iter().count(), 1);
@@ -1157,9 +1148,9 @@ pub mod linearization {
         /// row with a real code, and a residual (`.Y`) category row — the
         /// normal shape of a real MMS export.
         const MMS_TSV: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\tVersion:2026 Apr 15 - 14:33 UTC\n\
-http://id.who.int/icd/entity/1435254666\thttp://id.who.int/icd/release/11/beta/mms/1435254666\t\t\t\"Certain infectious or parasitic diseases\"\tchapter\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t22\n\
-http://id.who.int/icd/entity/257068234\thttp://id.who.int/icd/release/11/beta/mms/257068234\t1A00\t\t\"- - - Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\tTrue\tBlockL1-1A0\n\
-http://id.who.int/icd/entity/999999999\thttp://id.who.int/icd/release/11/beta/mms/999999999\t1A03.Y\t\t\"- - - Cholera, other specified\"\tcategory\t1\tTrue\tTrue\t01\t\"link\"\tTrue\t0\tTrue\tBlockL1-1A0\n";
+http://id.who.int/icd/entity/900000001\thttp://id.who.int/icd/release/11/beta/mms/900000001\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t22\n\
+http://id.who.int/icd/entity/900000003\thttp://id.who.int/icd/release/11/beta/mms/900000003\t1A00\t\t\"- - - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\tTrue\tBlockL1-1A0\n\
+http://id.who.int/icd/entity/999999999\thttp://id.who.int/icd/release/11/beta/mms/999999999\t1A03.Y\t\t\"- - - Example category, other specified\"\tcategory\t1\tTrue\tTrue\t01\t\"link\"\tTrue\t0\tTrue\tBlockL1-1A0\n";
 
         fn fixture_index() -> Icd11LinearizationIndex {
             let reader = LinearizationReader::from_str(MMS_TSV);
@@ -1170,7 +1161,7 @@ http://id.who.int/icd/entity/999999999\thttp://id.who.int/icd/release/11/beta/mm
         fn title_and_get_work_for_category_row() {
             let index = fixture_index();
             let cholera = Icd11Code::from_str("1A00").unwrap();
-            assert_eq!(index.title(&cholera), Some("Cholera"));
+            assert_eq!(index.title(&cholera), Some("Example category"));
             let entry = index.get(&cholera).unwrap();
             assert_eq!(entry.class_kind(), "category");
             assert_eq!(entry.chapter_no(), Some("01"));

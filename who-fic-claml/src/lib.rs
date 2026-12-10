@@ -30,7 +30,7 @@
 //!   <Class code="A00" kind="category">
 //!     <SuperClass code="A00-A09"/>
 //!     <Rubric kind="preferred">
-//!       <Label xml:lang="en">Cholera</Label>
+//!       <Label xml:lang="en">Example category</Label>
 //!     </Rubric>
 //!   </Class>
 //! </ClaML>
@@ -40,7 +40,7 @@
 //! assert_eq!(doc.title(), Some("Sample"));
 //! let class = &doc.classes()[0];
 //! assert_eq!(class.code(), "A00");
-//! assert_eq!(class.preferred_label("en"), Some("Cholera"));
+//! assert_eq!(class.preferred_label("en"), Some("Example category"));
 //! ```
 
 #![warn(missing_docs)]
@@ -168,7 +168,7 @@ impl std::str::FromStr for ClamlDocument {
 /// <ClaML version="2.0">
 ///   <Class code="A00" kind="category">
 ///     <SuperClass code="A00-A09"/>
-///     <Rubric kind="preferred"><Label xml:lang="en">Cholera</Label></Rubric>
+///     <Rubric kind="preferred"><Label xml:lang="en">Example category</Label></Rubric>
 ///   </Class>
 /// </ClaML>
 /// "#;
@@ -243,14 +243,14 @@ impl Class {
     /// let xml = r#"
     /// <ClaML version="2.0">
     ///   <Class code="A00" kind="category">
-    ///     <Rubric kind="preferred"><Label xml:lang="en">Cholera</Label></Rubric>
-    ///     <Rubric kind="inclusion"><Label xml:lang="en">Cholera due to Vibrio cholerae</Label></Rubric>
+    ///     <Rubric kind="preferred"><Label xml:lang="en">Example category</Label></Rubric>
+    ///     <Rubric kind="inclusion"><Label xml:lang="en">Example inclusion term</Label></Rubric>
     ///   </Class>
     /// </ClaML>
     /// "#;
     /// let doc = ClamlDocument::from_str(xml).unwrap();
     /// let class = &doc.classes()[0];
-    /// assert_eq!(class.preferred_label("en"), Some("Cholera"));
+    /// assert_eq!(class.preferred_label("en"), Some("Example category"));
     /// assert_eq!(class.preferred_label("fr"), None);
     /// ```
     pub fn preferred_label(&self, lang: &str) -> Option<&str> {
@@ -278,14 +278,14 @@ impl Class {
 /// let xml = r#"
 /// <ClaML version="2.0">
 ///   <Class code="A00" kind="category">
-///     <Rubric kind="inclusion"><Label xml:lang="en">Cholera due to Vibrio cholerae</Label></Rubric>
+///     <Rubric kind="inclusion"><Label xml:lang="en">Example inclusion term</Label></Rubric>
 ///   </Class>
 /// </ClaML>
 /// "#;
 /// let doc = ClamlDocument::from_str(xml).unwrap();
 /// let rubric = &doc.classes()[0].rubrics()[0];
 /// assert_eq!(rubric.kind(), "inclusion");
-/// assert_eq!(rubric.labels()[0].text(), "Cholera due to Vibrio cholerae");
+/// assert_eq!(rubric.labels()[0].text(), "Example inclusion term");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -325,14 +325,14 @@ impl Rubric {
 /// let xml = r#"
 /// <ClaML version="2.0">
 ///   <Class code="A00" kind="category">
-///     <Rubric kind="preferred"><Label xml:lang="en">Cholera</Label></Rubric>
+///     <Rubric kind="preferred"><Label xml:lang="en">Example category</Label></Rubric>
 ///   </Class>
 /// </ClaML>
 /// "#;
 /// let doc = ClamlDocument::from_str(xml).unwrap();
 /// let label = &doc.classes()[0].rubrics()[0].labels()[0];
 /// assert_eq!(label.lang(), "en");
-/// assert_eq!(label.text(), "Cholera");
+/// assert_eq!(label.text(), "Example category");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -370,9 +370,9 @@ impl Label {
 /// let xml = r#"
 /// <ClaML version="2.0">
 ///   <ModifierClass code="M1">
-///     <Rubric kind="preferred"><Label xml:lang="en">General fifth-character modifiers</Label></Rubric>
+///     <Rubric kind="preferred"><Label xml:lang="en">Example modifier</Label></Rubric>
 ///     <Modifier code="0">
-///       <Rubric kind="preferred"><Label xml:lang="en">Without mention of complication</Label></Rubric>
+///       <Rubric kind="preferred"><Label xml:lang="en">First example option</Label></Rubric>
 ///     </Modifier>
 ///   </ModifierClass>
 /// </ClaML>
@@ -418,7 +418,7 @@ impl ModifierClass {
 /// <ClaML version="2.0">
 ///   <ModifierClass code="M1">
 ///     <Modifier code="1">
-///       <Rubric kind="preferred"><Label xml:lang="en">With complication</Label></Rubric>
+///       <Rubric kind="preferred"><Label xml:lang="en">Second example option</Label></Rubric>
 ///     </Modifier>
 ///   </ModifierClass>
 /// </ClaML>
@@ -426,7 +426,7 @@ impl ModifierClass {
 /// let doc = ClamlDocument::from_str(xml).unwrap();
 /// let modifier = &doc.modifier_classes()[0].modifiers()[0];
 /// assert_eq!(modifier.code(), "1");
-/// assert_eq!(modifier.rubrics()[0].labels()[0].text(), "With complication");
+/// assert_eq!(modifier.rubrics()[0].labels()[0].text(), "Second example option");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -567,33 +567,33 @@ mod tests {
     <SubClass code="A00"/>
     <SubClass code="A01"/>
     <Rubric kind="preferred">
-      <Label xml:lang="en">Intestinal infectious diseases</Label>
+      <Label xml:lang="en">Example block</Label>
     </Rubric>
   </Class>
   <Class code="A00" kind="category">
     <SuperClass code="A00-A09"/>
     <Rubric kind="preferred">
-      <Label xml:lang="en">Cholera</Label>
+      <Label xml:lang="en">Example category</Label>
     </Rubric>
     <Rubric kind="inclusion">
-      <Label xml:lang="en">Cholera due to Vibrio cholerae</Label>
+      <Label xml:lang="en">Example inclusion term</Label>
     </Rubric>
     <Rubric kind="exclusion">
-      <Label xml:lang="en">Cholera carrier</Label>
+      <Label xml:lang="en">Example exclusion term</Label>
     </Rubric>
   </Class>
   <ModifierClass code="M1">
     <Rubric kind="preferred">
-      <Label xml:lang="en">General fifth-character modifiers</Label>
+      <Label xml:lang="en">Example modifier</Label>
     </Rubric>
     <Modifier code="0">
       <Rubric kind="preferred">
-        <Label xml:lang="en">Without mention of complication</Label>
+        <Label xml:lang="en">First example option</Label>
       </Rubric>
     </Modifier>
     <Modifier code="1">
       <Rubric kind="preferred">
-        <Label xml:lang="en">With complication</Label>
+        <Label xml:lang="en">Second example option</Label>
       </Rubric>
     </Modifier>
   </ModifierClass>
@@ -622,7 +622,7 @@ mod tests {
         let doc = fixture();
         let a00 = find_class(&doc, "A00");
         assert_eq!(a00.kind(), "category");
-        assert_eq!(a00.preferred_label("en"), Some("Cholera"));
+        assert_eq!(a00.preferred_label("en"), Some("Example category"));
 
         let kinds: Vec<&str> = a00.rubrics().iter().map(Rubric::kind).collect();
         assert_eq!(kinds, ["preferred", "inclusion", "exclusion"]);
@@ -632,10 +632,7 @@ mod tests {
             .iter()
             .find(|r| r.kind() == "inclusion")
             .unwrap();
-        assert_eq!(
-            inclusion.labels()[0].text(),
-            "Cholera due to Vibrio cholerae"
-        );
+        assert_eq!(inclusion.labels()[0].text(), "Example inclusion term");
         assert_eq!(inclusion.labels()[0].lang(), "en");
 
         let exclusion = a00
@@ -643,7 +640,7 @@ mod tests {
             .iter()
             .find(|r| r.kind() == "exclusion")
             .unwrap();
-        assert_eq!(exclusion.labels()[0].text(), "Cholera carrier");
+        assert_eq!(exclusion.labels()[0].text(), "Example exclusion term");
     }
 
     #[test]
@@ -683,7 +680,7 @@ mod tests {
     <SuperClass code="A00-A09"></SuperClass>
     <SubClass code="A00.0"></SubClass>
     <SubClass code="A00.1"/>
-    <Rubric kind="preferred"><Label xml:lang="en">Cholera</Label></Rubric>
+    <Rubric kind="preferred"><Label xml:lang="en">Example category</Label></Rubric>
   </Class>
 </ClaML>
 "#;
@@ -691,7 +688,7 @@ mod tests {
         let class = &doc.classes()[0];
         assert_eq!(class.super_classes(), ["A00-A09"]);
         assert_eq!(class.sub_classes(), ["A00.0", "A00.1"]);
-        assert_eq!(class.preferred_label("en"), Some("Cholera"));
+        assert_eq!(class.preferred_label("en"), Some("Example category"));
     }
 
     #[test]
@@ -700,20 +697,17 @@ mod tests {
         assert_eq!(doc.modifier_classes().len(), 1);
         let m1 = &doc.modifier_classes()[0];
         assert_eq!(m1.code(), "M1");
-        assert_eq!(
-            m1.rubrics()[0].labels()[0].text(),
-            "General fifth-character modifiers"
-        );
+        assert_eq!(m1.rubrics()[0].labels()[0].text(), "Example modifier");
         assert_eq!(m1.modifiers().len(), 2);
         assert_eq!(m1.modifiers()[0].code(), "0");
         assert_eq!(
             m1.modifiers()[0].rubrics()[0].labels()[0].text(),
-            "Without mention of complication"
+            "First example option"
         );
         assert_eq!(m1.modifiers()[1].code(), "1");
         assert_eq!(
             m1.modifiers()[1].rubrics()[0].labels()[0].text(),
-            "With complication"
+            "Second example option"
         );
     }
 
@@ -757,11 +751,31 @@ mod tests {
     }
 
     #[test]
+    fn preferred_label_selects_language_within_a_rubric() {
+        // Invented labels; one preferred rubric carrying two languages.
+        let xml = r#"
+<ClaML version="2.0">
+  <Class code="X00" kind="category">
+    <Rubric kind="preferred">
+      <Label xml:lang="en">Invented title</Label>
+      <Label xml:lang="fr">Titre inventé</Label>
+    </Rubric>
+  </Class>
+</ClaML>
+"#;
+        let doc = ClamlDocument::from_str(xml).unwrap();
+        let class = &doc.classes()[0];
+        assert_eq!(class.preferred_label("en"), Some("Invented title"));
+        assert_eq!(class.preferred_label("fr"), Some("Titre inventé"));
+        assert_eq!(class.preferred_label("de"), None);
+    }
+
+    #[test]
     fn label_defaults_lang_to_en_when_absent() {
         let xml = r#"
 <ClaML version="2.0">
   <Class code="A00" kind="category">
-    <Rubric kind="preferred"><Label>Cholera</Label></Rubric>
+    <Rubric kind="preferred"><Label>Example category</Label></Rubric>
   </Class>
 </ClaML>
 "#;
@@ -775,14 +789,14 @@ mod tests {
 <ClaML version="2.0">
   <Class code="A00" kind="category">
     <Rubric kind="definition">
-      <Label xml:lang="en">An <Para>acute</Para> diarrhoeal illness</Label>
+      <Label xml:lang="en">An <Para>invented</Para> example label</Label>
     </Rubric>
   </Class>
 </ClaML>
 "#;
         let doc = ClamlDocument::from_str(xml).unwrap();
         let text = doc.classes()[0].rubrics()[0].labels()[0].text();
-        assert_eq!(text, "An acute diarrhoeal illness");
+        assert_eq!(text, "An invented example label");
     }
 
     #[test]

@@ -60,7 +60,7 @@ Common to all three classifications (MMS, ICF, ICHI):
 
 | # | Column | Notes |
 |---|---|---|
-| 1 | `Foundation URI` | e.g. `http://id.who.int/icd/entity/257068234`; **empty** for residual (`.Y`/`.Z`) rows |
+| 1 | `Foundation URI` | e.g. `http://id.who.int/icd/entity/900000003`; **empty** for residual (`.Y`/`.Z`) rows |
 | 2 | `Linearization (release) URI` | always present; residual rows have a `/other` or `/unspecified` suffix |
 | 3 | `Code` | empty for `chapter`/`block` rows; the classification's code for `category` rows |
 | 4 | `BlockId` | empty for `category`/`chapter` rows; e.g. `BlockL1-1A0` for `block` rows |

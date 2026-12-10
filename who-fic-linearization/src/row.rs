@@ -47,11 +47,11 @@ impl Layout {
 /// ```
 /// use who_fic_linearization::LinearizationReader;
 ///
-/// let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:2026 Apr 15 - 14:33 UTC\nhttp://id.who.int/icd/entity/257068234\thttp://id.who.int/icd/release/11/beta/mms/257068234\t1A00\t\t\"- - - Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+/// let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:2026 Apr 15 - 14:33 UTC\nhttp://id.who.int/icd/entity/900000003\thttp://id.who.int/icd/release/11/beta/mms/900000003\t1A00\t\t\"- - - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
 /// let mut reader = LinearizationReader::from_str(tsv);
 /// let row = reader.next().unwrap().unwrap();
 /// assert_eq!(row.code(), Some("1A00"));
-/// assert_eq!(row.title(), "Cholera");
+/// assert_eq!(row.title(), "Example category");
 /// assert_eq!(row.class_kind(), "category");
 /// assert!(!row.is_residual());
 /// ```
@@ -77,7 +77,7 @@ pub struct LinearizationRow {
 
 impl LinearizationRow {
     /// The `Foundation URI` column, e.g.
-    /// `http://id.who.int/icd/entity/257068234`.
+    /// `http://id.who.int/icd/entity/900000003`.
     ///
     /// `None` for residual (`.Y`/`.Z`, `/other`, `/unspecified`) rows, which
     /// have no foundation-layer entity of their own.
@@ -337,12 +337,12 @@ mod tests {
 
     #[test]
     fn strips_repeated_depth_markers() {
-        assert_eq!(strip_depth_markers("- - - Cholera"), "Cholera");
-        assert_eq!(strip_depth_markers("ICF Category"), "ICF Category");
         assert_eq!(
-            strip_depth_markers("- - - - Consciousness"),
-            "Consciousness"
+            strip_depth_markers("- - - Example category"),
+            "Example category"
         );
+        assert_eq!(strip_depth_markers("Example chapter"), "Example chapter");
+        assert_eq!(strip_depth_markers("- - - - Example"), "Example");
     }
 
     #[test]

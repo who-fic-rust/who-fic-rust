@@ -251,56 +251,49 @@ impl<'de> serde::Deserialize<'de> for Icd10Code {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Icd10Chapter {
-    /// I: Certain infectious and parasitic diseases (A00–B99).
+    /// Chapter I: categories A00–B99.
     I,
-    /// II: Neoplasms (C00–D48).
+    /// Chapter II: categories C00–D48.
     II,
-    /// III: Diseases of the blood and blood-forming organs and certain
-    /// disorders involving the immune mechanism (D50–D89).
+    /// Chapter III: categories D50–D89.
     III,
-    /// IV: Endocrine, nutritional and metabolic diseases (E00–E90).
+    /// Chapter IV: categories E00–E90.
     IV,
-    /// V: Mental and behavioural disorders (F00–F99).
+    /// Chapter V: categories F00–F99.
     V,
-    /// VI: Diseases of the nervous system (G00–G99).
+    /// Chapter VI: categories G00–G99.
     VI,
-    /// VII: Diseases of the eye and adnexa (H00–H59).
+    /// Chapter VII: categories H00–H59.
     VII,
-    /// VIII: Diseases of the ear and mastoid process (H60–H95).
+    /// Chapter VIII: categories H60–H95.
     VIII,
-    /// IX: Diseases of the circulatory system (I00–I99).
+    /// Chapter IX: categories I00–I99.
     IX,
-    /// X: Diseases of the respiratory system (J00–J99).
+    /// Chapter X: categories J00–J99.
     X,
-    /// XI: Diseases of the digestive system (K00–K93).
+    /// Chapter XI: categories K00–K93.
     XI,
-    /// XII: Diseases of the skin and subcutaneous tissue (L00–L99).
+    /// Chapter XII: categories L00–L99.
     XII,
-    /// XIII: Diseases of the musculoskeletal system and connective tissue
-    /// (M00–M99).
+    /// Chapter XIII: categories M00–M99.
     XIII,
-    /// XIV: Diseases of the genitourinary system (N00–N99).
+    /// Chapter XIV: categories N00–N99.
     XIV,
-    /// XV: Pregnancy, childbirth and the puerperium (O00–O99).
+    /// Chapter XV: categories O00–O99.
     XV,
-    /// XVI: Certain conditions originating in the perinatal period
-    /// (P00–P96).
+    /// Chapter XVI: categories P00–P96.
     XVI,
-    /// XVII: Congenital malformations, deformations and chromosomal
-    /// abnormalities (Q00–Q99).
+    /// Chapter XVII: categories Q00–Q99.
     XVII,
-    /// XVIII: Symptoms, signs and abnormal clinical and laboratory
-    /// findings, not elsewhere classified (R00–R99).
+    /// Chapter XVIII: categories R00–R99.
     XVIII,
-    /// XIX: Injury, poisoning and certain other consequences of external
-    /// causes (S00–T98).
+    /// Chapter XIX: categories S00–T98.
     XIX,
-    /// XX: External causes of morbidity and mortality (V01–Y98).
+    /// Chapter XX: categories V01–Y98.
     XX,
-    /// XXI: Factors influencing health status and contact with health
-    /// services (Z00–Z99).
+    /// Chapter XXI: categories Z00–Z99.
     XXI,
-    /// XXII: Codes for special purposes (U00–U99).
+    /// Chapter XXII: categories U00–U99.
     XXII,
 }
 
@@ -457,7 +450,7 @@ pub mod claml {
     /// let xml = r#"
     /// <ClaML version="2.0">
     ///   <Class code="A00" kind="category">
-    ///     <Rubric kind="preferred"><Label xml:lang="en">Cholera</Label></Rubric>
+    ///     <Rubric kind="preferred"><Label xml:lang="en">Example category</Label></Rubric>
     ///   </Class>
     /// </ClaML>
     /// "#;
@@ -465,7 +458,7 @@ pub mod claml {
     /// let index = Icd10ClamlIndex::from_document(&doc).unwrap();
     /// let entry = index.get(&Icd10Code::from_str("A00").unwrap()).unwrap();
     /// assert_eq!(entry.code().as_str(), "A00");
-    /// assert_eq!(entry.title(), "Cholera");
+    /// assert_eq!(entry.title(), "Example category");
     /// assert_eq!(entry.kind(), "category");
     /// ```
     #[derive(Clone, Debug, PartialEq, Eq)]
@@ -560,10 +553,10 @@ pub mod claml {
     /// let xml = r#"
     /// <ClaML version="2.0">
     ///   <Class code="A00-A09" kind="block">
-    ///     <Rubric kind="preferred"><Label xml:lang="en">Intestinal infectious diseases</Label></Rubric>
+    ///     <Rubric kind="preferred"><Label xml:lang="en">Example block</Label></Rubric>
     ///   </Class>
     ///   <Class code="A00" kind="category">
-    ///     <Rubric kind="preferred"><Label xml:lang="en">Cholera</Label></Rubric>
+    ///     <Rubric kind="preferred"><Label xml:lang="en">Example category</Label></Rubric>
     ///   </Class>
     /// </ClaML>
     /// "#;
@@ -573,7 +566,7 @@ pub mod claml {
     /// // The block class ("A00-A09") is not ICD-10-code-shaped and is
     /// // silently skipped; only the category class is indexed.
     /// assert_eq!(index.len(), 1);
-    /// assert_eq!(index.title(&Icd10Code::from_str("A00").unwrap()), Some("Cholera"));
+    /// assert_eq!(index.title(&Icd10Code::from_str("A00").unwrap()), Some("Example category"));
     /// ```
     #[derive(Clone, Debug, PartialEq, Eq)]
     pub struct Icd10ClamlIndex {
@@ -622,13 +615,13 @@ pub mod claml {
         /// let xml = r#"
         /// <ClaML version="2.0">
         ///   <Class code="A00" kind="category">
-        ///     <Rubric kind="preferred"><Label xml:lang="en">Cholera</Label></Rubric>
+        ///     <Rubric kind="preferred"><Label xml:lang="en">Example category</Label></Rubric>
         ///   </Class>
         /// </ClaML>
         /// "#;
         /// let doc = ClamlDocument::from_str(xml).unwrap();
         /// let index = Icd10ClamlIndex::from_document(&doc).unwrap();
-        /// assert_eq!(index.title(&Icd10Code::from_str("A00").unwrap()), Some("Cholera"));
+        /// assert_eq!(index.title(&Icd10Code::from_str("A00").unwrap()), Some("Example category"));
         /// assert_eq!(index.title(&Icd10Code::from_str("Z99").unwrap()), None);
         /// ```
         pub fn title(&self, code: &Icd10Code) -> Option<&str> {
@@ -779,19 +772,19 @@ pub mod claml {
     <SubClass code="A00"/>
     <SubClass code="A01"/>
     <Rubric kind="preferred">
-      <Label xml:lang="en">Intestinal infectious diseases</Label>
+      <Label xml:lang="en">Example block</Label>
     </Rubric>
   </Class>
   <Class code="A00" kind="category">
     <SuperClass code="A00-A09"/>
     <Rubric kind="preferred">
-      <Label xml:lang="en">Cholera</Label>
+      <Label xml:lang="en">Example category</Label>
     </Rubric>
   </Class>
   <Class code="A01" kind="category">
     <SuperClass code="A00-A09"/>
     <Rubric kind="preferred">
-      <Label xml:lang="en">Typhoid and paratyphoid fevers</Label>
+      <Label xml:lang="en">Second example category</Label>
     </Rubric>
   </Class>
 </ClaML>
@@ -806,7 +799,7 @@ pub mod claml {
         fn title_works_for_indexed_category_code() {
             let index = fixture_index();
             let a00 = Icd10Code::from_str("A00").unwrap();
-            assert_eq!(index.title(&a00), Some("Cholera"));
+            assert_eq!(index.title(&a00), Some("Example category"));
             assert_eq!(index.get(&a00).unwrap().kind(), "category");
         }
 

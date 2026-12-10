@@ -12,16 +12,16 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 /// A JSON-LD language-tagged string, e.g. `{"@language": "en", "@value":
-/// "Cholera"}` — the shape WHO uses for `Entity::title` and
+/// "Example category"}` — the shape WHO uses for `Entity::title` and
 /// `Entity::definition`.
 ///
 /// ```
 /// use who_fic_icd_api::LangString;
 ///
-/// let json = r#"{"@language": "en", "@value": "Cholera"}"#;
+/// let json = r#"{"@language": "en", "@value": "Example category"}"#;
 /// let title: LangString = serde_json::from_str(json).unwrap();
 /// assert_eq!(title.language.as_deref(), Some("en"));
-/// assert_eq!(title.value, "Cholera");
+/// assert_eq!(title.value, "Example category");
 /// ```
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -47,20 +47,20 @@ pub struct LangString {
 /// use who_fic_icd_api::Entity;
 ///
 /// let json = r#"{
-///     "@id": "http://id.who.int/icd/entity/257068234",
+///     "@id": "http://id.who.int/icd/entity/900000003",
 ///     "title": {"@language": "en", "@value": "Example"},
 ///     "parent": [],
 ///     "child": []
 /// }"#;
 /// let entity: Entity = serde_json::from_str(json).unwrap();
-/// assert_eq!(entity.id, "http://id.who.int/icd/entity/257068234");
+/// assert_eq!(entity.id, "http://id.who.int/icd/entity/900000003");
 /// assert_eq!(entity.title.value, "Example");
 /// assert!(entity.code.is_none());
 /// ```
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Entity {
-    /// The entity's URI, e.g. `"http://id.who.int/icd/entity/257068234"`.
+    /// The entity's URI, e.g. `"http://id.who.int/icd/entity/900000003"`.
     #[serde(rename = "@id")]
     pub id: String,
     /// The entity's title.
@@ -110,7 +110,7 @@ pub type Icd10Entity = Entity;
 /// use who_fic_icd_api::CodeInfo;
 ///
 /// let json = r#"{
-///     "@id": "http://id.who.int/icd/release/11/2024-01/mms/257068234",
+///     "@id": "http://id.who.int/icd/release/11/2024-01/mms/900000003",
 ///     "code": "1A00",
 ///     "laterality": ["http://id.who.int/icd/entity/123"]
 /// }"#;
@@ -204,7 +204,7 @@ pub struct SearchResultEntity {
     pub id: String,
     /// The matched entity's title, which WHO may include inline HTML
     /// highlighting markup around the matched term(s) in (e.g.
-    /// `<em class='found'>Cholera</em>`) — passed through verbatim.
+    /// `<em class='found'>Example category</em>`) — passed through verbatim.
     #[serde(default)]
     pub title: Option<String>,
     /// A relevance score, if WHO included one.
@@ -231,7 +231,7 @@ pub struct SearchResultEntity {
 ///
 /// let json = r#"{
 ///     "destinationEntities": [
-///         {"id": "http://id.who.int/icd/entity/257068234", "title": "Example"}
+///         {"id": "http://id.who.int/icd/entity/900000003", "title": "Example"}
 ///     ]
 /// }"#;
 /// let results: SearchResults = serde_json::from_str(json).unwrap();

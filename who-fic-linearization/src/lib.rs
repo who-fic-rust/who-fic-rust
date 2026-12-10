@@ -35,13 +35,13 @@
 //! use who_fic_linearization::LinearizationReader;
 //!
 //! let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:2026 Apr 15 - 14:33 UTC\n\
-//!            http://id.who.int/icd/entity/257068234\thttp://id.who.int/icd/release/11/beta/mms/257068234\t1A00\t\t\"- - - Cholera\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+//!            http://id.who.int/icd/entity/900000003\thttp://id.who.int/icd/release/11/beta/mms/900000003\t1A00\t\t\"- - - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
 //!
 //! let reader = LinearizationReader::from_str(tsv);
 //! for result in reader {
 //!     let row = result.expect("well-formed row");
 //!     assert_eq!(row.code(), Some("1A00"));
-//!     assert_eq!(row.title(), "Cholera");
+//!     assert_eq!(row.title(), "Example category");
 //! }
 //! ```
 

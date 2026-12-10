@@ -83,8 +83,8 @@ alnum      = digit / letter
 letter     = A–Z excluding "I" and "O"       ; excluded to avoid 1/0 confusion
 ```
 
-- Stem codes are 4 characters before any subdivision: e.g. `8B20` (stroke),
-  `CA40` (pneumonia), with subdivisions like `CA40.0`.
+- Stem codes are 4 characters before any subdivision: e.g. `8B20`,
+  `CA40`, with subdivisions like `CA40.0`.
 - The letters `I` and `O` never appear in ICD-11 codes; the parser rejects
   them with `InvalidCharacter`.
 - The second character is always a letter (distinguishes ICD-11 codes from
