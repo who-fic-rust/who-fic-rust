@@ -66,6 +66,6 @@ Prereqs: maintainer's `cargo login`, clean tree (never `--allow-dirty`), `gh aut
 ## Pitfalls
 
 - Harmonize shared shapes across crates (four independently built `Index` types once drifted; see `AGENTS/lessons.md`).
-- Per-crate README snippets drift: `who-fic-icd-api/README.md` still shows `who-fic-icd = "0.3"` while the workspace is 0.5; keep installs current.
+- Per-crate README install snippets drift from the workspace version; check every `who-fic*/README.md` and `TUTORIAL.md` when bumping a minor version.
 - Do not claim CI green from local runs; read the actual run.
 - Other sessions share the checkout and leave uncommitted work; branch before editing, no bare stash.

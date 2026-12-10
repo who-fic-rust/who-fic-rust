@@ -501,6 +501,98 @@ docs already promised, adding no new API surface.
 - [x] `who-fic-icd-api` 0.1.3 — https://crates.io/crates/who-fic-icd-api
 - [x] `who-fic-linearization` stays 0.1.2 — unchanged this round
 
+## Audit follow-ups (2026-12-10)
+
+Assessed from two external audits, then removed from `docs/audits/`:
+`gpt-6-2-astra-high.md` (a production-readiness audit of commit `0efbe2c`)
+and `mistral-medium-3-5-high/` (a generic improvement list). The GPT
+audit's code claims were spot-checked against `main` on 2026-12-10 and hold:
+`BodyStructureQualifiers` uses the severity enum for nature and location,
+the ICD-11 stem parser accepts a letter at index 2, `Entity::parent` and
+`SearchResults::words` are `Vec<String>`, there is no `[lints]` table,
+the ClaML depth counter is an unchecked `i32`, and `Section` has three
+variants. In priority order (one pull request each, spec first):
+
+### P0 — licensing (blocks the next minor release)
+
+- [ ] **Remove WHO content from packaged files (GPT P1-05).** Replace
+      source-derived titles, notes and complete export rows in
+      `who-fic-linearization/tests/main/fixtures.rs`, examples (e.g.
+      `who-fic-claml/examples/walk_hierarchy.rs`) and rustdoc with invented
+      text; keep structural facts and individual codes. Done when the
+      fixtures still cover quoting, residuals, hierarchy, short rows and
+      multilingual labels, and `cargo package --list` for all seven crates
+      has been reviewed. Do this first so later regression tests use
+      distributable fixtures.
+
+### P1 — correctness against WHO's published formats
+
+- [ ] **ICD-11 stem and extension grammars (GPT P1-02).** Position 2 of a
+      stem is a digit; extensions have their own rule; clusters like
+      `2C25.Z&XK8G&XA9HN5` parse. Done when `1AA0` fails at index 2, the
+      WHO cluster round-trips, `ExtensionCode::stem()`/`subdivision()` are
+      rechecked, and the compatibility decision for previously accepted
+      strings is recorded in `specs/who-fic-icd.md` and `CHANGELOG.md`.
+- [ ] **ICF body-structure qualifiers (GPT P1-01).** Distinct types for
+      extent, nature and location; digits 5–7 accepted where WHO defines
+      them. Done when `s730.357` round-trips, `b280.5` still fails, serde
+      keeps canonical strings, and the accessor-type migration is documented.
+- [ ] **ICD-API response shapes (GPT P1-03).** ICD-10 `parent` is a nullable
+      string; search `words` is a nullable list of `GuessWord` objects;
+      explicit `null` collections decode. Correct the spec's claim that no
+      schema is published (`https://id.who.int/swagger/v2/swagger.json`).
+      Done when wiremock cases cover each shape and the search example
+      surfaces WHO's in-band errors instead of "0 matches".
+- [ ] **ClaML modifiers (GPT P1-04).** Parse root-level `Modifier`, keep the
+      `ModifierClass@modifier` link and `ModifiedBy` on classes. Done when
+      a synthetic document exposes every relationship and the nested form
+      still parses.
+
+### P2 — hardening
+
+- [ ] **Checked arithmetic (GPT P2-02, spec RCA-ENF-1).** Add the workspace
+      `[lints]` policy from `spec/rust-checked-arithmetic`, make the ClaML
+      depth and TSV line counters checked, and fix the TSV I/O error that
+      reports line 1 for a failure on line 2.
+- [ ] **Visible import data loss (GPT P2-01).** Map TSV columns by header
+      name (or reject a reordered header); add a checked index constructor
+      that reports skipped, malformed and duplicate codes, keeping the
+      lenient constructors.
+- [ ] **Bounded API diagnostics (GPT P2-04).** Cap response-body size while
+      reading; keep token-endpoint and API bodies out of `Display`/`Debug`.
+- [ ] **ClaML document and language handling (GPT P2-05).** Reject a second
+      root or malformed trailer; `preferred_label` searches every preferred
+      rubric (overlaps the FerroTERM ClaML language task below).
+- [ ] **ICHI sections (GPT P2-06).** Name the edition in the spec and add the
+      fourth section, health-related behaviours (chapter 28).
+- [x] **MSRV job proves its compiler (GPT P2-03).** CI now runs
+      `cargo +1.98 check --workspace --all-targets --all-features --locked`
+      after logging `rustc +1.98 -Vv`.
+
+### P3 — project hygiene (accepted from the Mistral list)
+
+- [x] `SECURITY.md` pointing to GitHub private vulnerability reporting
+      (already enabled on the repository).
+- [x] Criterion benchmarks for code parsing (`make test-benchmarks`).
+- [ ] `cargo semver-checks` as a CI job on pull requests.
+- [ ] `cargo fuzz` targets for the four code parsers and the two format
+      parsers (outside the workspace, nightly-only; the MSRV script already
+      skips `*-fuzz` directories).
+- [ ] Repository topics (`who`, `icd`, `icd-11`, `icf`, `ichi`,
+      `health-informatics`, `rust`) — maintainer to apply on GitHub.
+- [ ] Optional docs site (GitHub Pages) linking the crates' docs.rs pages,
+      `TUTORIAL.md` and `FAQ.md`.
+
+Already in place, so not added: MSRV and `--no-default-features` CI jobs,
+committed `Cargo.lock`, `clippy.toml`, `cargo audit`/`cargo deny`,
+`proptest` round trips, `Display` on every error, coverage
+(`cargo-llvm-cov`), folded integration tests. Declined: social media,
+newsletter, videos, talks, WHO outreach and other promotion (not
+engineering work for this repository); real WHO export samples as fixtures
+(violates the licensing constraint); `nom`/`lexgen` parsers (contradicts
+the zero-dependency grammar policy); unchecked constructors; formal
+verification and `loom` (no shared mutable state beyond one `Mutex`).
+
 ## Backlog / future subcrates (not scheduled)
 
 - [ ] Semantic cluster validation for ICD-11 postcoordination (needs WHO data).

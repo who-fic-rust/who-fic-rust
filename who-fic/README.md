@@ -19,7 +19,7 @@ workspace. Each classification is available directly as its own crate too
 
 ```toml
 [dependencies]
-who-fic = "0.3"
+who-fic = "0.5"
 ```
 
 Each classification is behind a same-named feature, all enabled by

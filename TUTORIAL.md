@@ -154,7 +154,7 @@ precisely as the download-area steps above.
 ```toml
 [dependencies]
 who-fic-icd = { version = "0.5", features = ["linearization"] }
-who-fic-linearization = "0.2"
+who-fic-linearization = "0.3"
 ```
 
 ```rust,no_run

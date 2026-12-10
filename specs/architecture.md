@@ -286,8 +286,8 @@ concern: `fmt` (`cargo fmt --all --check`), `clippy` (`cargo clippy
 over `--all-features` / `--no-default-features` / default features),
 `feature-powerset` (`cargo hack check -p who-fic --feature-powerset`),
 `doc` (`cargo doc --workspace --all-features --no-deps` with
-`RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo check --workspace
---all-features` on the pinned 1.98 toolchain), `audit`
+`RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo +1.98 check --workspace
+--all-targets --all-features --locked`), `audit`
 (`rustsec/audit-check`), `deny` (`EmbarkStudios/cargo-deny-action`
 against `deny.toml`).
 
