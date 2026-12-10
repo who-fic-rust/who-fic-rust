@@ -501,6 +501,27 @@ docs already promised, adding no new API surface.
 - [x] `who-fic-icd-api` 0.1.3 — https://crates.io/crates/who-fic-icd-api
 - [x] `who-fic-linearization` stays 0.1.2 — unchanged this round
 
+## Phase 18 — Update pass, post-quantum TLS, release (2026-12-10)
+
+- [x] `who-fic-icd-api`: rustls with `aws-lc-rs` + `prefer-post-quantum`
+      (TLS 1.3 prefers `X25519MLKEM768`); `ring` banned in `deny.toml`;
+      test asserts the preferred group; inventory in `specs/architecture.md`
+      "Cryptography" (spec/post-quantum-cryptography)
+- [x] Dependencies refreshed under the two-day minimum publish age
+      (`serde` ≥ 1.0.228 since 1.0.229 was yanked; `serde_json` 1.0.157;
+      `rustls` 0.23.48); toolchain 1.100.1; MSRV 1.98 = N-2
+- [x] Two external audits assessed into "Audit follow-ups" below, then
+      deleted from `docs/audits/`
+- [x] `SECURITY.md`; CI `msrv` job checks all targets with `cargo +1.98`
+- [x] Criterion benches (`who-fic/benches/parse.rs`); `llms.txt`/`llms.json`
+- [x] README install snippets and TUTORIAL versions brought current
+- [x] Gates: fmt, clippy, tests (all/no-default/default features), doc,
+      feature powerset, audit, deny, `cargo check` on 1.98/1.99/1.100.1,
+      `make ci-minimum-supported-rust-version`, `make test-coverage`
+      (94.9% lines)
+- Found: who-fic* 0.5.0 and who-fic-icd-api 0.2.1 were tagged but never
+  published; this phase publishes 0.5.1 / 0.2.2 instead of moving tags.
+
 ## Audit follow-ups (2026-12-10)
 
 Assessed from two external audits, then removed from `docs/audits/`:

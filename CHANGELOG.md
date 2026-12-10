@@ -11,6 +11,14 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+## who-fic* [0.5.1], who-fic-linearization [0.3.1], who-fic-claml [0.2.1], who-fic-icd-api [0.2.2] - 2026-12-10
+
+First crates.io release of the 0.5 line: who-fic* 0.5.0 and
+who-fic-icd-api 0.2.1 were tagged on 2026-11-24 but never reached
+crates.io (only who-fic-linearization 0.3.0 did), so 0.5.1 also carries
+0.5.0's changes below. No public API changes against the last published
+versions of who-fic-linearization, who-fic-claml and who-fic-icd-api.
+
 ### Changed
 
 - `who-fic-icd-api`: TLS uses the `rustls` `aws-lc-rs` provider with
