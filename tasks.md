@@ -521,6 +521,15 @@ docs already promised, adding no new API surface.
       (94.9% lines)
 - Found: who-fic* 0.5.0 and who-fic-icd-api 0.2.1 were tagged but never
   published; this phase publishes 0.5.1 / 0.2.2 instead of moving tags.
+- [x] Published `who-fic-linearization` 0.3.1 and `who-fic-claml` 0.2.1
+      (2026-12-10)
+- [ ] Publish `who-fic-icd`, `who-fic-icf`, `who-fic-ichi` 0.5.1, then
+      `who-fic` 0.5.1 and `who-fic-icd-api` 0.2.2. Blocked: the
+      maintainer's cargo `global-min-publish-age = "2 days"` refuses
+      sibling versions published minutes earlier during `cargo publish`
+      verification. Earliest: 2026-12-12 for the classification crates, then
+      two days after them for `who-fic` and `who-fic-icd-api` — unless the
+      maintainer decides otherwise (see `AGENTS/release.md`).
 
 ## Audit follow-ups (2026-12-10)
 

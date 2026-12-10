@@ -106,6 +106,19 @@ package named 'who-fic-X' found / location searched: crates.io index`.
 That's not a real problem — it's expected, and means "publish the
 dependency first, then retry."
 
+## Minimum publish age blocks same-day dependent publishes
+
+The maintainer's `~/.cargo/config.toml` sets
+`[registry] global-min-publish-age = "2 days"`. `cargo publish` verifies
+each package against the registry under that policy, so a crate cannot be
+published until every sibling version it requires is two days old. This is
+why who-fic* 0.5.0 was tagged but never published. A full release therefore
+takes three rounds: `who-fic-linearization`/`who-fic-claml`; two days later
+`who-fic-icd`/`-icf`/`-ichi`; two days later `who-fic` and
+`who-fic-icd-api`. Agents must not override the policy
+(`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`) or lower sibling
+requirements to dodge it; stop and ask the maintainer.
+
 ## After publishing
 
 1. Verify each crate is actually live (dry-run success and even the
