@@ -64,13 +64,15 @@ picking the bump correctly by hand first.
 
 ## The chicken-and-egg publish ordering
 
-This is the part that isn't obvious: crates with path dependencies on
-sibling crates in this workspace **cannot be dry-run-published, let alone
-published, until those siblings are already live on crates.io** — not
-just committed, not just built locally. `cargo publish --dry-run` for a
-dependent crate tries to resolve its dependencies against the *real*
-crates.io index, and a workspace path-dependency that hasn't been
-published yet resolves to nothing.
+Before publishing any crates, run `cargo publish --workspace --dry-run --locked`
+to verify the complete set of packages together. Cargo 1.100.1 can verify
+siblings included in the same dry run. This does not verify that a later
+round can resolve those siblings from crates.io.
+
+When publishing separate rounds, Cargo resolves siblings outside the
+selected packages against the registry. Each must be published and meet
+the minimum age below. Repeat the dry run with the exact package selection
+for each round.
 
 Concretely, this means publishing happens in dependency order, waiting
 for each publish to actually land before starting the next:

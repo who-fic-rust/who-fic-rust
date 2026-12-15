@@ -527,32 +527,38 @@ docs already promised, adding no new API surface.
       (2026-12-10; P0 content removal; 0.3.1/0.2.1 still carry WHO titles)
 - [x] Update manifests and install examples for the new parser and
       client APIs. The lockstep crates stay at 0.5.1 (published 0.4.0).
-- [ ] Finish the release. Publish `who-fic-linearization` 0.4.0 and
-      `who-fic-claml` 0.3.0 first, then the classification crates at
-      0.5.1, then the umbrella at 0.5.1 and `who-fic-icd-api` at 0.3.0.
-      Check the breaking changes in [CHANGELOG.md](CHANGELOG.md).
-      Follow [AGENTS/release.md](AGENTS/release.md) in dependency order
-      with the two-day minimum publish age between dependent rounds.
+- [x] Published and tagged [who-fic-claml 0.3.0](https://crates.io/crates/who-fic-claml/0.3.0)
+      and [who-fic-linearization 0.4.0](https://crates.io/crates/who-fic-linearization/0.4.0)
+      on 2026-12-15. Both downloads match the registry checksums and
+      identify commit `2986f0d`.
+- [ ] Publish `who-fic-icd`, `who-fic-icf` and `who-fic-ichi` 0.5.1
+      from 2026-12-17 15:05:23 UTC. Cargo rejected the December 15
+      dry run against the newly published parsers under the two-day
+      minimum age policy.
+- [ ] Publish `who-fic` 0.5.1 and `who-fic-icd-api` 0.3.0 once the
+      required classification crates have aged two days. Follow
+      [AGENTS/release.md](AGENTS/release.md) and check the breaking
+      changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Work in progress (handoff, 2026-12-15)
 
 - Review found more classification titles in ICF and ICHI adapter tests
   and rustdoc that the December 10 P0 pass missed. Replaced those labels
   with invented examples.
-- Local changes complete P1-01, P1-03, P1-04, P2-01, P2-02, P2-04, P2-05 and
+- Commit `2986f0d` completes P1-01, P1-03, P1-04, P2-01, P2-02, P2-04, P2-05 and
   P2-06, plus the local API, title-language and cluster client exercises.
-  Tests use synthetic data and loopback HTTP. No release has been made
-  for these changes.
+  Tests use synthetic data and loopback HTTP.
 - Local verification passed all three workspace test modes, the
   feature powerset, MSRV, rustdoc, lint and dependency checks, the new
   PR compatibility command against `HEAD` and six fuzz smoke tests.
   Compact ICD-10 normalization still needs evidence from a supported
   caller-supplied export.
-- Last recorded published parser versions are `who-fic-linearization`
-  0.3.2 and `who-fic-claml` 0.2.2. The remaining release work is above.
-- Codeberg push fails with `Permission denied (publickey)` since
-  2026-12-10 17:25; GitHub, GitLab and Codefloe are current. Maintainer to
-  check the SSH key, then `git push origin main`.
+- GitHub, GitLab and Codefloe accepted the release commit and both
+  parser tags. On December 15 the Codeberg SSH remote reported
+  `Cannot find repository` and the public repository API returned 404
+  for the configured owner. Confirm the mirror address and access before
+  retrying the branch and both tags.
+
 - Optional: yank `who-fic-linearization` 0.3.1 and `who-fic-claml` 0.2.1
   (they contain WHO titles); maintainer's decision.
 

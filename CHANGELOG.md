@@ -11,8 +11,7 @@ crates with their own independent version.
 
 ## [Unreleased]
 
-Planned versions are 0.5.1 for the lockstep crates, 0.4.0 for
-`who-fic-linearization` and 0.3.0 for both `who-fic-claml` and
+Planned versions are 0.5.1 for the lockstep crates and 0.3.0 for
 `who-fic-icd-api`.
 
 ### Added
@@ -22,8 +21,7 @@ Planned versions are 0.5.1 for the lockstep crates, 0.4.0 for
   codes. Both constructors keep the last entry for each canonical code.
 - `IcdApiClient::local(base_url)` builds a client for a local WHO deployment
   without OAuth2. The lookup example accepts multi-stem clusters.
-- ClaML exposes root modifiers, modifier-class links and class references.
-  The ICD-10 index accepts a title language via `from_document_in_language`.
+- The ICD-10 index accepts a title language via `from_document_in_language`.
   The default remains English. Missing translations yield an empty title.
 - `Section::HealthRelatedBehaviours` represents ICHI chapter 28.
 
@@ -45,13 +43,8 @@ Planned versions are 0.5.1 for the lockstep crates, 0.4.0 for
 - The API client stops buffering API responses above 8 MiB and token
   responses above 64 KiB. Formatted errors omit bodies. Inspect
   `Status.body` explicitly when required.
-- ClaML rejects additional roots and malformed trailing content.
-  Preferred label lookup searches all preferred rubrics in document order.
-- The TSV reader returns `InvalidHeader` and stops on an unsupported
-  column layout, including reordered headers.
-- TSV I/O errors report the line being read. Line counts and XML nesting
-  depth use checked increments. Code parsers avoid unchecked offsets and
-  reject overlong ICD input before allocating canonical strings.
+- Code parsers avoid unchecked offsets and reject overlong ICD input
+  before allocating canonical strings.
 
 ### Changed (breaking, who-fic-icd 0.5.1)
 
@@ -68,7 +61,23 @@ Planned versions are 0.5.1 for the lockstep crates, 0.4.0 for
   - Both types check the `X` prefix before the shape, so a wrong-prefix
     error is always `InvalidStructure`.
 
-### Changed (who-fic-linearization 0.3.2 and who-fic-claml 0.2.2 published 2026-12-10)
+## who-fic-linearization [0.4.0] and who-fic-claml [0.3.0] - 2026-12-15
+
+### Added
+
+- ClaML exposes root modifiers, modifier-class links and class references.
+- `IndexIssue` describes missing, invalid and duplicate codes for TSV adapters.
+
+### Changed (breaking)
+
+- ClaML rejects additional roots and malformed trailing content.
+  Preferred label lookup searches all preferred rubrics in document order.
+- The TSV reader returns `InvalidHeader` and stops on an unsupported
+  column layout, including reordered headers.
+- TSV I/O errors report the line being read. Line counts and XML nesting
+  depth use checked increments.
+
+## who-fic-linearization [0.3.2] and who-fic-claml [0.2.2] - 2026-12-10
 
 - Removed WHO classification content from tests, fixtures, examples,
   rustdoc, READMEs and specs: titles, rubric labels, real export rows and
