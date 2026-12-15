@@ -44,5 +44,9 @@ serde_json = "1.0.157"
 who-fic-linearization = { workspace = true }
 who-fic-claml = { workspace = true }
 
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
 [lints]
 workspace = true

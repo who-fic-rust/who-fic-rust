@@ -20,6 +20,7 @@ use std::str::FromStr;
 /// assert_eq!(s.location(), Some(StructureLocation::Left));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct BodyStructureQualifiers {
     extent: Qualifier,
     nature: Option<StructureNature>,
@@ -29,18 +30,67 @@ pub struct BodyStructureQualifiers {
 impl BodyStructureQualifiers {
     /// The first positional qualifier: extent of impairment. Always
     /// present.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, Qualifier};
+    ///
+    /// let q: QualifiedIcfCode = "s730.357".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_body_structures().unwrap().extent(), Qualifier::Severe);
+    /// ```
     pub fn extent(&self) -> Qualifier {
         self.extent
     }
 
     /// The second positional qualifier: nature of change, if present.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, StructureNature};
+    ///
+    /// let q: QualifiedIcfCode = "s730.357".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_body_structures().unwrap().nature(), Some(StructureNature::Discontinuity));
+    /// ```
     pub fn nature(&self) -> Option<StructureNature> {
         self.nature
     }
 
     /// The third positional qualifier: location, if present.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, StructureLocation};
+    ///
+    /// let q: QualifiedIcfCode = "s730.357".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_body_structures().unwrap().location(), Some(StructureLocation::Distal));
+    /// ```
     pub fn location(&self) -> Option<StructureLocation> {
         self.location
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for BodyStructureQualifiers {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(serde::Deserialize)]
+        struct Raw {
+            extent: Qualifier,
+            #[serde(default)]
+            nature: Option<StructureNature>,
+            #[serde(default)]
+            location: Option<StructureLocation>,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        if raw.nature.is_none() && raw.location.is_some() {
+            return Err(serde::de::Error::custom(
+                "body structure location qualifier requires nature qualifier",
+            ));
+        }
+        Ok(Self {
+            extent: raw.extent,
+            nature: raw.nature,
+            location: raw.location,
+        })
     }
 }
 
@@ -65,6 +115,7 @@ impl BodyStructureQualifiers {
 /// assert_eq!(d.position_3(), None);
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
 pub struct ActivitiesQualifiers {
     performance: Qualifier,
     capacity: Option<Qualifier>,
@@ -75,6 +126,13 @@ pub struct ActivitiesQualifiers {
 impl ActivitiesQualifiers {
     /// The first positional qualifier: performance (in the person's actual
     /// environment). Always present.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, Qualifier};
+    ///
+    /// let q: QualifiedIcfCode = "d450.1234".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_activities_and_participation().unwrap().performance(), Qualifier::Mild);
+    /// ```
     pub fn performance(&self) -> Qualifier {
         self.performance
     }
@@ -82,20 +140,77 @@ impl ActivitiesQualifiers {
     /// The second positional qualifier: capacity (without assistance), if
     /// present. Standard ICF use always includes this alongside
     /// `performance`.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, Qualifier};
+    ///
+    /// let q: QualifiedIcfCode = "d450.1234".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_activities_and_participation().unwrap().capacity(), Some(Qualifier::Moderate));
+    /// ```
     pub fn capacity(&self) -> Option<Qualifier> {
         self.capacity
     }
 
     /// The third positional qualifier, reserved by the ICF for optional
     /// future use.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, Qualifier};
+    ///
+    /// let q: QualifiedIcfCode = "d450.1234".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_activities_and_participation().unwrap().position_3(), Some(Qualifier::Severe));
+    /// ```
     pub fn position_3(&self) -> Option<Qualifier> {
         self.position_3
     }
 
     /// The fourth positional qualifier, reserved by the ICF for optional
     /// future use.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, Qualifier};
+    ///
+    /// let q: QualifiedIcfCode = "d450.1234".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_activities_and_participation().unwrap().position_4(), Some(Qualifier::Complete));
+    /// ```
     pub fn position_4(&self) -> Option<Qualifier> {
         self.position_4
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for ActivitiesQualifiers {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(serde::Deserialize)]
+        struct Raw {
+            performance: Qualifier,
+            #[serde(default)]
+            capacity: Option<Qualifier>,
+            #[serde(default)]
+            position_3: Option<Qualifier>,
+            #[serde(default)]
+            position_4: Option<Qualifier>,
+        }
+        let raw = Raw::deserialize(deserializer)?;
+        if raw.capacity.is_none() && raw.position_3.is_some() {
+            return Err(serde::de::Error::custom(
+                "activities position_3 qualifier requires capacity qualifier",
+            ));
+        }
+        if raw.position_3.is_none() && raw.position_4.is_some() {
+            return Err(serde::de::Error::custom(
+                "activities position_4 qualifier requires position_3 qualifier",
+            ));
+        }
+        Ok(Self {
+            performance: raw.performance,
+            capacity: raw.capacity,
+            position_3: raw.position_3,
+            position_4: raw.position_4,
+        })
     }
 }
 
@@ -125,6 +240,7 @@ impl ActivitiesQualifiers {
 /// );
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum EnvironmentalQualifier {
     /// A barrier (separator `.`), e.g. `e150.2`.
     Barrier(Qualifier),
@@ -135,6 +251,13 @@ pub enum EnvironmentalQualifier {
 impl EnvironmentalQualifier {
     /// The underlying generic-scale qualifier, regardless of whether this
     /// is a barrier or a facilitator.
+    ///
+    /// ```
+    /// use who_fic_icf::{EnvironmentalQualifier, Qualifier};
+    ///
+    /// let eq = EnvironmentalQualifier::Facilitator(Qualifier::Moderate);
+    /// assert_eq!(eq.qualifier(), Qualifier::Moderate);
+    /// ```
     pub fn qualifier(&self) -> Qualifier {
         match self {
             EnvironmentalQualifier::Barrier(q) => *q,
@@ -143,17 +266,36 @@ impl EnvironmentalQualifier {
     }
 
     /// Whether this is a barrier.
+    ///
+    /// ```
+    /// use who_fic_icf::{EnvironmentalQualifier, Qualifier};
+    ///
+    /// assert!(EnvironmentalQualifier::Barrier(Qualifier::Mild).is_barrier());
+    /// ```
     pub fn is_barrier(&self) -> bool {
         matches!(self, EnvironmentalQualifier::Barrier(_))
     }
 
     /// Whether this is a facilitator.
+    ///
+    /// ```
+    /// use who_fic_icf::{EnvironmentalQualifier, Qualifier};
+    ///
+    /// assert!(EnvironmentalQualifier::Facilitator(Qualifier::Mild).is_facilitator());
+    /// ```
     pub fn is_facilitator(&self) -> bool {
         matches!(self, EnvironmentalQualifier::Facilitator(_))
     }
 
     /// The separator character this qualifier is written with: `.` for a
     /// barrier, `+` for a facilitator.
+    ///
+    /// ```
+    /// use who_fic_icf::{EnvironmentalQualifier, Qualifier};
+    ///
+    /// assert_eq!(EnvironmentalQualifier::Barrier(Qualifier::Mild).separator(), '.');
+    /// assert_eq!(EnvironmentalQualifier::Facilitator(Qualifier::Mild).separator(), '+');
+    /// ```
     pub fn separator(&self) -> char {
         match self {
             EnvironmentalQualifier::Barrier(_) => '.',
@@ -173,7 +315,15 @@ impl EnvironmentalQualifier {
 /// to the wrong component — e.g. a `d` code with a `+` separator, or a `b`
 /// code with two qualifier digits, is a parse error rather than a
 /// constructible value.
+///
+/// ```
+/// use who_fic_icf::{QualifiedIcfCode, Qualifier, QualifierPayload};
+///
+/// let q: QualifiedIcfCode = "b280.2".parse().unwrap();
+/// assert_eq!(q.qualifiers(), QualifierPayload::BodyFunctions(Qualifier::Moderate));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum QualifierPayload {
     /// Body functions (`b`): a single generic-scale qualifier.
     BodyFunctions(Qualifier),
@@ -188,6 +338,13 @@ pub enum QualifierPayload {
 
 impl QualifierPayload {
     /// The payload as a body-functions qualifier, if this is one.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, Qualifier};
+    ///
+    /// let q: QualifiedIcfCode = "b280.2".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_body_functions(), Some(Qualifier::Moderate));
+    /// ```
     pub fn as_body_functions(&self) -> Option<Qualifier> {
         match self {
             QualifierPayload::BodyFunctions(q) => Some(*q),
@@ -196,6 +353,13 @@ impl QualifierPayload {
     }
 
     /// The payload as body-structure qualifiers, if this is one.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, Qualifier};
+    ///
+    /// let q: QualifiedIcfCode = "s730.357".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_body_structures().unwrap().extent(), Qualifier::Severe);
+    /// ```
     pub fn as_body_structures(&self) -> Option<BodyStructureQualifiers> {
         match self {
             QualifierPayload::BodyStructures(q) => Some(*q),
@@ -205,6 +369,13 @@ impl QualifierPayload {
 
     /// The payload as activities-and-participation qualifiers, if this is
     /// one.
+    ///
+    /// ```
+    /// use who_fic_icf::{QualifiedIcfCode, Qualifier};
+    ///
+    /// let q: QualifiedIcfCode = "d450.12".parse().unwrap();
+    /// assert_eq!(q.qualifiers().as_activities_and_participation().unwrap().performance(), Qualifier::Mild);
+    /// ```
     pub fn as_activities_and_participation(&self) -> Option<ActivitiesQualifiers> {
         match self {
             QualifierPayload::ActivitiesAndParticipation(q) => Some(*q),
@@ -213,6 +384,16 @@ impl QualifierPayload {
     }
 
     /// The payload as an environmental-factors qualifier, if this is one.
+    ///
+    /// ```
+    /// use who_fic_icf::{EnvironmentalQualifier, QualifiedIcfCode, Qualifier};
+    ///
+    /// let q: QualifiedIcfCode = "e150+2".parse().unwrap();
+    /// assert_eq!(
+    ///     q.qualifiers().as_environmental_factors(),
+    ///     Some(EnvironmentalQualifier::Facilitator(Qualifier::Moderate))
+    /// );
+    /// ```
     pub fn as_environmental_factors(&self) -> Option<EnvironmentalQualifier> {
         match self {
             QualifierPayload::EnvironmentalFactors(q) => Some(*q),
@@ -314,6 +495,12 @@ impl QualifiedIcfCode {
     /// ```
     pub fn as_str(&self) -> &str {
         &self.repr
+    }
+}
+
+impl AsRef<str> for QualifiedIcfCode {
+    fn as_ref(&self) -> &str {
+        self.as_str()
     }
 }
 
@@ -666,5 +853,96 @@ mod tests {
             QualifiedIcfCode::from_str("e150.22"),
             Err(IcfParseError::InvalidLength { .. })
         ));
+    }
+
+    #[test]
+    fn environmental_qualifier_accessors() {
+        let barrier = EnvironmentalQualifier::Barrier(Qualifier::Moderate);
+        assert_eq!(barrier.qualifier(), Qualifier::Moderate);
+        assert!(barrier.is_barrier());
+        assert!(!barrier.is_facilitator());
+        assert_eq!(barrier.separator(), '.');
+
+        let facilitator = EnvironmentalQualifier::Facilitator(Qualifier::Severe);
+        assert_eq!(facilitator.qualifier(), Qualifier::Severe);
+        assert!(!facilitator.is_barrier());
+        assert!(facilitator.is_facilitator());
+        assert_eq!(facilitator.separator(), '+');
+    }
+
+    #[test]
+    fn payload_as_accessors_match_only_their_component() {
+        let b = QualifiedIcfCode::from_str("b280.2").unwrap().qualifiers();
+        assert_eq!(b.as_body_functions(), Some(Qualifier::Moderate));
+        assert_eq!(b.as_body_structures(), None);
+        assert_eq!(b.as_activities_and_participation(), None);
+        assert_eq!(b.as_environmental_factors(), None);
+
+        let s = QualifiedIcfCode::from_str("s730.357").unwrap().qualifiers();
+        assert_eq!(s.as_body_functions(), None);
+        assert!(s.as_body_structures().is_some());
+        assert_eq!(s.as_activities_and_participation(), None);
+        assert_eq!(s.as_environmental_factors(), None);
+
+        let d = QualifiedIcfCode::from_str("d450.12").unwrap().qualifiers();
+        assert_eq!(d.as_body_functions(), None);
+        assert_eq!(d.as_body_structures(), None);
+        assert!(d.as_activities_and_participation().is_some());
+        assert_eq!(d.as_environmental_factors(), None);
+
+        let e = QualifiedIcfCode::from_str("e150+2").unwrap().qualifiers();
+        assert_eq!(e.as_body_functions(), None);
+        assert_eq!(e.as_body_structures(), None);
+        assert_eq!(e.as_activities_and_participation(), None);
+        assert_eq!(
+            e.as_environmental_factors(),
+            Some(EnvironmentalQualifier::Facilitator(Qualifier::Moderate))
+        );
+    }
+
+    #[test]
+    fn activities_all_four_positions() {
+        let q = QualifiedIcfCode::from_str("d450.1234").unwrap();
+        let d = q.qualifiers().as_activities_and_participation().unwrap();
+        assert_eq!(d.performance(), Qualifier::Mild);
+        assert_eq!(d.capacity(), Some(Qualifier::Moderate));
+        assert_eq!(d.position_3(), Some(Qualifier::Severe));
+        assert_eq!(d.position_4(), Some(Qualifier::Complete));
+    }
+
+    #[test]
+    fn qualified_code_accessors_try_from_eq_hash_and_ord() {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+
+        fn hash_of(val: &QualifiedIcfCode) -> u64 {
+            let mut h = DefaultHasher::new();
+            val.hash(&mut h);
+            h.finish()
+        }
+
+        let upper = QualifiedIcfCode::try_from("B280.2").unwrap();
+        let lower = QualifiedIcfCode::from_str("b280.2").unwrap();
+        let diff_payload = QualifiedIcfCode::from_str("b280.3").unwrap();
+        let diff_code_same_payload = QualifiedIcfCode::from_str("b110.2").unwrap();
+
+        assert_eq!(upper, lower);
+        assert_ne!(lower, diff_payload);
+        assert_ne!(lower, diff_code_same_payload);
+
+        assert_eq!(lower.code().as_str(), "b280");
+        assert_eq!(lower.component(), Component::BodyFunctions);
+        assert_eq!(lower.as_str(), "b280.2");
+        assert_eq!(lower.as_ref(), "b280.2");
+        assert_eq!(lower.to_string(), "b280.2");
+
+        assert_eq!(hash_of(&upper), hash_of(&lower));
+        assert_ne!(hash_of(&lower), hash_of(&diff_payload));
+        assert_ne!(hash_of(&lower), hash_of(&diff_code_same_payload));
+
+        let b280_1 = QualifiedIcfCode::from_str("b280.1").unwrap();
+        assert!(diff_code_same_payload < b280_1);
+        assert!(b280_1 < lower);
+        assert_eq!(b280_1.partial_cmp(&lower), Some(std::cmp::Ordering::Less));
     }
 }

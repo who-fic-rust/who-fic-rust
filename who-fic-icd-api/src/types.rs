@@ -14,6 +14,19 @@ where
     Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_else(Vec::new))
 }
 
+fn finite_score<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    match Option::<f64>::deserialize(deserializer)? {
+        // RCA-FLT-2: float values crossing the deserialization boundary must be finite.
+        Some(score) if !score.is_finite() => Err(serde::de::Error::custom(
+            "search result score must be finite",
+        )),
+        other => Ok(other),
+    }
+}
+
 /// A JSON-LD language-tagged string, e.g. `{"@language": "en", "@value":
 /// "Example category"}` — the shape WHO uses for `Entity::title` and
 /// `Entity::definition`.
@@ -61,7 +74,7 @@ pub struct LangString {
 /// assert!(entity.code.is_none());
 /// ```
 #[non_exhaustive]
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct Entity {
     /// The entity's URI, e.g. `"http://id.who.int/icd/entity/900000003"`.
     #[serde(rename = "@id")]
@@ -146,7 +159,7 @@ pub struct Icd10Entity {
 /// assert_eq!(info.axes.get("laterality").unwrap().len(), 1);
 /// ```
 #[non_exhaustive]
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CodeInfo {
     /// JSON-LD URI of the resolved entity, when supplied.
     pub id: Option<String>,
@@ -218,8 +231,8 @@ pub struct SearchResultEntity {
     /// `<em class='found'>Example category</em>`) — passed through verbatim.
     #[serde(default)]
     pub title: Option<String>,
-    /// A relevance score, if WHO included one.
-    #[serde(default)]
+    /// A finite relevance score, if WHO included one.
+    #[serde(default, deserialize_with = "finite_score")]
     pub score: Option<f64>,
     /// The URI of the stem entity, for postcoordinatable results.
     #[serde(rename = "stemId", default)]
@@ -284,4 +297,119 @@ pub struct SearchResults {
         deserialize_with = "nullable_list"
     )]
     pub destination_entities: Vec<SearchResultEntity>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde::de::{self, Deserializer, Visitor};
+    use std::fmt;
+
+    #[derive(Clone, Copy)]
+    struct SomeF64(f64);
+
+    #[derive(Debug)]
+    struct TestDeError(String);
+
+    impl fmt::Display for TestDeError {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.write_str(&self.0)
+        }
+    }
+
+    impl std::error::Error for TestDeError {}
+
+    impl de::Error for TestDeError {
+        fn custom<T: fmt::Display>(msg: T) -> Self {
+            Self(msg.to_string())
+        }
+    }
+
+    impl<'de> Deserializer<'de> for SomeF64 {
+        type Error = TestDeError;
+
+        fn deserialize_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+            visitor.visit_f64(self.0)
+        }
+
+        fn deserialize_option<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+            visitor.visit_some(self)
+        }
+
+        serde::forward_to_deserialize_any! {
+            bool i8 i16 i32 i64 i128 u8 u16 u32 u64 u128 f32 f64 char str string
+            bytes byte_buf unit unit_struct newtype_struct seq tuple tuple_struct
+            map struct enum identifier ignored_any
+        }
+    }
+
+    #[test]
+    fn search_result_score_accepts_absent_null_and_finite_numbers() {
+        let absent: SearchResultEntity = serde_json::from_str("{}").unwrap();
+        assert!(absent.score.is_none());
+
+        let null: SearchResultEntity = serde_json::from_str(r#"{"score":null}"#).unwrap();
+        assert!(null.score.is_none());
+
+        for (raw, expected) in [
+            ("0.0", 0.0_f64),
+            ("-0.0", -0.0_f64),
+            ("12.5", 12.5_f64),
+            ("-3.25", -3.25_f64),
+            ("1.7976931348623157e308", f64::MAX),
+        ] {
+            let json = format!(r#"{{"score":{raw}}}"#);
+            let hit: SearchResultEntity = serde_json::from_str(&json).unwrap();
+            assert!(
+                hit.score.is_some_and(|s| s.total_cmp(&expected).is_eq()),
+                "failed for {raw}"
+            );
+        }
+    }
+
+    #[test]
+    fn search_result_score_rejects_overflowing_and_non_numeric_json() {
+        for json in [
+            r#"{"score":1e400}"#,
+            r#"{"score":-1e400}"#,
+            r#"{"score":"NaN"}"#,
+        ] {
+            assert!(
+                serde_json::from_str::<SearchResultEntity>(json).is_err(),
+                "expected {json} to fail decoding"
+            );
+        }
+    }
+
+    #[test]
+    fn finite_score_rejects_non_finite_floats() {
+        let ok = finite_score(SomeF64(1.5_f64)).unwrap();
+        assert!(ok.is_some_and(|s| s.total_cmp(&1.5_f64).is_eq()));
+
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let err = finite_score(SomeF64(bad)).unwrap_err();
+            assert!(err.to_string().contains("finite"));
+        }
+    }
+
+    #[test]
+    fn code_info_ignores_json_ld_metadata_arrays_and_scalars() {
+        let info: CodeInfo = serde_json::from_str(
+            r#"{
+                "@context": ["urn:example:ctx"],
+                "code": "1A00",
+                "scalarExtra": "ignored",
+                "laterality": ["urn:example:left"]
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(info, info.clone());
+        assert!(!info.axes.contains_key("@context"));
+        assert!(!info.axes.contains_key("scalarExtra"));
+        assert_eq!(info.axes.get("laterality").unwrap(), &["urn:example:left"]);
+
+        let bad: Result<CodeInfo, _> =
+            serde_json::from_str(r#"{"code":"1A00","laterality":[123]}"#);
+        assert!(bad.is_err());
+    }
 }

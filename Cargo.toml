@@ -43,9 +43,15 @@ inherits = "test"
 debug = "none"
 incremental = false
 
+[profile.mutants.package."*"]
+opt-level = 2
+
 # RCA-ENF-4: overflow checks are a backstop in release builds.
 [profile.release]
 overflow-checks = true
+
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(docsrs)"] }
 
 [workspace.lints.clippy]
 # Arithmetic (RCA-INT, RCA-AGG, RCA-WIDE)

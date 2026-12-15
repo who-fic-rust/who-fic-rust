@@ -2,4 +2,4 @@
 # Run the criterion benchmarks.
 set -eu
 cd "$(dirname "$0")/.."
-cargo bench --workspace
+cargo bench --workspace --all-features

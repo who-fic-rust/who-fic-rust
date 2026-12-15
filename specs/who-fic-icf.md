@@ -106,8 +106,8 @@ code with two digits, is a parse error, never a constructible value.
 `BodyStructureQualifiers::extent() -> Qualifier` is unchanged.
 `nature() -> Option<StructureNature>` and `location() -> Option<StructureLocation>`
 replace the old `Option<Qualifier>` accessors. Missing positions yield
-`None`. Both enums implement `TryFrom<char>`, `Display` and `as_digit() -> u8`
-and order by digit. The variants in digit order (0 through 9) are
+`None`. Both enums implement `TryFrom<char>`, `FromStr`, `TryFrom<&str>`, `Display`
+and `as_digit() -> u8` and order by digit. The variants in digit order (0 through 9) are
 
 - `StructureNature` — NoChange, TotalAbsence, PartialAbsence, AdditionalPart,
   AberrantDimensions, Discontinuity, DeviatingPosition, QualitativeChange,
@@ -165,10 +165,16 @@ module re-exports `IndexIssue`. See [the shared import policy](architecture.md#d
 ## `serde`
 
 Optional feature. Canonical-string serialization for `IcfCode` and
-`QualifiedIcfCode`; `Component`, `Level`, `Qualifier`, `StructureNature`, `StructureLocation`, and
-`IcfClassEntry` use plain derives instead (so `Component::BodyFunctions`
-serializes as `"BodyFunctions"`, not `"b"`, and `Qualifier` by variant
-name, not digit). The error types have no serde impls.
+`QualifiedIcfCode`; `Component`, `Level`, `Qualifier`, `StructureNature`,
+`StructureLocation`, `EnvironmentalQualifier`, `QualifierPayload`,
+`BodyStructureQualifiers`, `ActivitiesQualifiers`, and `IcfClassEntry`
+serialize as data enums/structs (so `Component::BodyFunctions` serializes as
+`"BodyFunctions"`, not `"b"`, and `Qualifier` by variant name, not digit).
+`BodyStructureQualifiers` and `ActivitiesQualifiers` enforce their
+front-filling invariant on deserialization (rejecting `location` without
+`nature`, `position_3` without `capacity`, and `position_4` without
+`position_3`). Only `IcfParseError` and `IcfLinearizationError` have no
+serde impls.
 
 ## Tests
 

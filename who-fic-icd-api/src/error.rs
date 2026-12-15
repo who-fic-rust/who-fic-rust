@@ -92,6 +92,7 @@ mod tests {
     fn displays_and_chains_sources() {
         let auth = IcdApiError::Auth("nope".into());
         assert_eq!(auth.to_string(), "WHO ICD-API authentication failed: nope");
+        assert_eq!(format!("{auth:?}"), auth.to_string());
         assert!(auth.source().is_none());
 
         let status = IcdApiError::Status {
@@ -99,6 +100,7 @@ mod tests {
             body: "gone".into(),
         };
         assert_eq!(status.to_string(), "WHO ICD-API returned HTTP 404");
+        assert_eq!(format!("{status:?}"), status.to_string());
         assert!(status.source().is_none());
 
         let decode = IcdApiError::Decode(serde_json::from_str::<u8>("x").unwrap_err());
@@ -107,6 +109,17 @@ mod tests {
                 .to_string()
                 .starts_with("failed to decode WHO ICD-API response: ")
         );
+        assert_eq!(format!("{decode:?}"), decode.to_string());
         assert!(decode.source().is_some());
+
+        let too_large = IcdApiError::ResponseTooLarge { limit: 64 };
+        assert_eq!(too_large.to_string(), "response exceeds 64 bytes");
+        assert_eq!(format!("{too_large:?}"), too_large.to_string());
+        assert!(too_large.source().is_none());
+
+        let alloc = IcdApiError::ResponseAllocation;
+        assert_eq!(alloc.to_string(), "cannot allocate response buffer");
+        assert_eq!(format!("{alloc:?}"), alloc.to_string());
+        assert!(alloc.source().is_none());
     }
 }

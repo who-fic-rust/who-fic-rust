@@ -92,6 +92,13 @@ impl Icd11Code {
 
     /// Returns `true` if the code's subdivision is `Y` ("other specified").
     ///
+    /// Checks only the `.Y` subdivision suffix. Per WHO's ICD-11 Reference
+    /// Guide 1.2.4.1, 4-character block-level residuals end in `Y` without a
+    /// dot, and chapters with more than 240 blocks also use `F` as a residual;
+    /// because `F` is also an ordinary base-34 character in non-residual
+    /// codes (e.g. `1C1F`, `CA0F`), authoritative residual status requires WHO
+    /// data ([`linearization::Icd11ClassEntry::is_residual`]).
+    ///
     /// ```
     /// use who_fic_icd::icd11::Icd11Code;
     ///
@@ -103,6 +110,13 @@ impl Icd11Code {
     }
 
     /// Returns `true` if the code's subdivision is `Z` ("unspecified").
+    ///
+    /// Checks only the `.Z` subdivision suffix. Per WHO's ICD-11 Reference
+    /// Guide 1.2.4.1, 4-character block-level residuals end in `Z` without a
+    /// dot, and chapters with more than 240 blocks also use `G` as a residual;
+    /// because `G` is also an ordinary base-34 character in non-residual
+    /// codes, authoritative residual status requires WHO data
+    /// ([`linearization::Icd11ClassEntry::is_residual`]).
     ///
     /// ```
     /// use who_fic_icd::icd11::Icd11Code;
@@ -126,6 +140,12 @@ impl Icd11Code {
     /// ```
     pub fn chapter(&self) -> Option<Icd11Chapter> {
         Icd11Chapter::from_leading_char(self.0.chars().next()?)
+    }
+}
+
+impl AsRef<str> for Icd11Code {
+    fn as_ref(&self) -> &str {
+        self.as_str()
     }
 }
 
@@ -262,6 +282,25 @@ impl ExtensionCode {
     )]
     pub fn subdivision(&self) -> Option<&str> {
         None
+    }
+
+    /// Returns the chapter for an extension code, which is always
+    /// [`Icd11Chapter::ChapterX`].
+    ///
+    /// ```
+    /// use who_fic_icd::icd11::{ExtensionCode, Icd11Chapter};
+    ///
+    /// let ext: ExtensionCode = "XA9HN5".parse().unwrap();
+    /// assert_eq!(ext.chapter(), Icd11Chapter::ChapterX);
+    /// ```
+    pub fn chapter(&self) -> Icd11Chapter {
+        Icd11Chapter::ChapterX
+    }
+}
+
+impl AsRef<str> for ExtensionCode {
+    fn as_ref(&self) -> &str {
+        self.as_str()
     }
 }
 
@@ -432,6 +471,14 @@ fn check_not_i_or_o(c: char, position: usize) -> Result<(), Icd11ParseError> {
 /// `O` (never valid in ICD-11 codes). The leading characters `0`, `T`, `U`,
 /// `W`, `Y`, `Z` are not (yet) assigned to any chapter;
 /// [`Icd11Code::chapter`] returns `None` for those.
+///
+/// ```
+/// use who_fic_icd::icd11::{Icd11Chapter, Icd11Code};
+///
+/// let code: Icd11Code = "CA40.0".parse().unwrap();
+/// assert_eq!(code.chapter(), Some(Icd11Chapter::Chapter12));
+/// assert_eq!(Icd11Chapter::Chapter12.leading_char(), 'C');
+/// ```
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -697,6 +744,57 @@ impl fmt::Display for ClusterStem {
     }
 }
 
+#[cfg(feature = "serde")]
+impl serde::Serialize for ClusterStem {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.collect_str(self)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for ClusterStem {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        if s.is_empty() {
+            return Err(serde::de::Error::custom(Icd11ParseError::Empty));
+        }
+        if s.contains('/') {
+            return Err(serde::de::Error::custom(
+                Icd11ParseError::InvalidStructure {
+                    reason: "cluster stem group must not contain '/'; deserialize Cluster instead",
+                },
+            ));
+        }
+        parse_cluster_stem_segment(&s).map_err(serde::de::Error::custom)
+    }
+}
+
+fn parse_cluster_stem_segment(segment: &str) -> Result<ClusterStem, Icd11ParseError> {
+    let mut parts = segment.split('&');
+    let Some(stem_str) = parts.next().filter(|s| !s.is_empty()) else {
+        return Err(Icd11ParseError::InvalidStructure {
+            reason: "cluster stem before '&' separator must not be empty",
+        });
+    };
+    let stem = Icd11Code::from_str(stem_str)?;
+    let mut extensions = Vec::new();
+    for extension_str in parts {
+        if extension_str.is_empty() {
+            return Err(Icd11ParseError::InvalidStructure {
+                reason: "cluster extension after '&' separator must not be empty",
+            });
+        }
+        extensions.push(ExtensionCode::from_str(extension_str)?);
+    }
+    Ok(ClusterStem { stem, extensions })
+}
+
 /// A parsed ICD-11 postcoordination cluster string.
 ///
 /// ICD-11 codes combine into clusters using two separators:
@@ -787,6 +885,36 @@ impl fmt::Display for Cluster {
     }
 }
 
+impl From<Icd11Code> for Cluster {
+    /// Promotes a validated [`Icd11Code`] into a single-stem [`Cluster`]
+    /// without re-parsing.
+    ///
+    /// ```
+    /// use who_fic_icd::icd11::{Cluster, Icd11Code};
+    ///
+    /// let code: Icd11Code = "8B20".parse().unwrap();
+    /// let cluster = Cluster::from(code);
+    /// assert_eq!(cluster.to_string(), "8B20");
+    /// ```
+    fn from(stem: Icd11Code) -> Self {
+        Self {
+            groups: vec![ClusterStem {
+                stem,
+                extensions: Vec::new(),
+            }],
+        }
+    }
+}
+
+impl<'a> IntoIterator for &'a Cluster {
+    type Item = &'a ClusterStem;
+    type IntoIter = std::slice::Iter<'a, ClusterStem>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.groups.iter()
+    }
+}
+
 impl FromStr for Cluster {
     type Err = Icd11ParseError;
 
@@ -811,15 +939,7 @@ impl FromStr for Cluster {
                     reason: "cluster segment between '/' separators must not be empty",
                 });
             }
-            let mut parts = segment.split('&');
-            // `split` on a non-empty string always yields at least one item.
-            let stem_str = parts.next().ok_or(Icd11ParseError::Empty)?;
-            let stem = Icd11Code::from_str(stem_str)?;
-            let mut extensions = Vec::new();
-            for extension_str in parts {
-                extensions.push(ExtensionCode::from_str(extension_str)?);
-            }
-            groups.push(ClusterStem { stem, extensions });
+            groups.push(parse_cluster_stem_segment(segment)?);
         }
         Ok(Cluster { groups })
     }
@@ -836,6 +956,27 @@ impl TryFrom<&str> for Cluster {
     /// ```
     fn try_from(s: &str) -> Result<Self, Self::Error> {
         s.parse()
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for Cluster {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        serializer.collect_str(self)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for Cluster {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        s.parse().map_err(serde::de::Error::custom)
     }
 }
 
@@ -1020,7 +1161,7 @@ pub mod linearization {
     /// assert_eq!(index.len(), 1);
     /// assert_eq!(index.title(&Icd11Code::from_str("1A00").unwrap()), Some("Example category"));
     /// ```
-    #[derive(Clone, Debug, PartialEq, Eq)]
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct Icd11LinearizationIndex {
         entries: BTreeMap<Icd11Code, Icd11ClassEntry>,
     }
@@ -1040,7 +1181,15 @@ pub mod linearization {
         /// propagated (wrapped in [`Icd11LinearizationError`]) since it
         /// means the source file itself was malformed.
         ///
-        /// See the type-level example above.
+        /// ```
+        /// use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
+        /// use who_fic_linearization::LinearizationReader;
+        ///
+        /// let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+        ///            uri\turi\t1A00\t\t\"Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+        /// let index = Icd11LinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        /// assert_eq!(index.len(), 1);
+        /// ```
         pub fn from_rows(
             rows: impl Iterator<Item = Result<LinearizationRow, LinearizationError>>,
         ) -> Result<Self, Icd11LinearizationError> {
@@ -1088,6 +1237,24 @@ pub mod linearization {
                 }
             }
             Ok(Self { entries })
+        }
+
+        /// Returns `true` if `code` is present in the index.
+        ///
+        /// ```
+        /// use who_fic_linearization::LinearizationReader;
+        /// use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
+        /// use who_fic_icd::icd11::Icd11Code;
+        /// use std::str::FromStr;
+        ///
+        /// let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+        ///            uri\turi\t1A00\t\t\"Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+        /// let index = Icd11LinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        /// assert!(index.contains(&Icd11Code::from_str("1A00").unwrap()));
+        /// assert!(!index.contains(&Icd11Code::from_str("CA40").unwrap()));
+        /// ```
+        pub fn contains(&self, code: &Icd11Code) -> bool {
+            self.entries.contains_key(code)
         }
 
         /// The title of the given code, if it is in the index.
@@ -1279,12 +1446,18 @@ http://id.who.int/icd/entity/999999999\thttp://id.who.int/icd/release/11/beta/mm
         fn title_and_get_work_for_category_row() {
             let index = fixture_index();
             let category = Icd11Code::from_str("1A00").unwrap();
+            assert!(index.contains(&category));
+            assert!(!index.contains(&Icd11Code::from_str("CA40").unwrap()));
             assert_eq!(index.title(&category), Some("Example category"));
             let entry = index.get(&category).unwrap();
+            assert_eq!(entry.title(), "Example category");
             assert_eq!(entry.class_kind(), "category");
             assert_eq!(entry.chapter_no(), Some("01"));
             assert!(!entry.is_residual());
             assert_eq!(entry.groupings(), &["BlockL1-1A0".to_string()]);
+            assert!(!index.is_empty());
+            assert_eq!(index, fixture_index());
+            assert!(Icd11LinearizationIndex::default().is_empty());
         }
 
         #[test]
@@ -1323,6 +1496,8 @@ uri\turi\t\t\t\"Unterminated title\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
             let reader = LinearizationReader::from_str(tsv);
             let err = Icd11LinearizationIndex::from_rows(reader).unwrap_err();
             assert!(matches!(err, Icd11LinearizationError::Linearization(_)));
+            assert!(err.to_string().contains("linearization reader error"));
+            assert!(std::error::Error::source(&err).is_some());
         }
 
         #[cfg(feature = "serde")]
@@ -1378,8 +1553,10 @@ mod tests {
     fn round_trips_to_canonical_uppercase() {
         let code = Icd11Code::from_str("ca40.0").unwrap();
         assert_eq!(code.as_str(), "CA40.0");
-        assert_eq!(code.to_string(), "CA40.0");
-        assert_eq!(Icd11Code::from_str(&code.to_string()).unwrap(), code);
+        assert_eq!(code.as_ref(), "CA40.0");
+        let formatted = code.to_string();
+        assert_eq!(formatted, "CA40.0");
+        assert_eq!(Icd11Code::from_str(&formatted).unwrap(), code);
     }
 
     #[test]
@@ -1699,18 +1876,91 @@ mod tests {
 
     #[test]
     fn cluster_rejects_empty_segment() {
-        assert_eq!(
-            Cluster::from_str("8B20//CA40"),
-            Err(Icd11ParseError::InvalidStructure {
-                reason: "cluster segment between '/' separators must not be empty",
-            })
-        );
+        for bad in [
+            "8B20//CA40",
+            "8B20/",
+            "/8B20",
+            "8B20&",
+            "&XK8G",
+            "8B20&&XK8G",
+        ] {
+            assert!(
+                matches!(
+                    Cluster::from_str(bad),
+                    Err(Icd11ParseError::InvalidStructure { .. })
+                ),
+                "expected {bad:?} to fail with InvalidStructure, got {:?}",
+                Cluster::from_str(bad)
+            );
+        }
     }
 
     #[test]
     fn cluster_propagates_stem_and_extension_errors() {
         assert!(Cluster::from_str("XK9J").is_err()); // stem position needs a stem code, not an extension
         assert!(Cluster::from_str("8B20&8B20").is_err()); // second position needs an extension code
+        let ext = ExtensionCode::try_from("xk9j").unwrap();
+        assert_eq!(ext.as_ref(), "XK9J");
+        assert_eq!(ext.chapter(), Icd11Chapter::ChapterX);
+        assert_eq!(ext, ExtensionCode::from_str("XK9J").unwrap());
+        let stem: Icd11Code = "8b20".parse().unwrap();
+        let promoted = Cluster::from(stem.clone());
+        assert_eq!(promoted, Cluster::from_str(stem.as_str()).unwrap());
+        let iterated: Vec<&Icd11Code> = (&promoted).into_iter().map(ClusterStem::stem).collect();
+        assert_eq!(iterated, vec![&stem]);
+        assert_eq!(
+            Cluster::try_from("8b20&xk9j").unwrap(),
+            Cluster::from_str("8B20&XK9J").unwrap()
+        );
+    }
+
+    #[test]
+    fn parse_error_display_covers_all_variants() {
+        assert_eq!(Icd11ParseError::Empty.to_string(), "ICD-11 code is empty");
+        assert_eq!(
+            Icd11ParseError::InvalidLength { found: 3 }.to_string(),
+            "invalid ICD-11 code length: 3"
+        );
+        assert_eq!(
+            Icd11ParseError::InvalidCharacter {
+                position: 1,
+                found: '8'
+            }
+            .to_string(),
+            "invalid character '8' at position 1"
+        );
+        assert_eq!(
+            Icd11ParseError::InvalidStructure { reason: "bad" }.to_string(),
+            "invalid ICD-11 code structure: bad"
+        );
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn serde_round_trip_cluster_and_cluster_stem() {
+        let cluster: Cluster = "dd51&xk8g/me24.2&xt5r".parse().unwrap();
+        let json = serde_json::to_string(&cluster).unwrap();
+        assert_eq!(json, "\"DD51&XK8G/ME24.2&XT5R\"");
+        let back: Cluster = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, cluster);
+
+        let group = &cluster.groups()[0];
+        let group_json = serde_json::to_string(group).unwrap();
+        assert_eq!(group_json, "\"DD51&XK8G\"");
+        let group_back: ClusterStem = serde_json::from_str("\"dd51&xk8g\"").unwrap();
+        assert_eq!(&group_back, group);
+
+        for bad in ["\"\"", "\"8B20&\"", "\"XK9J\""] {
+            assert!(
+                serde_json::from_str::<Cluster>(bad).is_err(),
+                "Cluster {bad}"
+            );
+            assert!(
+                serde_json::from_str::<ClusterStem>(bad).is_err(),
+                "ClusterStem {bad}"
+            );
+        }
+        assert!(serde_json::from_str::<ClusterStem>("\"NA07.1/8B20\"").is_err());
     }
 
     #[cfg(feature = "serde")]
@@ -1798,25 +2048,61 @@ mod proptests {
             })
     }
 
+    fn valid_extension_code_strategy() -> impl Strategy<Value = String> {
+        (
+            valid_letter_no_io(),
+            (b'0'..=b'9').prop_map(char::from),
+            proptest::collection::vec(valid_stem_char(), 1..=3),
+            any::<bool>(),
+        )
+            .prop_map(|(c1, c2, rest, lower)| {
+                let s: String = ['X', c1, c2].into_iter().chain(rest).collect();
+                if lower { s.to_ascii_lowercase() } else { s }
+            })
+    }
+
+    fn valid_cluster_strategy() -> impl Strategy<Value = String> {
+        let group = (
+            valid_stem_code_strategy(),
+            proptest::collection::vec(valid_extension_code_strategy(), 0..=3),
+        )
+            .prop_map(|(stem, exts)| {
+                let mut out = stem;
+                for ext in exts {
+                    out.push('&');
+                    out.push_str(&ext);
+                }
+                out
+            });
+        proptest::collection::vec(group, 1..=3).prop_map(|groups| groups.join("/"))
+    }
+
     proptest! {
         #[test]
         fn round_trip_parse_format_parse(s in valid_stem_code_strategy()) {
             let parsed = Icd11Code::from_str(&s).expect("valid-shaped string should parse");
             let formatted = parsed.to_string();
+            prop_assert_eq!(parsed.as_ref(), formatted.as_str());
             let reparsed = Icd11Code::from_str(&formatted).expect("canonical form should reparse");
             prop_assert_eq!(parsed, reparsed);
         }
 
         #[test]
-        fn extension_round_trip(
-            c1 in valid_letter_no_io(),
-            c2 in (b'0'..=b'9').prop_map(char::from),
-            rest in proptest::collection::vec(valid_stem_char(), 1..=3),
-        ) {
-            let s: String = ['X', c1, c2].into_iter().chain(rest).collect::<String>().to_ascii_lowercase();
+        fn extension_round_trip(s in valid_extension_code_strategy()) {
             let parsed = ExtensionCode::from_str(&s).expect("valid-shaped extension should parse");
             prop_assert_eq!(parsed.as_str(), s.to_ascii_uppercase());
+            prop_assert_eq!(parsed.as_ref(), parsed.as_str());
             prop_assert_eq!(ExtensionCode::from_str(parsed.as_str()).unwrap(), parsed);
+        }
+
+        #[test]
+        fn cluster_round_trip(s in valid_cluster_strategy()) {
+            let cluster = Cluster::from_str(&s).expect("valid-shaped cluster should parse");
+            let formatted = cluster.to_string();
+            prop_assert_eq!(&formatted, &s.to_ascii_uppercase());
+            prop_assert_eq!(&Cluster::try_from(s.as_str()).unwrap(), &cluster);
+            prop_assert_eq!(&Cluster::from_str(&formatted).unwrap(), &cluster);
+            prop_assert_eq!(Cluster::from_str(&formatted.to_ascii_lowercase()).unwrap(), cluster);
         }
 
         #[test]

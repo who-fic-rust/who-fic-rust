@@ -20,7 +20,7 @@ International Classifications (FIC):
 | [`who-fic-ichi`](who-fic-ichi) | [![crates.io](https://img.shields.io/crates/v/who-fic-ichi.svg)](https://crates.io/crates/who-fic-ichi) | ICHI code types |
 | [`who-fic-linearization`](who-fic-linearization) | [![crates.io](https://img.shields.io/crates/v/who-fic-linearization.svg)](https://crates.io/crates/who-fic-linearization) | Parser for WHO's shared TSV export format (ICD-11/ICF/ICHI) |
 | [`who-fic-claml`](who-fic-claml) | [![crates.io](https://img.shields.io/crates/v/who-fic-claml.svg)](https://crates.io/crates/who-fic-claml) | Parser for ClaML (ISO 13120) XML, used by ICD-10 |
-| [`who-fic-icd-api`](who-fic-icd-api) | [![crates.io](https://img.shields.io/crates/v/who-fic-icd-api.svg)](https://crates.io/crates/who-fic-icd-api) | Async client for the live WHO ICD-API |
+| [`who-fic-icd-api`](who-fic-icd-api) | [![crates.io](https://img.shields.io/crates/v/who-fic-icd-api.svg)](https://crates.io/crates/who-fic-icd-api) | Async client for hosted or local WHO ICD-API deployments |
 
 Each crate implements code **syntax, structure, and validation** — parsing,
 formatting, hierarchy navigation, and (where applicable) an optional loader

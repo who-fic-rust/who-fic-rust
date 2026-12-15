@@ -50,7 +50,8 @@ of parsing the dotted string.
 ## Features
 
 - `serde` — canonical-string `Serialize`/`Deserialize` for `IchiCode` and
-  the axis types.
+  the axis types, plus derived `Serialize`/`Deserialize` on `Section`, `Axis`,
+  and `IchiClassEntry`.
 - `linearization` — `linearization` module: build an
   `IchiLinearizationIndex` (code → title lookup) from a
   [WHO linearization export](https://crates.io/crates/who-fic-linearization)

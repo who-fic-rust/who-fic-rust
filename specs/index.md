@@ -6,7 +6,7 @@ and [tasks.md](../tasks.md) for the task breakdown.
 
 **These files are the single source of truth for documented behavior.**
 Implementation changes and spec changes land together — see
-[AGENTS.md](../AGENTS.md) (or [CLAUDE.md](../CLAUDE.md), which imports it)
+[AGENTS.md](../AGENTS.md)
 for the workflow this repository follows and for operational guides
 ([AGENTS/release.md](../AGENTS/release.md),
 [AGENTS/testing.md](../AGENTS/testing.md),

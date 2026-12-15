@@ -4,5 +4,5 @@
 set -eu
 IGNORE='/\.cargo/registry/|/rustc/'
 cd "$(dirname "$0")/.."
-cargo llvm-cov --workspace --ignore-filename-regex "$IGNORE" --html --output-dir target/llvm-cov
+cargo llvm-cov --workspace --all-features --ignore-filename-regex "$IGNORE" --html --output-dir target/llvm-cov
 cargo llvm-cov report --ignore-filename-regex "$IGNORE"

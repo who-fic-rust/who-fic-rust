@@ -558,6 +558,23 @@ docs already promised, adding no new API surface.
   `Cannot find repository` and the public repository API returned 404
   for the configured owner. Confirm the mirror address and access before
   retrying the branch and both tags.
+- Post-`3fda4ac` review and backlog work in the unpublished crates
+  (`who-fic-icd` / `who-fic` `0.5.1` and `who-fic-icd-api` `0.3.0`):
+  switched `who-fic-icd-api`'s chunked response buffer to amortized
+  `try_reserve`, enforced `RCA-FLT-2` finite-score validation with tests,
+  fixed `Cluster::from_str` to return `InvalidStructure` on empty `&`
+  segments, added canonical-string `serde` for `Cluster`/`ClusterStem`,
+  extending CI's `RCA-ENF-5` grep, fixing broken/stale doc links
+  (`CLAUDE.md`, `llms.*`, skills, `CONTRIBUTING.md`), harmonizing
+  `*Index` (`Clone + Debug + Default + PartialEq + Eq`),
+  `StructureNature`/`StructureLocation` (`FromStr`/`TryFrom<&str>`), and
+  `Entity`/`CodeInfo` (`Eq`) traits, adding `.cargo/mutants.toml`, expanding
+  Criterion benchmarks (`who-fic/benches/parse.rs`), and passing MSRV
+  1.98/1.99 tests, `make test-coverage` (99.04% lines), and `cargo mutants`
+  (0 missed across all 5 unpublished crates: 406 offline + 66 API mutants).
+  `who-fic-linearization 0.4.0` and `who-fic-claml 0.3.0` were left
+  untouched to preserve exact registry parity and the `2026-12-17 15:05:23 UTC`
+  publish window.
 
 - Optional: yank `who-fic-linearization` 0.3.1 and `who-fic-claml` 0.2.1
   (they contain WHO titles); maintainer's decision.
@@ -597,9 +614,13 @@ variants. In priority order (one pull request each, spec first):
       release notes: stem position 2 is a digit; extensions are flat
       `X letter digit 1*3base34`; dotted extensions rejected;
       `ExtensionCode::stem()`/`subdivision()` deprecated; WHO cluster
-      examples round-trip. Follow-up: chapters with more than 240 blocks also
-      use `F`/`G` as residuals (guide 1.2.4.1); `is_residual_*` checks only
-      `.Y`/`.Z`. Original task: Position 2 of a
+      examples round-trip. Follow-up resolved: chapters with more than 240
+      blocks also use `F`/`G` as residuals (guide 1.2.4.1), and 4-character
+      block residuals end in `Y`/`Z` without a dot; because `F` and `G` are
+      also ordinary base-34 characters in non-residual categories (e.g.
+      `1C1F`, `CA0F`), `is_residual_*` intentionally checks only `.Y`/`.Z`
+      and documents `Icd11ClassEntry::is_residual()` for authoritative
+      data-backed residual flags. Original task: Position 2 of a
       stem is a digit; extensions have their own rule; clusters like
       `2C25.Z&XK8G&XA9HN5` parse. Done when `1AA0` fails at index 2, the
       WHO cluster round-trips, `ExtensionCode::stem()`/`subdivision()` are
@@ -678,9 +699,9 @@ verification and `loom` (no shared mutable state beyond one `Mutex`).
 The three concrete defects the audit found shipped in Phase 17.
 The follow-ups below cover optional API and documentation improvements.
 
-- [ ] Consider serde impls for `Cluster`/`ClusterStem` (canonical-string,
-      like the code types) — currently the only value types in
-      `who-fic-icd` without them
+- [x] Canonical-string serde impls for `Cluster`/`ClusterStem` —
+      implemented under `who-fic-icd`'s optional `serde` feature (and
+      tested through the `who-fic` umbrella).
 - [x] Runnable rustdoc examples for all six `Icd11ClassEntry` accessors.
 
 ### FerroTERM follow-ups
@@ -703,3 +724,18 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       cluster and a named MMS release. Verify encoded separators, decoded axes
       and an API rejection with wiremock. Record which release data an offline
       validator would need before proposing one.
+- [x] Round 3 polish & verification: enable `docs.rs` `doc_cfg` metadata across
+      `who-fic`/`who-fic-icd`/`who-fic-icf`/`who-fic-ichi`, implement
+      `AsRef<str>` across code types plus `Classification::try_from`/`AsRef<str>`,
+      add `IcdApiClient::code_info_cluster` / `#[must_use]` / redacted `Debug`
+      + concurrent token-fetch coalescing test, gate umbrella serde integration
+      tests per feature (`cargo hack check -p who-fic --feature-powerset --all-targets`),
+      expand ICD-11/ICF proptests, strengthen `fuzz/` structural invariants, and
+      refresh `.github/` templates.
+- [x] Round 4 polish & verification: invariant-preserving `serde` on ICF
+      qualifier payloads, uniform `*Index::contains`, `ExtensionCode::chapter` /
+      `From<Icd11Code> for Cluster` / `IntoIterator for &Cluster`, runnable
+      rustdoc doctests across all public items, `WHO_ICD_API_BASE_URL` local-mode
+      & residual-URI support in API CLI examples, CI `#![warn(missing_docs)]` check,
+      tightened `deny.toml` (`all-features = true`, `openssl` bans, unknown
+      sources denied), and `index`/`serde` benchmarks.

@@ -57,7 +57,8 @@ walks a code all the way up to its chapter, one level at a time.
 ## Features
 
 - `serde` — canonical-string `Serialize`/`Deserialize` for `IcfCode` and
-  `QualifiedIcfCode`.
+  `QualifiedIcfCode`, plus derived `Serialize`/`Deserialize` on enums and
+  `IcfClassEntry`.
 - `linearization` — `linearization` module: build an
   `IcfLinearizationIndex` (code → title lookup) from a
   [WHO linearization export](https://crates.io/crates/who-fic-linearization)

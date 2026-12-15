@@ -29,7 +29,7 @@
     },
     {
       "name": "who-fic-ichi",
-      "description": "ICHI code types: Target.Action.Means axes and extension codes",
+      "description": "ICHI code types: Target.Action.Means axes and section enum",
       "version_requirement": "0.5",
       "docs": "https://docs.rs/who-fic-ichi",
       "crates_io": "https://crates.io/crates/who-fic-ichi"
@@ -50,7 +50,7 @@
     },
     {
       "name": "who-fic-icd-api",
-      "description": "Async client for the live WHO ICD-API (OAuth2, TLS via rustls + aws-lc-rs)",
+      "description": "Async client for hosted (OAuth2) or local WHO ICD-API deployments (TLS via rustls + aws-lc-rs)",
       "version_requirement": "0.3",
       "docs": "https://docs.rs/who-fic-icd-api",
       "crates_io": "https://crates.io/crates/who-fic-icd-api"

@@ -101,6 +101,7 @@ use std::str::FromStr;
 use who_fic_icf::QualifiedIcfCode;
 
 assert!(QualifiedIcfCode::from_str("b280.2").is_ok());   // one digit: fine for 'b'
+assert!(QualifiedIcfCode::from_str("s730.357").is_ok()); // positional nature & location for 's'
 assert!(QualifiedIcfCode::from_str("e150.2").is_ok());   // barrier
 assert!(QualifiedIcfCode::from_str("e150+2").is_ok());   // facilitator
 assert!(QualifiedIcfCode::from_str("b280+2").is_err());  // '+' invalid outside 'e'
@@ -157,7 +158,7 @@ who-fic-icd = { version = "0.5", features = ["linearization"] }
 who-fic-linearization = "0.4"
 ```
 
-```rust,no_run
+```rust
 use std::fs::File;
 use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
 use who_fic_linearization::LinearizationReader;
@@ -188,27 +189,31 @@ only crate that makes network calls. For a local deployment, use
 `IcdApiClient::local("http://localhost:8080").build()`. The hosted
 example uses credentials from <https://icd.who.int/icdapi>.
 
-```rust,no_run
-# async fn example() -> Result<(), Box<dyn std::error::Error>> {
+```rust
 use std::str::FromStr;
 use who_fic_icd::icd11::Icd11Code;
 use who_fic_icd_api::IcdApiClient;
 
-let code = Icd11Code::from_str("1A00").unwrap();   // validated locally, offline
+async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    let code = Icd11Code::from_str("1A00").unwrap();   // validated locally, offline
 
-let client = IcdApiClient::builder("my-client-id", "my-client-secret").build();
-let info = client.code_info_typed("2024-01", "mms", &code).await?;
-println!("{:?}", info.id);
-# Ok(())
-# }
+    let client = IcdApiClient::builder("my-client-id", "my-client-secret").build();
+    let info = client.code_info_typed("2024-01", "mms", &code).await?;
+    println!("{:?}", info.id);
+    Ok(())
+}
 ```
 
 The same example is available in
 [`who-fic-icd-api/examples/lookup_code.rs`](who-fic-icd-api/examples/lookup_code.rs)
 and also accepts a quoted cluster such as `'DD51&XK8G/ME24.2&XT5R'`.
+For an unauthenticated local deployment, pass `WHO_ICD_API_BASE_URL=http://localhost:8080`
+instead of `WHO_ICD_API_CLIENT_ID` / `WHO_ICD_API_CLIENT_SECRET`:
 
 ```sh
 WHO_ICD_API_CLIENT_ID=... WHO_ICD_API_CLIENT_SECRET=... \
+    cargo run --example lookup_code -p who-fic-icd-api -- 1A00
+WHO_ICD_API_BASE_URL=http://localhost:8080 \
     cargo run --example lookup_code -p who-fic-icd-api -- 1A00
 ```
 

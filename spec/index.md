@@ -12,7 +12,7 @@ Subcrates:
 - `who-fic-icf`: International Classification of Functioning, Disability and Health (ICF)
 - `who-fic-ichi`: International Classification of Health Interventions (ICHI)
 - `who-fic-linearization`, `who-fic-claml`: parsers for WHO export formats the user supplies
-- `who-fic-icd-api`: async client for the live WHO ICD-API
+- `who-fic-icd-api`: async client for hosted or local WHO ICD-API deployments
 
 Per-crate behavior is specified in [`specs/`](../specs/index.md); this directory holds repository-wide policy.
 

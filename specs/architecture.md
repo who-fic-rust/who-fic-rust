@@ -66,9 +66,12 @@ ordering, and `ClusterStem` is a read-only component of a parsed
 1. Is an owned, immutable value type wrapping validated content; construction
    only via parsing/`TryFrom` — no public constructor that skips validation.
 2. Implements `FromStr` (the canonical parser), `TryFrom<&str>`,
-   `Display` (the canonical formatter), `Debug`, `Clone`, `PartialEq`, `Eq`,
-   `Hash`, `PartialOrd`, `Ord`.
-3. Provides `as_str(&self) -> &str` returning the canonical string form.
+   `Display` (the canonical formatter), `AsRef<str>`, `Debug`, `Clone`,
+   `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord`.
+3. Provides `as_str(&self) -> &str` returning the canonical string form
+   (with `AsRef<str>` delegating to `as_str`; `Borrow<str>` is
+   intentionally omitted so collection lookups cannot mix structural
+   ordering or uncanonicalized inputs with canonical keys).
 4. Round-trips: `T::from_str(s).unwrap().to_string()` equals the canonical
    form of `s`, and parsing the canonical form is identity.
 5. Parsing is case-insensitive on input where the classification prints
@@ -110,9 +113,12 @@ classification's typed code. All four follow one shared shape:
   `impl<'a> IntoIterator for &'a Index` (same `Item`) both yield entries
   only, in ascending code order — not `(code, entry)` tuples, since the
   entry is already self-describing via `.code()`.
-- `Index::title(&self, code) -> Option<&str>`,
+- `Index::contains(&self, code) -> bool`,
+  `Index::title(&self, code) -> Option<&str>`,
   `Index::get(&self, code) -> Option<&ClassEntry>`,
   `Index::len(&self) -> usize`, `Index::is_empty(&self) -> bool`.
+- All four `*Index` types implement `Clone`, `Debug`, `Default` (an empty
+  index), `PartialEq`, and `Eq`.
 - Construction (`from_document`/`from_rows`) is lenient about individual
   rows/classes that don't parse as that classification's code type (e.g.
   a ClaML chapter/block class, an ICHI proposed entry with a placeholder
@@ -177,9 +183,10 @@ Per subcrate:
   (variant/field names, not canonical strings).
   `who-fic-linearization`'s `LinearizationRow` and `who-fic-claml`'s
   document types are plain data structs — no single canonical string to
-  round-trip through — so they derive directly too. Not covered by the
-  feature anywhere: error types, and `who-fic-icd`'s
-  `Cluster`/`ClusterStem` (no serde impls at all).
+  round-trip through — so they derive directly too. `who-fic-icd`'s
+  `Cluster`/`ClusterStem` serialize and deserialize as canonical strings
+  too, leaving only error types (and `who-fic`'s own `Classification`)
+  without `serde` impls.
   `who-fic-icd-api` is the odd one out: it has no `[features]` table —
   `serde` is a required dependency there and its response types are
   `Deserialize`-only.
@@ -256,8 +263,10 @@ The workspace implements no cryptography of its own. Inventory (rule 11 —
 
 Rules this workspace enforces:
 
-- **`ring` is banned** in `deny.toml`: it has no post-quantum group, and a
-  dependency that selects it removes the hybrid silently.
+- **`ring`, `openssl`, and `openssl-sys` are banned** in `deny.toml` (audited
+  with `all-features = true`, and unknown registries/git sources denied):
+  `ring` has no post-quantum group, and TLS across this workspace uses
+  `rustls` with `aws-lc-rs` rather than OpenSSL.
 - `who-fic-icd-api` enables `rustls`'s `aws_lc_rs` + `prefer-post-quantum`
   features and installs the `aws-lc-rs` provider in
   `IcdApiClientBuilder::build` (an existing process-wide provider wins). A
@@ -284,10 +293,11 @@ Rules this workspace enforces:
 - `who-fic-icd-api`'s test suite runs entirely against a local `wiremock`
   mock server — no live WHO credentials or network access required.
 - Umbrella crate: build/test under the feature power set (`cargo hack
-  --feature-powerset` in CI, or an explicit matrix).
-- `#![warn(missing_docs)]` is set in every crate's `lib.rs`; combined with
-  clippy's `-D warnings` in CI, an undocumented public item fails the
-  build.
+  check -p who-fic --feature-powerset --all-targets` in CI, or an
+  explicit matrix).
+- `#![warn(missing_docs)]` is set in every crate's `lib.rs` (verified across
+  all `who-fic*/src/lib.rs` by CI's `clippy` job); combined with clippy's
+  `-D warnings` in CI, an undocumented public item fails the build.
 
 ## Checked arithmetic
 
@@ -304,12 +314,16 @@ increment stops the example with the count named and no fallback.
 
 The unpublished `fuzz/` workspace runs on nightly with `cargo-fuzz` and
 `libfuzzer-sys`. It has its own lockfile and enables overflow checks in
-release builds. The four code targets (`icd10`, `icd11`, `icf`, `ichi`)
-reparse canonical strings and assert equality. The `claml` and
-`linearization` targets exercise whole inputs and synthetic wrappers
-so that malformed inputs reach the element and row parsers. Keep
-generated corpora and artifacts local. Reduce any panic to a synthetic
-regression test in the appropriate crate (RCA-TEST-6).
+release builds. The four code targets (`icd10`, `icd11`, `icf`, `ichi`) verify `FromStr`,
+`TryFrom<&str>`, `AsRef<str>`, canonical round-trips, case-folding, and
+per-classification structural invariants (`chapter`, singleton `Cluster` vs
+`Icd11Code`, `IcfCode` parent/ancestor consistency, `IchiCode::from_parts`). The `claml` and `linearization` targets exercise whole inputs, synthetic
+wrappers so that malformed inputs reach the element and row parsers, and
+the typed classification `*Index` adapters (`Icd10ClamlIndex`,
+`Icd11LinearizationIndex`, `IcfLinearizationIndex`,
+`IchiLinearizationIndex`). Keep generated corpora and artifacts local.
+Reduce any panic to a synthetic regression test in the appropriate crate
+(RCA-TEST-6).
 
 ## CI
 
@@ -317,7 +331,8 @@ GitHub Actions (`.github/workflows/ci.yml`) on push/PR, one job per
 concern: `fmt` (`cargo fmt --all --check`), `clippy` (`cargo clippy
 --workspace --all-targets --all-features -- -D warnings`), `test` (matrix
 over `--all-features` / `--no-default-features` / default features),
-`feature-powerset` (`cargo hack check -p who-fic --feature-powerset`),
+`feature-powerset` (`cargo hack check -p who-fic --feature-powerset
+--all-targets`),
 `doc` (`cargo doc --workspace --all-features --no-deps` with
 `RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo +1.98 check --workspace
 --all-targets --all-features --locked`), `audit`
@@ -383,8 +398,8 @@ search) is out of scope for the core crates and is delegated to:
 
 ## Related documents
 
-For AI coding agents working in this repository: `AGENTS.md` (and
-`CLAUDE.md`, which imports it) is the operational entry point — build/test
+For AI coding agents working in this repository: `AGENTS.md` is the
+operational entry point — build/test
 commands, the spec-driven-development workflow, and pointers into
 `AGENTS/*.md` for deeper topics (release process, this file's conventions
 restated more tersely). This file (`specs/architecture.md`) is the

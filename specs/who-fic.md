@@ -72,9 +72,10 @@ pub enum Classification {
 }
 ```
 
-- `as_str(&self) -> &'static str` and `Display` print the conventional
-  short name: `"ICD-10"`, `"ICD-11"`, `"ICF"`, `"ICHI"`.
-- `FromStr` accepts the short names case-insensitively and ignores *all*
+- `as_str(&self) -> &'static str`, `AsRef<str>`, and `Display` print the
+  conventional short name: `"ICD-10"`, `"ICD-11"`, `"ICF"`, `"ICHI"`.
+- `FromStr` (and `TryFrom<&str>`, which delegates to `FromStr`) accepts
+  the short names case-insensitively and ignores *all*
   hyphens, wherever they appear (`"icd11"`, `"ICD-11"`, and degenerate
   forms like `"I-C-F"` all parse). Its error type is
   `ParseClassificationError`, a single-field struct (`Debug + Clone +
@@ -134,5 +135,5 @@ per classification here was planned but not done — the READMEs and
   `who_fic::ichi` paths resolve and a known-good code parses through each.
 - `Classification` `FromStr`/`Display` round trip.
 - `From<subcrate error> for FicError` conversions preserve variant meaning.
-- `tests/serde.rs`: serde round trips through the umbrella re-export paths.
+- `tests/main/serde.rs`: serde round trips through the umbrella re-export paths.
 - Feature power set builds in CI (see architecture spec).

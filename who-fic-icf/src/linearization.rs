@@ -65,6 +65,16 @@ pub struct IcfClassEntry {
 
 impl IcfClassEntry {
     /// The entry's code.
+    ///
+    /// ```
+    /// # use who_fic_icf::linearization::IcfLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// #            \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// let entry = index.get(&"b110".parse().unwrap()).unwrap();
+    /// assert_eq!(entry.code().as_str(), "b110");
+    /// ```
     pub fn code(&self) -> &IcfCode {
         &self.code
     }
@@ -72,6 +82,16 @@ impl IcfClassEntry {
     /// The entry's title, as given by the export's `Title` column (with
     /// leading depth-dash markers already stripped by
     /// [`who_fic_linearization`]).
+    ///
+    /// ```
+    /// # use who_fic_icf::linearization::IcfLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// #            \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// let entry = index.get(&"b110".parse().unwrap()).unwrap();
+    /// assert_eq!(entry.title(), "Example functions");
+    /// ```
     pub fn title(&self) -> &str {
         &self.title
     }
@@ -79,6 +99,16 @@ impl IcfClassEntry {
     /// The raw `ClassKind` column value for the row this entry came from
     /// (`category` for every entry reachable through
     /// [`IcfLinearizationIndex`], since only `category` rows carry a code).
+    ///
+    /// ```
+    /// # use who_fic_icf::linearization::IcfLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// #            \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// let entry = index.get(&"b110".parse().unwrap()).unwrap();
+    /// assert_eq!(entry.class_kind(), "category");
+    /// ```
     pub fn class_kind(&self) -> &str {
         &self.class_kind
     }
@@ -110,7 +140,7 @@ impl IcfClassEntry {
 /// let index = IcfLinearizationIndex::from_rows(reader).unwrap();
 /// assert_eq!(index.len(), 1);
 /// ```
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct IcfLinearizationIndex {
     entries: BTreeMap<IcfCode, IcfClassEntry>,
 }
@@ -205,6 +235,27 @@ impl IcfLinearizationIndex {
         Ok(Self { entries })
     }
 
+    /// Returns `true` if `code` is present in the index.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::str::FromStr;
+    /// use who_fic_icf::linearization::IcfLinearizationIndex;
+    /// use who_fic_icf::IcfCode;
+    /// use who_fic_linearization::LinearizationReader;
+    ///
+    /// let tsv = "\
+    /// Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// assert!(index.contains(&IcfCode::from_str("b110").unwrap()));
+    /// assert!(!index.contains(&IcfCode::from_str("b280").unwrap()));
+    /// ```
+    pub fn contains(&self, code: &IcfCode) -> bool {
+        self.entries.contains_key(code)
+    }
+
     /// The title of `code`, if it was indexed.
     ///
     /// # Examples
@@ -232,21 +283,54 @@ impl IcfLinearizationIndex {
     }
 
     /// The full entry for `code`, if it was indexed.
+    ///
+    /// ```
+    /// # use who_fic_icf::linearization::IcfLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// #            \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// assert!(index.get(&"b110".parse().unwrap()).is_some());
+    /// assert!(index.get(&"b280".parse().unwrap()).is_none());
+    /// ```
     pub fn get(&self, code: &IcfCode) -> Option<&IcfClassEntry> {
         self.entries.get(code)
     }
 
     /// Iterates over all indexed entries, in ascending code order.
+    ///
+    /// ```
+    /// # use who_fic_icf::linearization::IcfLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// #            \thttp://id.who.int/icd/release/11/beta/icf/1\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// assert_eq!(index.iter().count(), 1);
+    /// ```
     pub fn iter(&self) -> impl Iterator<Item = &IcfClassEntry> {
         self.entries.values()
     }
 
     /// The number of indexed codes.
+    ///
+    /// ```
+    /// # use who_fic_icf::linearization::IcfLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str("")).unwrap();
+    /// assert_eq!(index.len(), 0);
+    /// ```
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// Whether the index has no entries.
+    ///
+    /// ```
+    /// # use who_fic_icf::linearization::IcfLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// let index = IcfLinearizationIndex::from_rows(LinearizationReader::from_str("")).unwrap();
+    /// assert!(index.is_empty());
+    /// ```
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -377,6 +461,8 @@ mod tests {
         let index = fixture_index();
         let b110 = IcfCode::from_str("b110").unwrap();
         let b1100 = IcfCode::from_str("b1100").unwrap();
+        assert!(index.contains(&b110));
+        assert!(!index.contains(&IcfCode::from_str("b280").unwrap()));
         assert_eq!(index.title(&b110), Some("Example functions"));
         assert_eq!(index.title(&b1100), Some("Example subcategory"));
         assert_eq!(index.get(&b110).unwrap().class_kind(), "category");
@@ -432,9 +518,12 @@ mod tests {
         let empty = IcfLinearizationIndex::from_rows(std::iter::empty()).unwrap();
         assert!(empty.is_empty());
         assert_eq!(empty.len(), 0);
+        assert_eq!(IcfLinearizationIndex::default(), empty);
+        assert!(IcfLinearizationIndex::default().is_empty());
 
         let index = fixture_index();
         assert!(!index.is_empty());
+        assert_eq!(index, fixture_index());
     }
 
     #[test]
@@ -447,6 +536,7 @@ mod tests {
         let reader = LinearizationReader::from_str(&bad_tsv);
         let err = IcfLinearizationIndex::from_rows(reader).unwrap_err();
         assert!(matches!(err, IcfLinearizationError::Reader(_)));
+        assert!(std::error::Error::source(&err).is_some());
     }
 
     #[test]

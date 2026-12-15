@@ -16,9 +16,9 @@ overflow-checks = true
 
 [dependencies]
 libfuzzer-sys = "0.4.13"
-who-fic-icd = { path = "../who-fic-icd" }
-who-fic-icf = { path = "../who-fic-icf" }
-who-fic-ichi = { path = "../who-fic-ichi" }
+who-fic-icd = { path = "../who-fic-icd", features = ["claml", "linearization"] }
+who-fic-icf = { path = "../who-fic-icf", features = ["linearization"] }
+who-fic-ichi = { path = "../who-fic-ichi", features = ["linearization"] }
 who-fic-linearization = { path = "../who-fic-linearization" }
 who-fic-claml = { path = "../who-fic-claml" }
 

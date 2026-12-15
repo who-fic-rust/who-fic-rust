@@ -4,10 +4,11 @@
 
 ## Checklist
 
-- [ ] `cargo fmt --all` (no diff)
+- [ ] `cargo fmt --all --check` (no diff)
 - [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings`
-- [ ] `cargo test --workspace --all-features` and
-      `cargo test --workspace --no-default-features`
+- [ ] `cargo test --workspace --all-features`, `--no-default-features`, and default features
+- [ ] `cargo hack check -p who-fic --feature-powerset --all-targets`
+- [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`
 - [ ] Rustdoc examples added/updated for new or changed public items
 - [ ] Matching `specs/*.md` file updated, if this changes documented
       behavior

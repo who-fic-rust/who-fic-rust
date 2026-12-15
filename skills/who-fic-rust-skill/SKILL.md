@@ -18,7 +18,7 @@ are fine as examples. Maintaining the repo is the sibling `who-fic-rust-maintain
 | `who-fic-ichi` | `IchiCode`, `Target`/`Action`/`Means` |
 | `who-fic-linearization` | Parser for WHO's shared TSV export (ICD-11, ICF, ICHI) |
 | `who-fic-claml` | Parser for ClaML (ISO 13120) XML, used by ICD-10 |
-| `who-fic-icd-api` | Async client for the live WHO ICD-API (OAuth2 client id and secret from <https://icd.who.int/icdapi>); the only crate that uses the network |
+| `who-fic-icd-api` | Async client for hosted (OAuth2 client id and secret from <https://icd.who.int/icdapi>) or local WHO ICD-API deployments; the only crate that uses the network |
 
 Lockstep versions (`who-fic`, `-icd`, `-icf`, `-ichi`: 0.5.x); `-linearization`, `-claml`, `-icd-api` version independently
 (check each `Cargo.toml`). MSRV 1.98, edition 2024.
@@ -42,9 +42,9 @@ assert_eq!(code.as_str(), "8B20");
 let err = Icd11Code::from_str("8I20");        // Err: 'I' never appears in ICD-11 (typed error, no panic)
 ```
 
-Every code type has `FromStr`, `Display`, `TryFrom`, `as_str`, and total ordering. Syntax validity is not existence:
+Every code type has `FromStr`, `Display`, `TryFrom`, `AsRef<str>`, `as_str`, and total ordering. Syntax validity is not existence:
 a well-formed code may not be assigned in a given edition. To check existence or get titles, load a WHO export you hold
-(feature-gated `*Index` types such as `Icd10ClamlIndex` and `Icd11LinearizationIndex`, behind `claml` / `linearization`: `BTreeMap`-backed, ascending iteration) or ask the API.
+(feature-gated `*Index` types such as `Icd10ClamlIndex` and `Icd11LinearizationIndex`, behind `claml` / `linearization`: `BTreeMap`-backed with `contains`/`title`/`get` and ascending iteration) or ask the API (`code_info_typed` / `code_info_cluster`).
 
 ## Live ICD-API
 
@@ -53,9 +53,12 @@ use who_fic_icd_api::IcdApiClient;
 let client = IcdApiClient::builder("my-client-id", "my-client-secret").build();
 let entity = client.entity("257068234").await?;
 let info = client.code_info("2024-01", "mms", "1A00").await?;   // release, linearization, code
+
+// Or for an unauthenticated local WHO ICD-API deployment:
+let local = IcdApiClient::local("http://localhost:8080").build();
 ```
 
-Needs your own credentials and respects WHO's terms and rate limits. Examples: `who-fic-icd-api/examples/lookup_code.rs`,
+Hosted access needs your own credentials and respects WHO's terms and rate limits. Examples: `who-fic-icd-api/examples/lookup_code.rs`,
 `search_and_traverse.rs`; `who-fic-linearization/examples/stream_and_filter.rs`. Run with
 `cargo run --example <name> -p <crate> --all-features`.
 

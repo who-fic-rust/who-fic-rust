@@ -24,11 +24,56 @@ Planned versions are 0.5.1 for the lockstep crates and 0.3.0 for
 - The ICD-10 index accepts a title language via `from_document_in_language`.
   The default remains English. Missing translations yield an empty title.
 - `Section::HealthRelatedBehaviours` represents ICHI chapter 28.
+- `Cluster` and `ClusterStem` implement canonical-string `Serialize` and
+  `Deserialize` under `who-fic-icd`'s optional `serde` feature (matching
+  `Display`).
+- `Icd10ClamlIndex` and `Icd11LinearizationIndex` derive `Default`, and
+  `IcfLinearizationIndex` and `IchiLinearizationIndex` derive `PartialEq` and
+  `Eq`, giving all four `*Index` types a uniform `Clone + Debug + Default +
+  PartialEq + Eq` trait set.
+- `StructureNature` and `StructureLocation` (`who-fic-icf`) implement `FromStr`
+  and `TryFrom<&str>`, matching `Qualifier` and `Component`.
+- `Entity` and `CodeInfo` (`who-fic-icd-api`) derive `Eq`.
+- `AsRef<str>` on every classification code type (`Icd10Code`, `Icd11Code`,
+  `ExtensionCode`, `IcfCode`, `QualifiedIcfCode`, `IchiCode`, `Target`,
+  `Action`, `Means`) and `AsRef<str>` + `TryFrom<&str>` on `Classification`.
+- `IcdApiClient::code_info_cluster` for direct lookup of parsed
+  postcoordination `Cluster` values, `#[must_use]` on
+  `IcdApiClientBuilder`, and redacted `fmt::Debug` implementations on both
+  `IcdApiClient` and `IcdApiClientBuilder` that omit `client_id`,
+  `client_secret`, and any cached `access_token`.
+- `[package.metadata.docs.rs]` and `doc_cfg` feature gating on `who-fic`,
+  `who-fic-icd`, `who-fic-icf`, and `who-fic-ichi` so docs.rs builds all
+  features with portability badges.
+- Per-feature umbrella serde/forwarding integration tests verified with
+  `cargo hack check -p who-fic --feature-powerset --all-targets`,
+  expanded ICD-11 cluster / ICF qualified-code property tests, and
+  structural invariants across the `fuzz/` code targets.
+- `BodyStructureQualifiers`, `ActivitiesQualifiers`, `EnvironmentalQualifier`,
+  and `QualifierPayload` (`who-fic-icf`) implement `Serialize`/`Deserialize`
+  under the optional `serde` feature while rejecting non-front-filled
+  qualifier gaps at deserialization time.
+- Uniform `contains(&code)` membership check on all four data-loading `*Index`
+  types (`Icd10ClamlIndex`, `Icd11LinearizationIndex`,
+  `IcfLinearizationIndex`, `IchiLinearizationIndex`).
+- `ExtensionCode::chapter()`, `From<Icd11Code> for Cluster`, and
+  `IntoIterator for &Cluster` in `who-fic-icd`.
+- `WHO_ICD_API_BASE_URL` local-deployment support in `lookup_code` and
+  `search_and_traverse` examples (with residual MMS URI handling), complete
+  runnable doctests across the five unpublished crates, CI enforcement of
+  `#![warn(missing_docs)]` across all library crates, tightened `deny.toml`
+  (`all-features = true`, `openssl`/`openssl-sys` bans, unknown registry/git
+  denial), and index/serde benchmarks in `who-fic/benches/parse.rs`.
 
 ### Fixed
 
 - Replaced remaining ICF and ICHI adapter fixture titles in tests and
   rustdoc with synthetic labels.
+- `who-fic-icd-api` uses amortized `Vec::try_reserve` when buffering chunked
+  responses and enforces finite `SearchResultEntity::score` values during
+  deserialization (`RCA-FLT-2`).
+- `Cluster::from_str` rejects empty `&`-separated stem or extension segments
+  with `Icd11ParseError::InvalidStructure` instead of `Empty`.
 
 ### Changed (breaking)
 

@@ -25,6 +25,7 @@
 //! assert_eq!(qualified.code(), &code);
 //! ```
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
 
 mod code;
@@ -47,6 +48,10 @@ pub use qualified::{
 pub use qualifier::{Qualifier, StructureLocation, StructureNature};
 
 /// The classification this crate implements.
+///
+/// ```
+/// assert_eq!(who_fic_icf::CLASSIFICATION, "ICF");
+/// ```
 pub const CLASSIFICATION: &str = "ICF";
 
 #[cfg(test)]

@@ -263,14 +263,19 @@ for the outstanding publishes.
 
 ## Audit and FerroTERM follow-ups
 
-The local deployment builder, language-selecting ICD-10 index and named
-MMS cluster example are implemented. The audit work also covers ICF
-qualifier scales, API response shapes and limits, ClaML modifiers and
-document boundaries, ICHI sections, checked arithmetic and import diagnostics.
+The local deployment builder, language-selecting ICD-10 index,
+canonical-string `Cluster`/`ClusterStem` `serde` support, uniform
+`*Index` (`Default`/`PartialEq`/`Eq`) and ICF/API traits, and named MMS
+cluster example are implemented. The audit and hardening work also covers
+ICF qualifier scales, API response shapes and limits, ClaML modifiers and
+document boundaries, ICHI sections, checked arithmetic, import
+diagnostics, expanded Criterion benchmarks (`who-fic/benches/parse.rs`),
+coverage (`make test-coverage`), and mutation testing (`.cargo/mutants.toml`).
 
 Checked TSV indexes report missing, invalid and duplicate codes.
 Pull requests check public API compatibility against the base commit.
-The [nightly fuzz suite](fuzz/README.md) covers all six offline parsers.
+The [nightly fuzz suite](fuzz/README.md) covers all six offline parsers
+and the four `*Index` adapters.
 
 Compact ICD-10 spellings need confirmation in a supported export.
 Offline cluster validation needs a release-matched source for axis rules.
@@ -306,3 +311,14 @@ Offline cluster validation needs a release-matched source for axis rules.
 - The specs in `specs/` match the implemented behavior.
 - `tasks.md` fully checked off, excluding its explicitly-unscheduled
   "Backlog / future subcrates" section.
+
+Post-release hardening (Rounds 1–4, unreleased) brought `*Index` traits (with
+`contains`) and ICF qualifier parsers/`serde` into uniform spec alignment,
+enforced checked allocation and finite-score checks in `who-fic-icd-api`,
+added `docs.rs` `doc_cfg` metadata, `AsRef<str>`, `IcdApiClient::code_info_cluster`,
+redacted client `Debug`, concurrent token-fetch tests, `ExtensionCode::chapter`,
+`From<Icd11Code> for Cluster` / `IntoIterator for &Cluster`, complete runnable
+rustdoc examples, per-feature umbrella serde tests (`--all-targets`), index/serde
+benchmarks, structural parser fuzzing invariants, and tightened `deny.toml` /
+CI `missing_docs` policies while leaving published `who-fic-linearization` and
+`who-fic-claml` untouched.

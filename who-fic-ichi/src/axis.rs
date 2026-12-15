@@ -8,18 +8,19 @@ use crate::section::Section;
 
 /// Validates and canonicalizes an axis segment: exactly `len`
 /// uppercase-alphanumeric characters, case-insensitive on input.
-fn parse_axis(s: &str, len: usize, axis: Axis) -> Result<String, IchiParseError> {
+fn parse_axis(
+    s: &str,
+    len: usize,
+    expected: &'static str,
+    axis: Axis,
+) -> Result<String, IchiParseError> {
     if s.is_empty() {
         return Err(IchiParseError::Empty { axis: Some(axis) });
     }
     let found = s.chars().count();
     if found != len {
         return Err(IchiParseError::InvalidLength {
-            expected: match len {
-                2 => "2",
-                3 => "3",
-                _ => "?",
-            },
+            expected,
             found,
             axis: Some(axis),
         });
@@ -101,9 +102,21 @@ pub struct Action(String);
 pub struct Means(String);
 
 macro_rules! impl_axis_type {
-    ($name:ident, $len:literal, $axis:ident) => {
+    ($name:ident, $len:literal, $axis:ident, $example:literal) => {
         impl $name {
             /// Returns the canonical uppercase string form of this code.
+            ///
+            /// ```
+            #[doc = concat!("use who_fic_ichi::", stringify!($name), ";")]
+            #[doc = concat!(
+                "let value: ",
+                stringify!($name),
+                " = ",
+                stringify!($example),
+                ".parse().unwrap();"
+            )]
+            #[doc = concat!("assert_eq!(value.as_str(), ", stringify!($example), ".to_ascii_uppercase());")]
+            /// ```
             pub fn as_str(&self) -> &str {
                 &self.0
             }
@@ -112,6 +125,12 @@ macro_rules! impl_axis_type {
         impl fmt::Debug for $name {
             fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
                 f.debug_tuple(stringify!($name)).field(&self.0).finish()
+            }
+        }
+
+        impl AsRef<str> for $name {
+            fn as_ref(&self) -> &str {
+                self.as_str()
             }
         }
 
@@ -125,7 +144,7 @@ macro_rules! impl_axis_type {
             type Err = IchiParseError;
 
             fn from_str(s: &str) -> Result<Self, Self::Err> {
-                parse_axis(s, $len, Axis::$axis).map($name)
+                parse_axis(s, $len, stringify!($len), Axis::$axis).map($name)
             }
         }
 
@@ -160,9 +179,9 @@ macro_rules! impl_axis_type {
     };
 }
 
-impl_axis_type!(Target, 3, Target);
-impl_axis_type!(Action, 2, Action);
-impl_axis_type!(Means, 2, Means);
+impl_axis_type!(Target, 3, Target, "kab");
+impl_axis_type!(Action, 2, Action, "db");
+impl_axis_type!(Means, 2, Means, "ad");
 
 impl Target {
     /// Returns the [`Section`] that this target's leading character(s)
@@ -383,5 +402,20 @@ mod tests {
         set.insert("KAB".parse::<Target>().unwrap());
         set.insert("kab".parse::<Target>().unwrap());
         assert_eq!(set.len(), 1);
+    }
+
+    #[test]
+    fn axis_types_try_from_and_debug() {
+        let target = Target::from_str("KAB").unwrap();
+        let action = Action::try_from("db").unwrap();
+        let means = Means::try_from("ad").unwrap();
+        assert_eq!(target.as_ref(), "KAB");
+        assert_eq!(action.as_str(), "DB");
+        assert_eq!(action.as_ref(), "DB");
+        assert_eq!(means.as_str(), "AD");
+        assert_eq!(means.as_ref(), "AD");
+        assert_eq!(format!("{target:?}"), "Target(\"KAB\")");
+        assert_eq!(format!("{action:?}"), "Action(\"DB\")");
+        assert_eq!(format!("{means:?}"), "Means(\"AD\")");
     }
 }

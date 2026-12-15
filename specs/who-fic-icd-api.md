@@ -138,6 +138,12 @@ impl IcdApiClient {
         -> Result<CodeInfo, IcdApiError>;
     pub async fn code_info_typed(&self, release_id: &str, linearization: &str, code: &Icd11Code)
         -> Result<CodeInfo, IcdApiError>;
+    pub async fn code_info_cluster(
+        &self,
+        release_id: &str,
+        linearization: &str,
+        cluster: &Cluster,
+    ) -> Result<CodeInfo, IcdApiError>;
     pub async fn search(&self, release_id: &str, linearization: &str, query: &str)
         -> Result<SearchResults, IcdApiError>;
     pub async fn icd10_category(&self, release_id: &str, code: &str)
@@ -152,7 +158,7 @@ but was missing from an earlier draft of this method list; the
 `*_typed` methods are the "Typed-code convenience" described below, listed
 here too for a complete signature reference.)
 
-`IcdApiClientBuilder` configures, via methods of the same names:
+`IcdApiClientBuilder` (marked `#[must_use]`) configures, via methods of the same names:
 `client_id`/`client_secret` (required, taken by `builder()`),
 `.language(...)` (default `"en"`), `.token_url(...)` and
 `.api_base_url(...)` (default the real WHO URLs; overridable — this is
@@ -160,6 +166,10 @@ the hook that makes the crate testable without live WHO credentials, by
 pointing at a local mock server), an optional pre-built
 `.http_client(reqwest::Client)` (so callers can share a connection pool /
 configure proxies / TLS), and `.build()`.
+
+Both `IcdApiClient` and `IcdApiClientBuilder` implement custom
+`std::fmt::Debug` that redacts `client_id`, `client_secret`, and any
+cached `access_token`.
 
 `.build()` without `http_client` installs the `rustls` `aws-lc-rs` crypto
 provider (if no process-wide provider is installed yet) and builds
@@ -214,10 +224,10 @@ as the expected JSON shape).
 
 ### Typed-code convenience
 
-Thin wrapper methods/impls so callers with a `who_fic_icd::icd11::Icd11Code`
-or `who_fic_icd::icd10::Icd10Code` don't have to call `.as_str()`
-themselves — either overloaded-by-type methods or a small extension trait;
-implementer's choice, document whichever is chosen.
+Thin wrapper methods/impls so callers with a `who_fic_icd::icd11::Icd11Code`,
+`who_fic_icd::icd11::Cluster`, or `who_fic_icd::icd10::Icd10Code` don't have
+to call `.as_str()` or `.to_string()` themselves (`code_info_typed`,
+`code_info_cluster`, `icd10_category_typed`).
 
 ## Testing
 
@@ -225,7 +235,8 @@ No live WHO credentials are available to this workspace, so the test
 suite must not depend on network access to the real WHO API. Use
 `wiremock` (a dev-dependency) to run a local mock HTTP server implementing
 just enough of the token endpoint and one or two API endpoints to exercise:
-token fetch, token caching (second call doesn't re-fetch), token refresh
+token fetch, token caching (second call doesn't re-fetch), concurrent
+token-fetch coalescing, token refresh
 after simulated expiry, a successful `entity`/`code_info` call parsing a
 hand-written fixture response JSON (shaped per the "Response shapes"
 section above — do not vendor a real WHO response, WHO's response bodies

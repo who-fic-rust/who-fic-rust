@@ -86,3 +86,20 @@ fn section_and_axis_round_trip_through_json() {
     let back: Axis = serde_json::from_str(&json).unwrap();
     assert_eq!(axis, back);
 }
+
+#[cfg(feature = "linearization")]
+#[test]
+fn ichi_class_entry_round_trips_through_json() {
+    use who_fic_ichi::linearization::{IchiClassEntry, IchiLinearizationIndex};
+    use who_fic_linearization::LinearizationReader;
+
+    let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\n\
+               http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tKAB.DB.AD\t\t\"Example intervention\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+    let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    let entry = index
+        .get(&IchiCode::from_str("KAB.DB.AD").unwrap())
+        .unwrap();
+    let json = serde_json::to_string(entry).unwrap();
+    let back: IchiClassEntry = serde_json::from_str(&json).unwrap();
+    assert_eq!(&back, entry);
+}

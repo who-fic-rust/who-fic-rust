@@ -42,6 +42,7 @@
 //! assert_eq!(code.means().as_str(), "AD");
 //! ```
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
 
 mod axis;

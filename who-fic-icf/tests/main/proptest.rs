@@ -15,18 +15,18 @@ fn digit_count() -> impl Strategy<Value = usize> {
     prop_oneof![Just(1usize), Just(3), Just(4), Just(5)]
 }
 
+fn digits_strategy(count: usize) -> impl Strategy<Value = String> {
+    proptest::collection::vec(b'0'..=b'9', count)
+        .prop_map(|bytes| bytes.into_iter().map(char::from).collect())
+}
+
+fn maybe_uppercase(s: String, upper: bool) -> String {
+    if upper { s.to_ascii_uppercase() } else { s }
+}
+
 fn valid_icf_code_string() -> impl Strategy<Value = String> {
-    (component_letter(), digit_count()).prop_flat_map(|(c, n)| {
-        proptest::collection::vec(
-            proptest::sample::select(vec!['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']),
-            n,
-        )
-        .prop_map(move |digits| {
-            let mut s = String::new();
-            s.push(c);
-            s.extend(digits);
-            s
-        })
+    (component_letter(), digit_count(), any::<bool>()).prop_flat_map(|(c, n, upper)| {
+        digits_strategy(n).prop_map(move |digits| maybe_uppercase(format!("{c}{digits}"), upper))
     })
 }
 
@@ -43,33 +43,47 @@ fn valid_qualifier_digit() -> impl Strategy<Value = char> {
 }
 
 /// A valid `QualifiedIcfCode` string, built per-component so the qualifier
-/// arity and separator always match the component.
+/// arity, separator, and variable stem digit count always match.
 fn valid_qualified_icf_code_string() -> impl Strategy<Value = String> {
-    prop_oneof![
-        // b: 1 qualifier digit, '.'
-        (
-            proptest::collection::vec(
-                proptest::sample::select(vec!['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']),
-                1
-            ),
-            valid_qualifier_digit()
-        )
-            .prop_map(|(digits, q)| format!(
-                "b{}.{}",
-                digits.iter().collect::<String>(),
-                q
-            )),
-        // s: 1-3 qualifier digits, '.'
-        "s730[.][0-489][0-9]{0,2}",
-        // d: 1-4 qualifier digits, '.'
-        (1..=4usize).prop_flat_map(|n| {
-            proptest::collection::vec(valid_qualifier_digit(), n)
-                .prop_map(move |qs| format!("d450.{}", qs.iter().collect::<String>()))
-        }),
-        // e: 1 qualifier digit, '.' or '+'
-        (valid_qualifier_digit(), prop_oneof![Just('.'), Just('+')])
-            .prop_map(|(q, sep)| format!("e150{sep}{q}")),
-    ]
+    (digit_count(), any::<bool>()).prop_flat_map(|(n, upper)| {
+        prop_oneof![
+            // b: 1 qualifier digit, '.'
+            (digits_strategy(n), valid_qualifier_digit())
+                .prop_map(move |(digits, q)| maybe_uppercase(format!("b{digits}.{q}"), upper)),
+            // s: 1-3 qualifier digits, '.' (first digit valid qualifier, rest 0-9)
+            (
+                digits_strategy(n),
+                valid_qualifier_digit(),
+                (0..=2usize).prop_flat_map(digits_strategy),
+            )
+                .prop_map(move |(digits, q0, rest)| maybe_uppercase(
+                    format!("s{digits}.{q0}{rest}"),
+                    upper,
+                )),
+            // d: 1-4 qualifier digits, '.'
+            (
+                digits_strategy(n),
+                (1..=4usize).prop_flat_map(|q_len| proptest::collection::vec(
+                    valid_qualifier_digit(),
+                    q_len
+                )),
+            )
+                .prop_map(move |(digits, qs)| maybe_uppercase(
+                    format!("d{digits}.{}", qs.into_iter().collect::<String>()),
+                    upper,
+                )),
+            // e: 1 qualifier digit, '.' or '+'
+            (
+                digits_strategy(n),
+                valid_qualifier_digit(),
+                prop_oneof![Just('.'), Just('+')],
+            )
+                .prop_map(move |(digits, q, sep)| maybe_uppercase(
+                    format!("e{digits}{sep}{q}"),
+                    upper,
+                )),
+        ]
+    })
 }
 
 proptest! {
@@ -77,6 +91,8 @@ proptest! {
     fn icf_code_round_trips(s in valid_icf_code_string()) {
         let code = IcfCode::from_str(&s).unwrap();
         let formatted = code.to_string();
+        prop_assert_eq!(&formatted, &s.to_ascii_lowercase());
+        prop_assert_eq!(code.as_ref(), formatted.as_str());
         let reparsed = IcfCode::from_str(&formatted).unwrap();
         prop_assert_eq!(code, reparsed);
     }
@@ -85,6 +101,8 @@ proptest! {
     fn qualified_icf_code_round_trips(s in valid_qualified_icf_code_string()) {
         let code = QualifiedIcfCode::from_str(&s).unwrap();
         let formatted = code.to_string();
+        prop_assert_eq!(&formatted, &s.to_ascii_lowercase());
+        prop_assert_eq!(code.as_ref(), formatted.as_str());
         let reparsed = QualifiedIcfCode::from_str(&formatted).unwrap();
         prop_assert_eq!(code, reparsed);
     }

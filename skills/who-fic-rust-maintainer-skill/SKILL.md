@@ -24,9 +24,9 @@ implementing, verify signatures, error variants, feature names and examples stil
 ## Layout
 
 Virtual workspace (`Cargo.toml`, resolver 3, edition 2024, `rust-version` 1.98, toolchain pinned 1.100.1 in `rust-toolchain.toml`), crates are top-level dirs:
-`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, `who-fic-claml`, `who-fic-icd-api`. Also `bin/`
+`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, `who-fic-claml`, `who-fic-icd-api`. Also `fuzz/` (unpublished nightly fuzz workspace), `bin/`
 (`test-benchmarks`, `test-coverage`, `make-ci-minimum-supported-rust-version`), `Makefile` (same three targets), `deny.toml`, `clippy.toml`,
-`.config/nextest.toml`, `.github/workflows/ci.yml`. Lockstep version = `[workspace.package].version` (who-fic, -icd, -icf, -ichi, currently 0.5.0, with matching
+`.config/nextest.toml`, `.github/workflows/ci.yml`. Lockstep version = `[workspace.package].version` (who-fic, -icd, -icf, -ichi; see `Cargo.toml`, with matching
 `[workspace.dependencies]` constraints); the other three crates carry their own `version`.
 
 ## Conventions
@@ -46,8 +46,9 @@ cargo test --workspace --all-features
 cargo test --workspace --no-default-features
 cargo test --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
-cargo hack check -p who-fic --feature-powerset
+cargo hack check -p who-fic --feature-powerset --all-targets
 cargo audit && cargo deny check
+cargo semver-checks check-release --workspace --all-features --baseline-rev HEAD
 cargo nextest run --workspace --all-features && cargo test --workspace --doc   # optional faster loop; keep the cargo test gate
 make ci-minimum-supported-rust-version ; make test-coverage ; make test-benchmarks
 ```

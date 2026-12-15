@@ -108,7 +108,16 @@ and 2.10.2 (cluster examples such as `BA41.0&XA7RE3&XA7NQ7`,
   implementation time; spec preference: distinct type, so stem-only APIs are
   type-enforced.
 - Terminal `.Y` means "other specified", terminal `.Z` means "unspecified":
-  expose `is_residual_other(&self)` / `is_residual_unspecified(&self)`.
+  expose `is_residual_other(&self)` / `is_residual_unspecified(&self)` (these
+  check only the `.Y` / `.Z` subdivision suffixes). Per WHO's ICD-11
+  Reference Guide 1.2.4.1, 4-character block-level residuals end in `Y`/`Z`
+  without a dot, and chapters with more than 240 blocks also use `F`
+  ("other specified") and `G` ("unspecified") as residuals due to block-space
+  limits; because `F` and `G` are also ordinary base-34 characters in
+  non-residual categories (e.g. `1C1F`, `CA0F`), general residual status
+  cannot be determined from syntax alone — callers needing authoritative
+  residual flags use `Icd11ClassEntry::is_residual()` from a loaded
+  linearization export.
 
 ### `Icd11Chapter`
 
@@ -146,7 +155,8 @@ such as `XA9HN5` did not. Dotted extension strings are now rejected
 (`InvalidCharacter` at the `.` for lengths 4–6), because WHO publishes none.
 `ExtensionCode::stem()` and `subdivision()` are deprecated: `stem()`
 returns the whole code and `subdivision()` always returns `None`. Use
-`as_str()`.
+`as_str()`. `ExtensionCode::chapter(&self) -> Icd11Chapter` is a total
+function returning `Icd11Chapter::ChapterX`.
 
 ### Postcoordination clusters
 
@@ -161,14 +171,19 @@ ICD-11 codes combine into clusters:
 canonically: a `Cluster` is one or more `/`-separated `ClusterStem`s
 (`groups()`, with `stems()`/`extensions()` convenience iterators over
 all groups), and each `ClusterStem` is one stem code plus zero or more
-`&`-attached extension codes (`stem()`, `extensions()`). Only `Cluster`
-implements `FromStr`/`TryFrom<&str>`; `ClusterStem` is a read-only view
-obtained from a parsed `Cluster` (it implements `Display` but cannot be
-constructed or parsed on its own). Neither type is a code type in the
-architecture.md sense: no `as_str()`, no ordering, and — unlike the code
-types — no serde impls under the `serde` feature. **Syntax only**:
-whether a given extension is *permitted* on a given stem requires WHO
-data and is out of scope (see plan.md risks).
+`&`-attached extension codes (`stem()`, `extensions()`). Empty segments
+around `/` or `&` (e.g. `"8B20/"`, `"/8B20"`, `"8B20&"`, `"&XK8G"`,
+`"8B20&&XK8G"`) fail with `Icd11ParseError::InvalidStructure`, reserving
+`Icd11ParseError::Empty` strictly for an empty input string `""`. `Cluster`
+implements `FromStr`, `TryFrom<&str>`, `From<Icd11Code>` (infallible
+singleton cluster without re-parsing), and `IntoIterator` for `&Cluster`
+(yielding `&ClusterStem`); `ClusterStem` is a read-only view obtained from a
+parsed or promoted `Cluster` (it implements `Display` but cannot be
+constructed or parsed on its own). Neither type is a code
+type in the architecture.md sense (no `as_str()`, no ordering), though
+under the `serde` feature both serialize and deserialize as canonical
+strings. **Syntax only**: whether a given extension is *permitted* on a
+given stem requires WHO data and is out of scope (see plan.md risks).
 
 ## Errors
 
@@ -228,9 +243,14 @@ module re-exports `IndexIssue`. See [the shared import policy](architecture.md#d
 ## `serde`
 
 Optional feature. The code types (`Icd10Code`, `Icd11Code`,
-`ExtensionCode`) serialize as canonical strings; the chapter enums and
-`*ClassEntry` types use plain derives. `Cluster`/`ClusterStem` and the
-error types have no serde impls.
+`ExtensionCode`) as well as `Cluster` and `ClusterStem` serialize and
+deserialize as canonical strings (matching `Display`); `Cluster`
+deserializes via `Cluster::from_str`, while `ClusterStem` deserializes a
+single `STEM(&EXT)*` group (rejecting empty input and `'/'`, since `'/'`
+separates multiple `ClusterStem`s in a `Cluster`), while
+`FromStr`/`TryFrom<&str>` remain on `Cluster` only. The chapter enums and
+`*ClassEntry` types use plain derives. Only the error types have no serde
+impls.
 
 ## Tests
 

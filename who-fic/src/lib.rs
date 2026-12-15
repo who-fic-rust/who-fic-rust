@@ -22,6 +22,7 @@
 //! # }
 //! ```
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
 
 #[cfg(feature = "icd")]
@@ -40,6 +41,14 @@ use std::str::FromStr;
 ///
 /// `#[non_exhaustive]` because WHO-FIC contains related and derived
 /// classifications that may be added later.
+///
+/// ```
+/// use who_fic::Classification;
+///
+/// let cls: Classification = "icd-11".parse().unwrap();
+/// assert_eq!(cls, Classification::Icd11);
+/// assert_eq!(cls.as_str(), "ICD-11");
+/// ```
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Classification {
@@ -55,6 +64,13 @@ pub enum Classification {
 
 impl Classification {
     /// The conventional short name, e.g. `"ICD-11"`.
+    ///
+    /// ```
+    /// use who_fic::Classification;
+    ///
+    /// assert_eq!(Classification::Icf.as_str(), "ICF");
+    /// assert_eq!(Classification::Ichi.as_str(), "ICHI");
+    /// ```
     pub fn as_str(&self) -> &'static str {
         match self {
             Classification::Icd10 => "ICD-10",
@@ -65,6 +81,12 @@ impl Classification {
     }
 }
 
+impl AsRef<str> for Classification {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
 impl fmt::Display for Classification {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.as_str())
@@ -72,6 +94,13 @@ impl fmt::Display for Classification {
 }
 
 /// Error returned when a string does not name a known [`Classification`].
+///
+/// ```
+/// use who_fic::{Classification, ParseClassificationError};
+///
+/// let err: ParseClassificationError = "unknown".parse::<Classification>().unwrap_err();
+/// assert!(err.to_string().contains("unknown"));
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseClassificationError {
     found: String,
@@ -104,11 +133,26 @@ impl FromStr for Classification {
     }
 }
 
+impl TryFrom<&str> for Classification {
+    type Error = ParseClassificationError;
+
+    fn try_from(s: &str) -> Result<Self, Self::Error> {
+        s.parse()
+    }
+}
+
 /// Shared parse-error shape for WHO-FIC classification codes.
 ///
 /// Subcrates define structurally identical error types of their own so
 /// they remain independent of this umbrella crate; conversions from each
 /// are provided below, gated on the matching feature.
+///
+/// ```
+/// use who_fic::FicError;
+///
+/// let err = FicError::Empty;
+/// assert_eq!(err.to_string(), "empty input");
+/// ```
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FicError {
@@ -311,7 +355,9 @@ mod tests {
             Classification::Icf,
             Classification::Ichi,
         ] {
+            assert_eq!(c.as_ref(), c.as_str());
             assert_eq!(Classification::from_str(c.as_str()).unwrap(), c);
+            assert_eq!(Classification::try_from(c.as_str()).unwrap(), c);
             assert_eq!(
                 Classification::from_str(&c.as_str().to_lowercase()).unwrap(),
                 c
@@ -322,6 +368,7 @@ mod tests {
     #[test]
     fn classification_rejects_unknown() {
         assert!(Classification::from_str("nope").is_err());
+        assert!(Classification::try_from("nope").is_err());
     }
 
     #[test]

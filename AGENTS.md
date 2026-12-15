@@ -7,9 +7,11 @@ they disagree, the specs win and this file should be corrected to match.
 
 ## Specification Driven Development
 
-**The `spec/` directory is the source of truth.** 
-- Before doing anything read all files inside the `spec/` directory using your file-reading tools.
-- Treat all files inside `spec/` as strict requirements. Where any file disagrees with the spec, the spec wins: fix the file, or change the spec on purpose and bring the other files into line in the same commit. 
+**`spec/` and `specs/` are both strict sources of truth.**
+- `spec/` holds repository-wide policy (`licenses`, `rust-checked-arithmetic`, `post-quantum-cryptography`, `lessons/ferrohealth`).
+- `specs/` holds the workspace architecture (`specs/architecture.md`) and authoritative per-crate behavior specifications (`specs/who-fic*.md`).
+- Before doing anything, read the relevant policy files inside `spec/` and the matching crate spec in `specs/`.
+- Treat all files inside `spec/` and `specs/` as strict requirements. Where any file disagrees with a spec, the spec wins: fix the file, or change the spec on purpose and bring the other files into line in the same commit.
 - Do not improvise structure, style, or citation practice.
 
 ## What this is
@@ -41,14 +43,14 @@ bundling WHO's actual data (full code lists, titles, descriptions), it
 does not belong in this repository — see `specs/architecture.md`'s
 "Licensing constraint" section.
 
-## Spec-driven development: specs/ is the single source of truth
+## Spec-driven workflow
 
 The workflow this repository follows, and that you should follow:
 
-1. **Before implementing**, check whether `specs/*.md` already describes
-   the behavior. If it doesn't, or the change diverges from what's
-   written, update the spec first (or alongside the implementation) —
-   don't let code and spec drift.
+1. **Before implementing**, check both repository-wide policy in `spec/` and
+   the crate behavior in `specs/*.md`. If `specs/*.md` doesn't cover the
+   behavior, or the change diverges from what's written, update the spec first
+   (or alongside the implementation) — don't let code and spec drift.
 2. **After implementing**, verify the spec still matches reality exactly:
    method signatures, error variants, feature names, examples. A spec
    that describes an API the code doesn't have (or vice versa) is worse
@@ -76,7 +78,7 @@ cargo test --workspace --all-features
 cargo test --workspace --no-default-features
 cargo test --workspace                              # default features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
-cargo hack check -p who-fic --feature-powerset       # cargo install cargo-hack if missing
+cargo hack check -p who-fic --feature-powerset --all-targets # cargo install cargo-hack if missing
 cargo audit                                          # cargo install cargo-audit if missing
 cargo deny check                                     # cargo install cargo-deny if missing
 ```
@@ -153,6 +155,8 @@ who-fic-rust/ (virtual workspace)
   `who-fic/benches/parse.rs`.
 - `make test-coverage` (`bin/test-coverage`): `cargo-llvm-cov`, HTML in
   `target/llvm-cov/html/`.
+- `cargo mutants` (`.cargo/mutants.toml`): mutation testing across workspace
+  crates.
 - `make ci-minimum-supported-rust-version`: check and test on Rust N-2
   (the MSRV) and N-1.
 

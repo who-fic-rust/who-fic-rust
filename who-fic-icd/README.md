@@ -48,7 +48,9 @@ walks ICD-11 cluster syntax (`&`/`/`) in more depth.
 
 ## Features
 
-- `serde` — canonical-string `Serialize`/`Deserialize` for all code types.
+- `serde` — canonical-string `Serialize`/`Deserialize` for all code types and
+  postcoordination clusters, plus derived `Serialize`/`Deserialize` on chapter
+  enums and `*ClassEntry` types.
 - `claml` — `icd10::claml` module: build an `Icd10ClamlIndex` (code → title
   lookup) from a [ClaML](https://crates.io/crates/who-fic-claml) document
   you parse yourself. You supply the ICD-10 export file; this crate never

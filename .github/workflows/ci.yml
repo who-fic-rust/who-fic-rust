@@ -29,11 +29,16 @@ jobs:
           components: clippy
       - name: Reject unchecked arithmetic helpers (RCA-ENF-5)
         run: |
-          if git grep -nE -w '(saturating|wrapping|overflowing)_[[:alnum:]_]+' -- 'who-fic*/src/*.rs' 'who-fic*/examples/*.rs'; then
+          if git grep -nE -w '((saturating|wrapping|overflowing)_[[:alnum:]_]+|unwrap_unchecked)' -- 'who-fic*/src/**' 'who-fic*/examples/**'; then
             exit 1
           else
             test "$?" = 1
           fi
+      - name: Require missing_docs lint in every library crate
+        run: |
+          for lib in who-fic*/src/lib.rs; do
+            grep -q '^#!\[warn(missing_docs)\]$' "$lib" || { echo "missing #![warn(missing_docs)] in $lib"; exit 1; }
+          done
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
   test:
@@ -71,7 +76,7 @@ jobs:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@cargo-hack
-      - run: cargo hack check -p who-fic --feature-powerset
+      - run: cargo hack check -p who-fic --feature-powerset --all-targets
 
   doc:
     name: doc

@@ -3,10 +3,11 @@
 use crate::error::IcdApiError;
 use crate::types::{CodeInfo, Entity, Icd10Entity, SearchResults};
 use serde::Deserialize;
+use std::fmt;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
 use who_fic_icd::icd10::Icd10Code;
-use who_fic_icd::icd11::Icd11Code;
+use who_fic_icd::icd11::{Cluster, Icd11Code};
 
 /// The real WHO OAuth2 token endpoint.
 const DEFAULT_TOKEN_URL: &str = "https://icdaccessmanagement.who.int/connect/token";
@@ -82,6 +83,37 @@ struct OAuth {
     client_id: String,
     client_secret: String,
     token: Mutex<Option<CachedToken>>,
+}
+
+impl fmt::Debug for OAuth {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let token_state = match self.token.try_lock() {
+            Ok(guard) => {
+                if guard.is_some() {
+                    "<cached redacted>"
+                } else {
+                    "<none>"
+                }
+            }
+            Err(_) => "<locked>",
+        };
+        f.debug_struct("OAuth")
+            .field("token_url", &self.token_url)
+            .field("client_id", &"<redacted>")
+            .field("client_secret", &"<redacted>")
+            .field("token", &token_state)
+            .finish()
+    }
+}
+
+impl fmt::Debug for IcdApiClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("IcdApiClient")
+            .field("api_base_url", &self.api_base_url)
+            .field("language", &self.language)
+            .field("oauth", &self.oauth)
+            .finish_non_exhaustive()
+    }
 }
 
 struct CachedToken {
@@ -203,8 +235,9 @@ impl IcdApiClient {
     /// postcoordination axis breakdown (`GET
     /// /icd/release/11/{releaseId}/{linearizationname}/codeinfo/{code}`).
     ///
-    /// For callers holding a typed [`who_fic_icd::icd11::Icd11Code`], see
-    /// [`IcdApiClient::code_info_typed`].
+    /// For callers holding a typed [`Icd11Code`] or parsed postcoordination
+    /// [`Cluster`], see [`IcdApiClient::code_info_typed`] and
+    /// [`IcdApiClient::code_info_cluster`].
     pub async fn code_info(
         &self,
         release_id: &str,
@@ -232,6 +265,19 @@ impl IcdApiClient {
     ) -> Result<CodeInfo, IcdApiError> {
         self.code_info(release_id, linearization, code.as_str())
             .await
+    }
+
+    /// Convenience wrapper over [`IcdApiClient::code_info`] for callers
+    /// holding a parsed postcoordination [`Cluster`], instead of
+    /// formatting it themselves.
+    pub async fn code_info_cluster(
+        &self,
+        release_id: &str,
+        linearization: &str,
+        cluster: &Cluster,
+    ) -> Result<CodeInfo, IcdApiError> {
+        let formatted = cluster.to_string();
+        self.code_info(release_id, linearization, &formatted).await
     }
 
     /// Fetches an ICD-10 category by code, with its children (`GET
@@ -305,7 +351,8 @@ async fn read_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<
         {
             return Err(IcdApiError::ResponseTooLarge { limit });
         }
-        body.try_reserve_exact(chunk.len())
+        // RCA-LEN-4: bounded above by `limit` via `checked_add`.
+        body.try_reserve(chunk.len())
             .map_err(|_| IcdApiError::ResponseAllocation)?;
         body.extend_from_slice(&chunk);
     }
@@ -378,11 +425,31 @@ impl OAuth {
 /// Builds an [`IcdApiClient`].
 ///
 /// Created by [`IcdApiClient::builder`] or [`IcdApiClient::local`].
+///
+/// ```
+/// use who_fic_icd_api::IcdApiClient;
+///
+/// let client = IcdApiClient::local("http://localhost:8080")
+///     .language("fr")
+///     .build();
+/// ```
+#[must_use = "builders do nothing unless `.build()` is called"]
 pub struct IcdApiClientBuilder {
     oauth: Option<OAuth>,
     language: String,
     api_base_url: String,
     http_client: Option<reqwest::Client>,
+}
+
+impl fmt::Debug for IcdApiClientBuilder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("IcdApiClientBuilder")
+            .field("api_base_url", &self.api_base_url)
+            .field("language", &self.language)
+            .field("has_http_client", &self.http_client.is_some())
+            .field("oauth", &self.oauth)
+            .finish()
+    }
 }
 
 impl IcdApiClientBuilder {
@@ -436,6 +503,15 @@ impl IcdApiClientBuilder {
     /// Supplies a pre-built [`reqwest::Client`] (e.g. to share a connection
     /// pool, configure a proxy, or set custom TLS options) instead of
     /// letting [`IcdApiClientBuilder::build`] construct a default one.
+    ///
+    /// ```
+    /// use who_fic_icd_api::IcdApiClient;
+    ///
+    /// let custom = reqwest::Client::new();
+    /// let client = IcdApiClient::local("http://localhost:8080")
+    ///     .http_client(custom)
+    ///     .build();
+    /// ```
     pub fn http_client(mut self, http_client: reqwest::Client) -> Self {
         self.http_client = Some(http_client);
         self

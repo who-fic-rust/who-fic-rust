@@ -36,18 +36,21 @@ Run the same checks CI runs, for the crate(s) you touched (or the whole
 workspace):
 
 ```sh
-cargo fmt --all
+cargo fmt --all --check
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 cargo test --workspace --no-default-features
+cargo test --workspace
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
+cargo audit
+cargo deny check
 ```
 
 If you touched `who-fic`'s feature flags, also check the feature
 powerset (`cargo install cargo-hack` if you don't have it):
 
 ```sh
-cargo hack check -p who-fic --feature-powerset
+cargo hack check -p who-fic --feature-powerset --all-targets
 ```
 
 ## Conventions

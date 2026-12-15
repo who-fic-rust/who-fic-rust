@@ -1,0 +1,18 @@
+# Configuration for cargo-mutants (`cargo install cargo-mutants`).
+profile = "mutants"
+all_features = true
+cap_lints = true
+gitignore = true
+test_workspace = false
+exclude_globs = [
+    "fuzz/**",
+]
+exclude_re = [
+    # Target::section and IchiCode::section delegate to section_for_target,
+    # which intentionally always returns None until a Beta-3 range table is
+    # verified (specs/who-fic-ichi.md).
+    "replace (Target|IchiCode)::section -> Option<Section> with None",
+    # Monotonic Instant::now() < expires_at vs <= expires_at is an
+    # unobservable nanosecond boundary across async token checks.
+    "replace < with <= in OAuth::access_token",
+]

@@ -189,6 +189,11 @@ mod tests {
         assert_eq!(Component::BodyStructures.to_string(), "s");
         assert_eq!(Component::ActivitiesAndParticipation.to_string(), "d");
         assert_eq!(Component::EnvironmentalFactors.to_string(), "e");
+        assert_eq!(Component::BodyFunctions.letter(), 'b');
+        assert_eq!(Component::BodyStructures.letter(), 's');
+        assert_eq!(Component::ActivitiesAndParticipation.letter(), 'd');
+        assert_eq!(Component::EnvironmentalFactors.letter(), 'e');
+        assert_eq!(Component::try_from("s").unwrap(), Component::BodyStructures);
     }
 
     #[test]

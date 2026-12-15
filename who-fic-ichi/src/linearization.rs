@@ -37,6 +37,20 @@ use crate::IchiCode;
 ///
 /// A plain data struct — construct an index and look entries up through it
 /// rather than building this type directly.
+///
+/// # Examples
+///
+/// ```
+/// use who_fic_ichi::linearization::IchiLinearizationIndex;
+/// use who_fic_ichi::IchiCode;
+/// use who_fic_linearization::LinearizationReader;
+///
+/// let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+/// http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"Example intervention\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+/// let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+/// let entry = index.get(&"IAA.BA.BB".parse::<IchiCode>().unwrap()).unwrap();
+/// assert_eq!(entry.code().as_str(), "IAA.BA.BB");
+/// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct IchiClassEntry {
@@ -47,6 +61,16 @@ pub struct IchiClassEntry {
 
 impl IchiClassEntry {
     /// The entry's code.
+    ///
+    /// ```
+    /// # use who_fic_ichi::linearization::IchiLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// # http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"Example intervention\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// let entry = index.get(&"IAA.BA.BB".parse().unwrap()).unwrap();
+    /// assert_eq!(entry.code().as_str(), "IAA.BA.BB");
+    /// ```
     pub fn code(&self) -> &IchiCode {
         &self.code
     }
@@ -55,6 +79,16 @@ impl IchiClassEntry {
     ///
     /// Leading `"- "` depth markers are already stripped (see
     /// [`LinearizationRow::title`]).
+    ///
+    /// ```
+    /// # use who_fic_ichi::linearization::IchiLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// # http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"Example intervention\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// let entry = index.get(&"IAA.BA.BB".parse().unwrap()).unwrap();
+    /// assert_eq!(entry.title(), "Example intervention");
+    /// ```
     pub fn title(&self) -> &str {
         &self.title
     }
@@ -65,6 +99,16 @@ impl IchiClassEntry {
     /// with `Some(code)`, which in practice means `"category"`, but this is
     /// exposed as the raw string (not a closed enum) since WHO may use
     /// other kinds and this crate does not police the value.
+    ///
+    /// ```
+    /// # use who_fic_ichi::linearization::IchiLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// # http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"Example intervention\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// let entry = index.get(&"IAA.BA.BB".parse().unwrap()).unwrap();
+    /// assert_eq!(entry.class_kind(), "category");
+    /// ```
     pub fn class_kind(&self) -> &str {
         &self.class_kind
     }
@@ -83,6 +127,16 @@ impl IchiClassEntry {
 ///
 /// `#[non_exhaustive]` so a future variant (e.g. duplicate-code detection)
 /// can be added without a breaking change.
+///
+/// ```
+/// use who_fic_ichi::linearization::{IchiLinearizationError, IchiLinearizationIndex};
+/// use who_fic_linearization::LinearizationReader;
+///
+/// let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+///            uri\turi\t\t\t\"Unterminated\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+/// let err = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap_err();
+/// assert!(matches!(err, IchiLinearizationError::Read(_)));
+/// ```
 #[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum IchiLinearizationError {
@@ -150,7 +204,7 @@ impl From<LinearizationError> for IchiLinearizationError {
 /// assert_eq!(index.title(&code), Some("Example intervention, first approach"));
 /// assert_eq!(index.get(&code).unwrap().class_kind(), "category");
 /// ```
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct IchiLinearizationIndex {
     entries: BTreeMap<IchiCode, IchiClassEntry>,
 }
@@ -243,6 +297,25 @@ impl IchiLinearizationIndex {
         Ok(Self { entries })
     }
 
+    /// Returns `true` if `code` is present in the index.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use who_fic_ichi::linearization::IchiLinearizationIndex;
+    /// use who_fic_ichi::IchiCode;
+    /// use who_fic_linearization::LinearizationReader;
+    ///
+    /// let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"Example intervention\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// assert!(index.contains(&"IAA.BA.BB".parse::<IchiCode>().unwrap()));
+    /// assert!(!index.contains(&"KAB.DB.AD".parse::<IchiCode>().unwrap()));
+    /// ```
+    pub fn contains(&self, code: &IchiCode) -> bool {
+        self.entries.contains_key(code)
+    }
+
     /// Returns the title for `code`, if present in the index.
     ///
     /// # Examples
@@ -262,21 +335,54 @@ impl IchiLinearizationIndex {
 
     /// Returns the full [`IchiClassEntry`] for `code`, if present in the
     /// index.
+    ///
+    /// ```
+    /// # use who_fic_ichi::linearization::IchiLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// # http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"Example intervention\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// assert!(index.get(&"IAA.BA.BB".parse().unwrap()).is_some());
+    /// assert!(index.get(&"KAB.DB.AD".parse().unwrap()).is_none());
+    /// ```
     pub fn get(&self, code: &IchiCode) -> Option<&IchiClassEntry> {
         self.entries.get(code)
     }
 
     /// Iterates over every indexed entry, in ascending [`IchiCode`] order.
+    ///
+    /// ```
+    /// # use who_fic_ichi::linearization::IchiLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// # let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+    /// # http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"Example intervention\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+    /// # let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+    /// assert_eq!(index.iter().count(), 1);
+    /// ```
     pub fn iter(&self) -> impl Iterator<Item = &IchiClassEntry> {
         self.entries.values()
     }
 
     /// The number of codes indexed.
+    ///
+    /// ```
+    /// # use who_fic_ichi::linearization::IchiLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str("")).unwrap();
+    /// assert_eq!(index.len(), 0);
+    /// ```
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
     /// Whether the index has no entries.
+    ///
+    /// ```
+    /// # use who_fic_ichi::linearization::IchiLinearizationIndex;
+    /// # use who_fic_linearization::LinearizationReader;
+    /// let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str("")).unwrap();
+    /// assert!(index.is_empty());
+    /// ```
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
@@ -347,6 +453,8 @@ mod tests {
         assert_eq!(index.len(), 2);
 
         let bb: IchiCode = "IAA.BA.BB".parse().unwrap();
+        assert!(index.contains(&bb));
+        assert!(!index.contains(&"KAB.DB.AD".parse().unwrap()));
         assert_eq!(
             index.title(&bb),
             Some("Example intervention, first approach")
@@ -409,6 +517,11 @@ mod tests {
         assert!(index.is_empty());
         assert_eq!(index.len(), 0);
         assert_eq!(index.title(&"IAA.BA.BB".parse().unwrap()), None);
+        assert_eq!(IchiLinearizationIndex::default(), index);
+        assert!(IchiLinearizationIndex::default().is_empty());
+        let populated = build_index();
+        assert!(!populated.is_empty());
+        assert_eq!(populated, build_index());
     }
 
     #[test]
@@ -425,6 +538,7 @@ mod tests {
             err.to_string()
                 .contains("failed to read linearization export")
         );
+        assert!(std::error::Error::source(&err).is_some());
     }
 
     #[test]

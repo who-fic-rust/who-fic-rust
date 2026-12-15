@@ -102,6 +102,12 @@ impl Icd10Code {
     }
 }
 
+impl AsRef<str> for Icd10Code {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
 impl fmt::Display for Icd10Code {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
@@ -210,6 +216,14 @@ impl<'de> serde::Deserialize<'de> for Icd10Code {
 /// future use and are not part of any chapter (e.g. `D49`, `E91`–`E99`,
 /// `K94`–`K99`, `P97`–`P99`, `T99`, `V00`, `Y99`); [`Icd10Code::chapter`]
 /// returns `None` for those.
+///
+/// ```
+/// use who_fic_icd::icd10::{Icd10Chapter, Icd10Code};
+///
+/// let code: Icd10Code = "A00".parse().unwrap();
+/// assert_eq!(code.chapter(), Some(Icd10Chapter::I));
+/// assert_ne!(Icd10Chapter::I, Icd10Chapter::XXII);
+/// ```
 #[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -527,7 +541,7 @@ pub mod claml {
     /// assert_eq!(index.len(), 1);
     /// assert_eq!(index.title(&Icd10Code::from_str("A00").unwrap()), Some("Example category"));
     /// ```
-    #[derive(Clone, Debug, PartialEq, Eq)]
+    #[derive(Clone, Debug, Default, PartialEq, Eq)]
     pub struct Icd10ClamlIndex {
         entries: BTreeMap<Icd10Code, Icd10ClassEntry>,
     }
@@ -546,7 +560,17 @@ pub mod claml {
         /// forward-compatibility with a possible future stricter-validation
         /// mode.
         ///
-        /// See the type-level example above.
+        /// ```
+        /// use who_fic_claml::ClamlDocument;
+        /// use who_fic_icd::icd10::claml::Icd10ClamlIndex;
+        /// use std::str::FromStr;
+        ///
+        /// let doc = ClamlDocument::from_str(
+        ///     r#"<ClaML version="2.0"><Class code="A00" kind="category"/></ClaML>"#,
+        /// ).unwrap();
+        /// let index = Icd10ClamlIndex::from_document(&doc).unwrap();
+        /// assert_eq!(index.len(), 1);
+        /// ```
         pub fn from_document(doc: &ClamlDocument) -> Result<Self, Icd10ClamlError> {
             Self::from_document_in_language(doc, "en")
         }
@@ -579,6 +603,24 @@ pub mod claml {
                 entries.insert(code.clone(), Icd10ClassEntry { code, title, kind });
             }
             Ok(Self { entries })
+        }
+
+        /// Returns `true` if `code` is present in the index.
+        ///
+        /// ```
+        /// use who_fic_claml::ClamlDocument;
+        /// use who_fic_icd::icd10::claml::Icd10ClamlIndex;
+        /// use who_fic_icd::icd10::Icd10Code;
+        /// use std::str::FromStr;
+        ///
+        /// let xml = r#"<ClaML version="2.0"><Class code="A00" kind="category"/></ClaML>"#;
+        /// let doc = ClamlDocument::from_str(xml).unwrap();
+        /// let index = Icd10ClamlIndex::from_document(&doc).unwrap();
+        /// assert!(index.contains(&Icd10Code::from_str("A00").unwrap()));
+        /// assert!(!index.contains(&Icd10Code::from_str("Z99").unwrap()));
+        /// ```
+        pub fn contains(&self, code: &Icd10Code) -> bool {
+            self.entries.contains_key(code)
         }
 
         /// The title of the given code, if it is in the index.
@@ -776,8 +818,28 @@ pub mod claml {
         fn title_works_for_indexed_category_code() {
             let index = fixture_index();
             let a00 = Icd10Code::from_str("A00").unwrap();
+            assert!(index.contains(&a00));
+            assert!(!index.contains(&Icd10Code::from_str("Z99").unwrap()));
             assert_eq!(index.title(&a00), Some("Example category"));
-            assert_eq!(index.get(&a00).unwrap().kind(), "category");
+            let entry = index.get(&a00).unwrap();
+            assert_eq!(entry.title(), "Example category");
+            assert_eq!(entry.kind(), "category");
+            assert!(!index.is_empty());
+            assert_eq!(index, fixture_index());
+            assert!(Icd10ClamlIndex::default().is_empty());
+        }
+
+        #[test]
+        fn error_display_and_source() {
+            let source = Icd10Code::from_str("A0").unwrap_err();
+            let err = Icd10ClamlError::InvalidCode {
+                code: "bad".into(),
+                source,
+            };
+            let msg = err.to_string();
+            assert!(msg.contains("bad"));
+            assert!(msg.contains("invalid ICD-10 code length"));
+            assert!(std::error::Error::source(&err).is_some());
         }
 
         #[test]
@@ -818,7 +880,9 @@ pub mod claml {
             assert_eq!(fr.title(&a), Some("Premier"));
             assert_eq!(fr.title(&b), Some("Deuxième"));
             assert_eq!(absent.title(&a), Some(""));
+            assert!(absent.contains(&a));
             assert_eq!(absent.title(&"C00".parse().unwrap()), None);
+            assert!(!absent.contains(&"C00".parse().unwrap()));
         }
 
         #[test]
@@ -871,8 +935,39 @@ mod tests {
     fn round_trips_to_canonical_uppercase() {
         let code = Icd10Code::from_str("i63.9").unwrap();
         assert_eq!(code.as_str(), "I63.9");
-        assert_eq!(code.to_string(), "I63.9");
-        assert_eq!(Icd10Code::from_str(&code.to_string()).unwrap(), code);
+        assert_eq!(code.as_ref(), "I63.9");
+        let formatted = code.to_string();
+        assert_eq!(formatted, "I63.9");
+        assert_eq!(Icd10Code::from_str(&formatted).unwrap(), code);
+        assert_eq!(Icd10Code::try_from("i63.9").unwrap(), code);
+    }
+
+    #[test]
+    fn parse_error_display_covers_all_variants() {
+        assert_eq!(Icd10ParseError::Empty.to_string(), "ICD-10 code is empty");
+        assert_eq!(
+            Icd10ParseError::InvalidLength { found: 2 }.to_string(),
+            "invalid ICD-10 code length: 2"
+        );
+        assert_eq!(
+            Icd10ParseError::InvalidCharacter {
+                position: 0,
+                found: '1'
+            }
+            .to_string(),
+            "invalid character '1' at position 0"
+        );
+        assert_eq!(
+            Icd10ParseError::InvalidStructure { reason: "bad" }.to_string(),
+            "invalid ICD-10 code structure: bad"
+        );
+    }
+
+    #[test]
+    fn chapter_from_category_rejects_malformed_inputs() {
+        for bad in ["", "A0", "A000", "100", "[00", "AX0", "A0X"] {
+            assert_eq!(Icd10Chapter::from_category(bad), None, "input {bad:?}");
+        }
     }
 
     #[test]

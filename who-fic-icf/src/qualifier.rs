@@ -168,6 +168,12 @@ macro_rules! structure_scale {
 
         impl $name {
             /// The numeric digit used in a qualified body structure code.
+            ///
+            /// ```
+            #[doc = concat!("use who_fic_icf::", stringify!($name), ";")]
+            #[doc = concat!("let value = ", stringify!($name), "::try_from('0').unwrap();")]
+            /// assert_eq!(value.as_digit(), 0);
+            /// ```
             pub fn as_digit(&self) -> u8 {
                 match self {
                     $(Self::$variant => $digit,)+
@@ -191,6 +197,32 @@ macro_rules! structure_scale {
                 self.as_digit().fmt(f)
             }
         }
+
+        impl FromStr for $name {
+            type Err = IcfParseError;
+
+            /// Parses a single-digit qualifier string.
+            fn from_str(s: &str) -> Result<Self, Self::Err> {
+                let mut chars = s.chars();
+                let c = chars.next().ok_or(IcfParseError::Empty)?;
+                if chars.next().is_some() {
+                    return Err(IcfParseError::InvalidLength {
+                        expected: "1 digit",
+                        found: s.chars().count(),
+                    });
+                }
+                Self::try_from(c)
+            }
+        }
+
+        impl TryFrom<&str> for $name {
+            type Error = IcfParseError;
+
+            /// Parses a single-digit qualifier string. See `from_str`.
+            fn try_from(s: &str) -> Result<Self, Self::Error> {
+                s.parse()
+            }
+        }
     };
 }
 
@@ -200,6 +232,7 @@ structure_scale! {
     /// ```
     /// use who_fic_icf::StructureNature;
     /// assert_eq!(StructureNature::try_from('5').unwrap(), StructureNature::Discontinuity);
+    /// assert_eq!("5".parse::<StructureNature>().unwrap(), StructureNature::Discontinuity);
     /// assert_eq!(StructureNature::Discontinuity.as_digit(), 5);
     /// ```
     StructureNature {
@@ -215,6 +248,7 @@ structure_scale! {
     /// ```
     /// use who_fic_icf::StructureLocation;
     /// assert_eq!(StructureLocation::try_from('7').unwrap(), StructureLocation::Distal);
+    /// assert_eq!(StructureLocation::try_from("7").unwrap(), StructureLocation::Distal);
     /// assert_eq!(StructureLocation::Distal.as_digit(), 7);
     /// ```
     StructureLocation {
@@ -270,6 +304,8 @@ mod tests {
             Qualifier::from_str("12"),
             Err(IcfParseError::InvalidLength { .. })
         ));
+        assert_eq!(Qualifier::from_str("2"), Ok(Qualifier::Moderate));
+        assert_eq!(Qualifier::try_from("1"), Ok(Qualifier::Mild));
     }
 
     #[test]
@@ -277,5 +313,84 @@ mod tests {
         assert!(Qualifier::No < Qualifier::Mild);
         assert!(Qualifier::Complete < Qualifier::NotSpecified);
         assert!(Qualifier::NotSpecified < Qualifier::NotApplicable);
+    }
+
+    #[test]
+    fn structure_nature_and_location_round_trip_all_digits_and_reject_invalid() {
+        let natures = [
+            StructureNature::NoChange,
+            StructureNature::TotalAbsence,
+            StructureNature::PartialAbsence,
+            StructureNature::AdditionalPart,
+            StructureNature::AberrantDimensions,
+            StructureNature::Discontinuity,
+            StructureNature::DeviatingPosition,
+            StructureNature::QualitativeChange,
+            StructureNature::NotSpecified,
+            StructureNature::NotApplicable,
+        ];
+        for (i, expected) in natures.iter().enumerate() {
+            let s = i.to_string();
+            let c = s.chars().next().unwrap();
+            assert_eq!(StructureNature::try_from(c).unwrap(), *expected);
+            assert_eq!(StructureNature::from_str(&s).unwrap(), *expected);
+            assert_eq!(StructureNature::try_from(s.as_str()).unwrap(), *expected);
+            assert_eq!(usize::from(expected.as_digit()), i);
+            assert_eq!(expected.to_string(), s);
+        }
+        assert!(StructureNature::NoChange < StructureNature::NotApplicable);
+        assert_eq!(StructureNature::from_str(""), Err(IcfParseError::Empty));
+        assert_eq!(
+            StructureNature::from_str("12"),
+            Err(IcfParseError::InvalidLength {
+                expected: "1 digit",
+                found: 2,
+            })
+        );
+        assert_eq!(
+            StructureNature::from_str("x"),
+            Err(IcfParseError::InvalidCharacter {
+                position: 0,
+                found: 'x',
+            })
+        );
+
+        let locations = [
+            StructureLocation::MultipleRegions,
+            StructureLocation::Right,
+            StructureLocation::Left,
+            StructureLocation::BothSides,
+            StructureLocation::Front,
+            StructureLocation::Back,
+            StructureLocation::Proximal,
+            StructureLocation::Distal,
+            StructureLocation::NotSpecified,
+            StructureLocation::NotApplicable,
+        ];
+        for (i, expected) in locations.iter().enumerate() {
+            let s = i.to_string();
+            let c = s.chars().next().unwrap();
+            assert_eq!(StructureLocation::try_from(c).unwrap(), *expected);
+            assert_eq!(StructureLocation::from_str(&s).unwrap(), *expected);
+            assert_eq!(StructureLocation::try_from(s.as_str()).unwrap(), *expected);
+            assert_eq!(usize::from(expected.as_digit()), i);
+            assert_eq!(expected.to_string(), s);
+        }
+        assert!(StructureLocation::MultipleRegions < StructureLocation::NotApplicable);
+        assert_eq!(StructureLocation::from_str(""), Err(IcfParseError::Empty));
+        assert_eq!(
+            StructureLocation::from_str("12"),
+            Err(IcfParseError::InvalidLength {
+                expected: "1 digit",
+                found: 2,
+            })
+        );
+        assert_eq!(
+            StructureLocation::from_str("x"),
+            Err(IcfParseError::InvalidCharacter {
+                position: 0,
+                found: 'x',
+            })
+        );
     }
 }

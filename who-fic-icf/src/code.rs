@@ -193,6 +193,12 @@ impl IcfCode {
     }
 }
 
+impl AsRef<str> for IcfCode {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
 impl fmt::Display for IcfCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.code)
@@ -399,10 +405,13 @@ mod tests {
 
         assert!(!fourth.is_ancestor_of(&chapter));
         assert!(!chapter.is_ancestor_of(&chapter));
+        assert!(!chapter.is_descendant_of(&fourth));
+        assert!(!chapter.is_descendant_of(&chapter));
 
         // Different components never relate, even with matching digits.
         let other_component = IcfCode::from_str("s280").unwrap();
         assert!(!chapter.is_ancestor_of(&other_component));
+        assert!(!other_component.is_descendant_of(&chapter));
     }
 
     #[test]
@@ -426,7 +435,10 @@ mod tests {
     fn round_trip() {
         for s in ACCEPT {
             let code = IcfCode::from_str(s).unwrap();
+            assert_eq!(code.to_string(), *s);
+            assert_eq!(code.as_ref(), *s);
             assert_eq!(IcfCode::from_str(code.as_str()).unwrap(), code);
+            assert_eq!(IcfCode::try_from(*s).unwrap(), code);
         }
     }
 }

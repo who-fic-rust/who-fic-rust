@@ -7,7 +7,7 @@ assignees: ""
 ---
 
 **Crate and version**
-e.g. `who-fic-icd` 0.2.0
+e.g. `who-fic-icd` 0.5.0
 
 **What happened**
 A clear description of the incorrect behavior.
@@ -24,8 +24,9 @@ what's correct per WHO's rules.
 ```
 
 **Environment**
-- Rust version (`rustc --version`):
+- Rust version (`rustc --version`, workspace MSRV is 1.98):
 - OS:
+- Crate features enabled (if not default):
 
 **Additional context**
 Anything else relevant — is this about code *syntax* (in scope for this

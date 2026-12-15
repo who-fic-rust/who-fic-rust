@@ -34,21 +34,21 @@ who-fic-icd = "0.5"   # for typed codes, e.g. Icd11Code
 
 ## Example
 
-```rust,no_run
-# async fn example() -> Result<(), Box<dyn std::error::Error>> {
+```rust
 use who_fic_icd_api::IcdApiClient;
 
-let client = IcdApiClient::builder("my-client-id", "my-client-secret").build();
+async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    let client = IcdApiClient::builder("my-client-id", "my-client-secret").build();
 
-// Look up a Foundation entity by its numeric ID.
-let entity = client.entity("257068234").await?;
-println!("{}", entity.title.value);
+    // Look up a Foundation entity by its numeric ID.
+    let entity = client.entity("257068234").await?;
+    println!("{}", entity.title.value);
 
-// Resolve an ICD-11 MMS code to its entity and postcoordination axes.
-let info = client.code_info("2024-01", "mms", "1A00").await?;
-println!("{:?}", info.id);
-# Ok(())
-# }
+    // Resolve an ICD-11 MMS code to its entity and postcoordination axes.
+    let info = client.code_info("2024-01", "mms", "1A00").await?;
+    println!("{:?}", info.id);
+    Ok(())
+}
 ```
 
 (This example needs real WHO ICD-API credentials and network access, so
@@ -56,10 +56,14 @@ it isn't run as part of this README's tests.)
 
 For a runnable version chaining this crate with `who-fic-icd` — parse a
 code offline, then resolve it live — see
-[`examples/lookup_code.rs`](examples/lookup_code.rs):
+[`examples/lookup_code.rs`](examples/lookup_code.rs) (or pass
+`WHO_ICD_API_BASE_URL=http://localhost:8080` for an unauthenticated local
+deployment):
 
 ```sh
 WHO_ICD_API_CLIENT_ID=... WHO_ICD_API_CLIENT_SECRET=... \
+    cargo run --example lookup_code -p who-fic-icd-api -- 1A00
+WHO_ICD_API_BASE_URL=http://localhost:8080 \
     cargo run --example lookup_code -p who-fic-icd-api -- 1A00
 ```
 
@@ -73,8 +77,8 @@ two more operations: free-text `search`, and following an entity's
   and refresh.
 - `entity` / `entity_search` — WHO's ICD-11 Foundation.
 - `linearization_entity` / `search` — a specific linearization (e.g. MMS).
-- `code_info` / `code_info_typed` — resolve a classification code
-  (accepts a raw `&str` or a `who_fic_icd::icd11::Icd11Code`) to its
+- `code_info` / `code_info_typed` / `code_info_cluster` — resolve a
+  classification code (accepting `&str`, `Icd11Code`, or `Cluster`) to its
   entity and postcoordination axis breakdown.
 - `icd10_category` / `icd10_category_typed` — ICD-10 category lookup by
   code.

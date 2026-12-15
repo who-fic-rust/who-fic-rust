@@ -143,6 +143,12 @@ impl fmt::Debug for IchiCode {
     }
 }
 
+impl AsRef<str> for IchiCode {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
 impl fmt::Display for IchiCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.canonical)
@@ -231,6 +237,7 @@ mod tests {
                 .unwrap_or_else(|e| panic!("{s} should parse: {e}"));
             assert_eq!(code.to_string(), *s);
             assert_eq!(code.as_str(), *s);
+            assert_eq!(code.as_ref(), *s);
         }
     }
 
