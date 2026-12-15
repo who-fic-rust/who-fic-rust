@@ -37,7 +37,9 @@ fn qualified_icf_code_serializes_as_canonical_string() {
 
 #[test]
 fn qualified_icf_code_round_trips_through_json() {
-    for s in ["b280.2", "s730.312", "d450.12", "e150+2", "e150.2"] {
+    for s in [
+        "b280.2", "s730.312", "s730.357", "d450.12", "e150+2", "e150.2",
+    ] {
         let code = QualifiedIcfCode::from_str(s).unwrap();
         let json = serde_json::to_string(&code).unwrap();
         let back: QualifiedIcfCode = serde_json::from_str(&json).unwrap();

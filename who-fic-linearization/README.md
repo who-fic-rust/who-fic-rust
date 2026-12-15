@@ -29,27 +29,35 @@ bundle, or embed WHO's classification content.
 
 ```toml
 [dependencies]
-who-fic-linearization = "0.3"
+who-fic-linearization = "0.4"
 ```
 
 ## Example
 
 ```rust
-use who_fic_linearization::LinearizationReader;
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use who_fic_linearization::LinearizationReader;
 
-let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-           http://id.who.int/icd/entity/900000003\thttp://id.who.int/icd/release/11/beta/mms/900000003\t1A00\t\t\"- - - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
+    let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
+               http://id.who.int/icd/entity/900000003\thttp://id.who.int/icd/release/11/beta/mms/900000003\t1A00\t\t\"- - - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n";
 
-for result in LinearizationReader::from_str(tsv) {
-    let row = result.unwrap();
-    assert_eq!(row.code(), Some("1A00"));
-    assert_eq!(row.title(), "Example category"); // depth-dash markers stripped
+    for result in LinearizationReader::from_str(tsv) {
+        let row = result?;
+        assert_eq!(row.code(), Some("1A00"));
+        assert_eq!(row.title(), "Example category"); // depth-dash markers stripped
+    }
+    Ok(())
 }
 ```
 
 More runnable examples in [`examples/`](examples): `stream_and_filter.rs`
 streams a multi-row export, tells chapter/block/category rows apart, and
 handles a malformed row without aborting the rest of the stream.
+
+The reader checks column names and order before it yields data. An
+unsupported header ends the stream with `LinearizationError::InvalidHeader`.
+To track rows skipped or replaced during indexing, call the classification
+adapter's `from_rows_checked` with a callback for `IndexIssue` and the row.
 
 ## License
 

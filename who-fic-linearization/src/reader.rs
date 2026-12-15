@@ -1,4 +1,4 @@
-use std::io::{self, BufRead, BufReader, Cursor, Read};
+use std::io::{BufRead, BufReader, Cursor, Read};
 
 use crate::error::LinearizationError;
 use crate::row::{self, Layout, LinearizationRow};
@@ -22,12 +22,9 @@ fn strip_bom(line: &str) -> &str {
 ///
 /// The header line is read and consumed automatically by the first call to
 /// [`next`](Iterator::next) (it is never yielded as a row). The reader
-/// inspects the header's column names to tell the 13-column layout shared by
-/// ICF/ICHI exports apart from the 18-column MMS layout (13 common columns
-/// plus `Primary tabulation` and `Grouping1`..`Grouping5`), by checking for
-/// a `Grouping1` column — so [`LinearizationRow::groupings`] is populated
-/// correctly either way without the caller having to say which
-/// classification the file came from.
+/// validates the 13 common columns and the optional six MMS columns
+/// in order. An invalid header yields [`LinearizationError::InvalidHeader`]
+/// and terminates the stream.
 ///
 /// # Examples
 ///
@@ -72,13 +69,23 @@ impl<R: Read> LinearizationReader<R> {
 
     /// Reads one line (without its trailing `\n`/`\r\n`), advancing
     /// `line_no`. Returns `Ok(None)` at end of input.
-    fn read_line(&mut self) -> io::Result<Option<String>> {
+    fn read_line(&mut self) -> Result<Option<String>, LinearizationError> {
         let mut buf = String::new();
-        let bytes_read = self.reader.read_line(&mut buf)?;
-        if bytes_read == 0 {
+        let result = self.reader.read_line(&mut buf);
+        if matches!(result, Ok(0)) {
             return Ok(None);
         }
-        self.line_no += 1;
+        // LIN-2 counts the attempted line even when the read failed.
+        self.line_no =
+            self.line_no
+                .checked_add(1)
+                .ok_or(LinearizationError::LineNumberOverflow {
+                    last_line: self.line_no,
+                })?;
+        result.map_err(|source| LinearizationError::Io {
+            line: self.line_no,
+            message: source.to_string(),
+        })?;
         while buf.ends_with('\n') || buf.ends_with('\r') {
             buf.pop();
         }
@@ -102,7 +109,10 @@ impl LinearizationReader<Cursor<Vec<u8>>> {
     // inherent method, not `std::str::FromStr`: construction here never
     // fails (parse errors surface lazily, per row, from the iterator), so
     // the trait's `Result`-returning signature does not fit.
-    #[allow(clippy::should_implement_trait)]
+    #[expect(
+        clippy::should_implement_trait,
+        reason = "infallible constructor for a lazy iterator"
+    )]
     pub fn from_str(input: &str) -> Self {
         Self::from_reader(Cursor::new(input.as_bytes().to_vec()))
     }
@@ -116,45 +126,30 @@ impl<R: Read> Iterator for LinearizationReader<R> {
             return None;
         }
 
-        if self.layout.is_none() {
-            match self.read_line() {
-                Ok(Some(header)) => {
-                    self.layout = Some(Layout::detect(strip_bom(&header)));
-                }
-                Ok(None) => {
-                    self.done = true;
-                    return None;
-                }
-                Err(source) => {
-                    self.done = true;
-                    return Some(Err(LinearizationError::Io {
-                        line: self.line_no.max(1),
-                        message: source.to_string(),
-                    }));
-                }
-            }
-        }
-
         loop {
-            match self.read_line() {
-                Ok(Some(line)) => {
-                    if line.trim().is_empty() {
-                        continue;
-                    }
-                    let layout = self.layout.expect("layout is set before any row is read");
-                    return Some(row::parse_row(&line, layout, self.line_no));
-                }
+            let line = match self.read_line() {
+                Ok(Some(line)) => line,
                 Ok(None) => {
                     self.done = true;
                     return None;
                 }
-                Err(source) => {
+                Err(error) => {
                     self.done = true;
-                    return Some(Err(LinearizationError::Io {
-                        line: self.line_no.max(1),
-                        message: source.to_string(),
-                    }));
+                    return Some(Err(error));
                 }
+            };
+            let Some(layout) = self.layout else {
+                let Some(layout) = Layout::detect(strip_bom(&line)) else {
+                    self.done = true;
+                    return Some(Err(LinearizationError::InvalidHeader {
+                        line: self.line_no,
+                    }));
+                };
+                self.layout = Some(layout);
+                continue;
+            };
+            if !line.trim().is_empty() {
+                return Some(row::parse_row(&line, layout, self.line_no));
             }
         }
     }
@@ -178,6 +173,31 @@ mod tests {
     fn header_only_yields_no_rows() {
         let mut reader = LinearizationReader::from_str(ICF_HEADER);
         assert!(reader.next().is_none());
+    }
+
+    #[test]
+    fn invalid_headers_stop_before_any_rows() {
+        for header in [
+            ICF_HEADER.replace("Code\tBlockId", "BlockId\tCode"),
+            ICF_HEADER.replace("Title", "Code"),
+            ICF_HEADER.replace("Code\t", ""),
+            MMS_HEADER.replace("Grouping5", "Grouping6"),
+            ICF_HEADER.replace("Code", "\"Code"),
+        ] {
+            let mut reader = LinearizationReader::from_str(&format!("{header}uri\turi\tb110"));
+            assert_eq!(
+                reader.next(),
+                Some(Err(LinearizationError::InvalidHeader { line: 1 }))
+            );
+            assert!(reader.next().is_none());
+        }
+        let common = ICF_HEADER
+            .split_once("\tVersion:")
+            .unwrap()
+            .0
+            .replace("Code", "\"Code\"");
+        let mut reader = LinearizationReader::from_str(&format!("{common}\nuri\turi\tb110"));
+        assert_eq!(reader.next().unwrap().unwrap().code(), Some("b110"));
     }
 
     #[test]
@@ -211,7 +231,7 @@ mod tests {
         );
         let mut reader = LinearizationReader::from_str(&input);
         let row = reader.next().unwrap().unwrap();
-        assert_eq!(row.groupings(), &[] as &[String]);
+        assert!(row.groupings().is_empty());
         assert_eq!(row.primary_tabulation(), None);
     }
 
@@ -223,6 +243,41 @@ mod tests {
         let mut reader = LinearizationReader::from_str(&input);
         let err = reader.next().unwrap().unwrap_err();
         assert_eq!(err.line(), 2);
+    }
+
+    #[test]
+    fn io_failure_reports_attempted_line_and_stops() {
+        for (prefix, expected) in [
+            (String::new(), 1usize),
+            (ICF_HEADER.to_string(), 2),
+            (format!("{ICF_HEADER}\n"), 3),
+        ] {
+            let bytes = prefix.bytes().chain([0xff]).collect::<Vec<_>>();
+            let mut reader = LinearizationReader::from_reader(Cursor::new(bytes));
+            assert!(
+                matches!(reader.next(), Some(Err(LinearizationError::Io { line, .. })) if line == expected)
+            );
+            assert!(reader.next().is_none());
+        }
+    }
+
+    #[test]
+    fn last_representable_line_and_overflow() {
+        let mut reader = LinearizationReader::from_str(&format!("{ICF_HEADER}row"));
+        reader.line_no = usize::MAX - 1;
+        let error = reader.next().unwrap().unwrap_err();
+        assert_eq!(
+            error,
+            LinearizationError::LineNumberOverflow {
+                last_line: usize::MAX
+            }
+        );
+        assert_eq!(error.line(), usize::MAX);
+        assert!(reader.next().is_none());
+        let mut reader = LinearizationReader::from_str(ICF_HEADER);
+        reader.line_no = usize::MAX - 1;
+        assert!(reader.next().is_none());
+        assert_eq!(reader.line_no, usize::MAX);
     }
 
     #[test]

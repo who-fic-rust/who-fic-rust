@@ -23,10 +23,14 @@ fn row_like_line() -> impl Strategy<Value = String> {
     proptest::collection::vec(column_value(), 0..20).prop_map(|columns| columns.join("\t"))
 }
 
-/// A whole plausible-shaped file: a header-like line followed by some
-/// number of row-like lines.
+/// Reach the row parser through both supported header layouts.
 fn file_like_input() -> impl Strategy<Value = String> {
-    proptest::collection::vec(row_like_line(), 0..8).prop_map(|lines| lines.join("\n"))
+    use super::fixtures::{ICF_HEADER, MMS_HEADER};
+    (
+        prop_oneof![Just(ICF_HEADER), Just(MMS_HEADER)],
+        proptest::collection::vec(row_like_line(), 0..8),
+    )
+        .prop_map(|(header, lines)| format!("{header}\n{}", lines.join("\n")))
 }
 
 proptest! {

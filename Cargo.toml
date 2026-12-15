@@ -26,8 +26,8 @@ authors = ["Joel Parker Henderson <joel@joelparkerhenderson.com>"]
 who-fic-icd = { version = "0.5.1", path = "who-fic-icd" }
 who-fic-icf = { version = "0.5.1", path = "who-fic-icf" }
 who-fic-ichi = { version = "0.5.1", path = "who-fic-ichi" }
-who-fic-linearization = { version = "0.3.2", path = "who-fic-linearization" }
-who-fic-claml = { version = "0.2.2", path = "who-fic-claml" }
+who-fic-linearization = { version = "0.4.0", path = "who-fic-linearization" }
+who-fic-claml = { version = "0.3.0", path = "who-fic-claml" }
 
 [profile.dev]
 debug = "line-tables-only"
@@ -46,3 +46,34 @@ incremental = false
 # RCA-ENF-4: overflow checks are a backstop in release builds.
 [profile.release]
 overflow-checks = true
+
+[workspace.lints.clippy]
+# Arithmetic (RCA-INT, RCA-AGG, RCA-WIDE)
+arithmetic_side_effects = "deny"
+integer_division = "deny"
+modulo_arithmetic = "deny"
+default_numeric_fallback = "deny"
+# Conversions (RCA-CONV)
+as_conversions = "deny"
+cast_lossless = "deny"
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_precision_loss = "deny"
+cast_sign_loss = "deny"
+checked_conversions = "deny"
+# Floats (RCA-FLT); in crates allowed to use floats, set float_arithmetic per crate instead
+float_arithmetic = "deny"
+float_cmp = "deny"
+lossy_float_literal = "deny"
+# Panics (RCA-P-1, RCA-NONE, RCA-LEN)
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+# Exceptions must be expected, with a reason (RCA-EXC-6)
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"

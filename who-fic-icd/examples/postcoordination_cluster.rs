@@ -11,9 +11,9 @@
 use std::str::FromStr;
 use who_fic_icd::icd11::Cluster;
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     // '&' attaches one or more extension codes to a stem code.
-    let cluster = Cluster::from_str("8B20&XK9J").unwrap();
+    let cluster = Cluster::from_str("8B20&XK9J")?;
     println!("Parsed: {cluster}");
     for group in cluster.groups() {
         println!("  stem: {}", group.stem());
@@ -27,7 +27,7 @@ fn main() {
     println!();
 
     // '/' joins multiple stem codes into one clinical concept.
-    let multi_stem = Cluster::from_str("NA07.1/8B20").unwrap();
+    let multi_stem = Cluster::from_str("NA07.1/8B20")?;
     println!("Parsed: {multi_stem}");
     for stem in multi_stem.stems() {
         println!("  stem: {stem}");
@@ -40,4 +40,5 @@ fn main() {
     assert_eq!(multi_stem.to_string(), "NA07.1/8B20");
 
     println!("\nok");
+    Ok(())
 }

@@ -43,3 +43,6 @@ serde_json = "1.0.157"
 # the tests can name the parser types the umbrella doesn't re-export.
 who-fic-linearization = { workspace = true }
 who-fic-claml = { workspace = true }
+
+[lints]
+workspace = true

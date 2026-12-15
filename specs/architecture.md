@@ -41,7 +41,7 @@ Two version tracks:
 - License: `MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0` (code only; see "Licensing" below)
 - MSRV: 1.98, pinned via `rust-version` in `[workspace.package]` (N-2 of stable) —
   every crate inherits it, and CI's `msrv` job runs
-  `cargo check --workspace --all-features` on that exact toolchain (a
+  `cargo +1.98 check --workspace --all-targets --all-features --locked` (a
   compile check only — it does not run tests on 1.98).
 
 New subcrates are added as workspace members named with their parent
@@ -125,6 +125,16 @@ classification's typed code. All four follow one shared shape:
   earlier, from `who-fic-claml` itself, and `Icd10ClamlError` neither
   wraps `ClamlError` nor is in practice ever returned (its own rustdoc
   says so; the `Result` signature matches the other three indexes).
+
+All three TSV indexes also provide `from_rows_checked(rows, report)`.
+The iterator type and result match `from_rows`. The second argument is
+`impl FnMut(IndexIssue, &LinearizationRow)`. Each adapter re-exports
+`who_fic_linearization::IndexIssue`. In input order the callback receives
+`MissingCode` for skipped uncoded rows (including chapters and blocks),
+`InvalidCode` for skipped malformed codes, and `DuplicateCode` with the
+new row when a canonical key repeats. The last valid row wins in both
+constructors. Reader failures abort both builds. Reports already delivered
+describe the rows encountered before the failure.
 
 This shape was harmonized across all four in Phase 11 — the four
 were originally built independently and drifted (mixed `HashMap`/`BTreeMap`,
@@ -240,7 +250,7 @@ The workspace implements no cryptography of its own. Inventory (rule 11 —
 
 | Use | Where | Library | Algorithm | At risk |
 |---|---|---|---|---|
-| HTTPS to WHO's token endpoint and ICD-API | `who-fic-icd-api` (`IcdApiClientBuilder::build`) | `reqwest` 0.13 → `rustls` 0.23 with the `aws-lc-rs` provider | TLS 1.3 key exchange: hybrid `X25519MLKEM768` preferred, classical groups kept for old peers; TLS 1.2 allowed | Key exchange: mitigated by the hybrid |
+| HTTPS to the token endpoint and hosted or local ICD-API | `who-fic-icd-api` (`IcdApiClientBuilder::build`) | `reqwest` 0.13 → `rustls` 0.23 with the `aws-lc-rs` provider | TLS 1.3 key exchange: hybrid `X25519MLKEM768` preferred, classical groups kept for old peers; TLS 1.2 allowed | Key exchange: mitigated by the hybrid |
 | Server certificate verification | same | `rustls-platform-verifier` | Whatever the WHO server's certificate uses (RSA/ECDSA) | Later; owned by WHO |
 | OAuth2 client secret and bearer token | same | sent inside the TLS connection; not hashed or stored on disk | — | Only via the TLS connection |
 
@@ -279,6 +289,28 @@ Rules this workspace enforces:
   clippy's `-D warnings` in CI, an undocumented public item fails the
   build.
 
+## Checked arithmetic
+
+All members inherit the [checked arithmetic policy](../spec/rust-checked-arithmetic/index.md)
+through workspace lints. Clippy checks production paths and examples.
+Unit tests can use assertions, indexing and unwraps (RCA-EXC-5).
+The release profile checks overflow. CI also scans library sources for
+wrapping, saturating and overflowing operations (RCA-ENF-5).
+The streaming example counts categories, residual categories and
+chapter/block rows as exact `u64` counts, starting at zero. A failed
+increment stops the example with the count named and no fallback.
+
+## Parser fuzzing
+
+The unpublished `fuzz/` workspace runs on nightly with `cargo-fuzz` and
+`libfuzzer-sys`. It has its own lockfile and enables overflow checks in
+release builds. The four code targets (`icd10`, `icd11`, `icf`, `ichi`)
+reparse canonical strings and assert equality. The `claml` and
+`linearization` targets exercise whole inputs and synthetic wrappers
+so that malformed inputs reach the element and row parsers. Keep
+generated corpora and artifacts local. Reduce any panic to a synthetic
+regression test in the appropriate crate (RCA-TEST-6).
+
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) on push/PR, one job per
@@ -291,6 +323,12 @@ over `--all-features` / `--no-default-features` / default features),
 --all-targets --all-features --locked`), `audit`
 (`rustsec/audit-check`), `deny` (`EmbarkStudios/cargo-deny-action`
 against `deny.toml`).
+
+Pull requests also run `semver`. Compare all workspace crates with
+all features enabled against the pull request's base commit using
+`cargo semver-checks check-release --workspace --all-features --baseline-rev <base-sha>`.
+A compatible result still needs manual review of behavior, serialization
+and changes to public field types.
 
 CI was not actually verified to pass on GitHub for the first several
 commits of this repository's history — it silently failed on every push
@@ -338,8 +376,8 @@ search) is out of scope for the core crates and is delegated to:
   and "Data-loading index conventions" above) — the *user* supplies a WHO
   export file they obtained themselves; these crates parse it, they do
   not fetch or embed it.
-- `who-fic-icd-api` (see `specs/who-fic-icd-api.md`) — the *user* supplies
-  their own WHO ICD-API credentials; this crate is a thin wrapper around
+- `who-fic-icd-api` (see `specs/who-fic-icd-api.md`) — the user supplies
+  hosted credentials or a local deployment URL. This crate wraps
   WHO's live REST API, it does not cache or bundle response content
   beyond a process-lifetime in-memory OAuth2 token.
 

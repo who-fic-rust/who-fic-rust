@@ -1,0 +1,65 @@
+[package]
+name = "who-fic-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+resolver = "3"
+
+[profile.release]
+overflow-checks = true
+
+[dependencies]
+libfuzzer-sys = "0.4.13"
+who-fic-icd = { path = "../who-fic-icd" }
+who-fic-icf = { path = "../who-fic-icf" }
+who-fic-ichi = { path = "../who-fic-ichi" }
+who-fic-linearization = { path = "../who-fic-linearization" }
+who-fic-claml = { path = "../who-fic-claml" }
+
+[[bin]]
+name = "icd10"
+path = "fuzz_targets/icd10.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "icd11"
+path = "fuzz_targets/icd11.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "icf"
+path = "fuzz_targets/icf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ichi"
+path = "fuzz_targets/ichi.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "claml"
+path = "fuzz_targets/claml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "linearization"
+path = "fuzz_targets/linearization.rs"
+test = false
+doc = false
+bench = false

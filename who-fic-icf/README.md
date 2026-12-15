@@ -30,22 +30,25 @@ who-fic-icf = "0.5"
 ## Example
 
 ```rust
-use std::str::FromStr;
-use who_fic_icf::{Component, IcfCode, QualifiedIcfCode};
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use std::str::FromStr;
+    use who_fic_icf::{Component, IcfCode, QualifiedIcfCode};
 
-// The bare hierarchy code, as it appears in the tabulation.
-let code = IcfCode::from_str("b280").unwrap();
-assert_eq!(code.component(), Component::BodyFunctions);
-assert_eq!(code.parent().unwrap().as_str(), "b2");
+    // The bare hierarchy code, as it appears in the tabulation.
+    let code = IcfCode::from_str("b280")?;
+    assert_eq!(code.component(), Component::BodyFunctions);
+    assert_eq!(code.parent().ok_or("missing parent")?.as_str(), "b2");
 
-// The same code with an assessment qualifier attached.
-let qualified = QualifiedIcfCode::from_str("b280.2").unwrap();
-assert_eq!(qualified.code(), &code);
+    // The same code with an assessment qualifier attached.
+    let qualified = QualifiedIcfCode::from_str("b280.2")?;
+    assert_eq!(qualified.code(), &code);
 
-// Environmental factors distinguish barriers (".") from facilitators ("+").
-assert!(QualifiedIcfCode::from_str("e150.2").is_ok()); // barrier
-assert!(QualifiedIcfCode::from_str("e150+2").is_ok()); // facilitator
-assert!(QualifiedIcfCode::from_str("b280+2").is_err()); // facilitator marker invalid outside 'e'
+    // Environmental factors distinguish barriers (".") from facilitators ("+").
+    assert!(QualifiedIcfCode::from_str("e150.2").is_ok()); // barrier
+    assert!(QualifiedIcfCode::from_str("e150+2").is_ok()); // facilitator
+    assert!(QualifiedIcfCode::from_str("b280+2").is_err()); // facilitator marker invalid outside 'e'
+    Ok(())
+}
 ```
 
 More runnable examples in [`examples/`](examples): `hierarchy_walk.rs`

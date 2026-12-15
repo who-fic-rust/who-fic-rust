@@ -37,21 +37,21 @@
     {
       "name": "who-fic-linearization",
       "description": "Parser for WHO's tab-separated linearization export (ICD-11, ICF, ICHI)",
-      "version_requirement": "0.3",
+      "version_requirement": "0.4",
       "docs": "https://docs.rs/who-fic-linearization",
       "crates_io": "https://crates.io/crates/who-fic-linearization"
     },
     {
       "name": "who-fic-claml",
       "description": "Parser for ClaML XML (ICD-10)",
-      "version_requirement": "0.2",
+      "version_requirement": "0.3",
       "docs": "https://docs.rs/who-fic-claml",
       "crates_io": "https://crates.io/crates/who-fic-claml"
     },
     {
       "name": "who-fic-icd-api",
       "description": "Async client for the live WHO ICD-API (OAuth2, TLS via rustls + aws-lc-rs)",
-      "version_requirement": "0.2",
+      "version_requirement": "0.3",
       "docs": "https://docs.rs/who-fic-icd-api",
       "crates_io": "https://crates.io/crates/who-fic-icd-api"
     }

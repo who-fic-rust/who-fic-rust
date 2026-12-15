@@ -80,7 +80,10 @@ type system should enforce it:
 - **Body functions (`b`)** — one qualifier: extent of impairment.
   `b280.2`
 - **Body structures (`s`)** — up to three positional qualifiers: extent of
-  impairment, nature of change, location. `s730.312`
+  impairment, nature of change, location. `s730.357` is valid.
+  Only extent uses the generic scale. Nature and location each accept
+  all ten ASCII digits. [WHO ICF coding guidelines, §4.2, table 1](https://psychiatr.ru/download/1313?view=name%3DCF_18.pdf#page=232)
+  · [WHO practical manual, p. 37](https://cdn.who.int/media/docs/default-source/classification/icf/drafticfpracticalmanual2.pdf#page=37)
 - **Activities and participation (`d`)** — first qualifier = performance,
   second = capacity (without assistance); up to four positions are defined
   in the ICF but the first two are the ones in standard use; support 1–4,
@@ -100,10 +103,21 @@ distinction is first-class. The only constructors are `FromStr`/
 `TryFrom<&str>`, which validate qualifier count and separator against the
 code's component before building the value — a `d` code with `+`, or a `b`
 code with two digits, is a parse error, never a constructible value.
-`BodyStructureQualifiers` and `ActivitiesQualifiers` model their 1–3 and 1–4
-positional qualifiers as `Qualifier` plus `Option<Qualifier>` fields with
-named accessors (`extent`/`nature`/`location`;
-`performance`/`capacity`/`position_3`/`position_4`). `repr` is a
+`BodyStructureQualifiers::extent() -> Qualifier` is unchanged.
+`nature() -> Option<StructureNature>` and `location() -> Option<StructureLocation>`
+replace the old `Option<Qualifier>` accessors. Missing positions yield
+`None`. Both enums implement `TryFrom<char>`, `Display` and `as_digit() -> u8`
+and order by digit. The variants in digit order (0 through 9) are
+
+- `StructureNature` — NoChange, TotalAbsence, PartialAbsence, AdditionalPart,
+  AberrantDimensions, Discontinuity, DeviatingPosition, QualitativeChange,
+  NotSpecified, NotApplicable.
+- `StructureLocation` — MultipleRegions, Right, Left, BothSides, Front,
+  Back, Proximal, Distal, NotSpecified, NotApplicable.
+
+Invalid digits report `InvalidCharacter` at the original character position.
+`ActivitiesQualifiers` retains generic qualifiers for
+`performance`/`capacity`/`position_3`/`position_4`. `repr` is a
 precomputed canonical string so `as_str()`/`Display` are O(1); equality,
 hashing, and ordering are defined over `(code, payload)` only, deliberately
 excluding the redundant `repr` cache. Read access goes through
@@ -145,10 +159,13 @@ variant is named `Read` — a naming divergence between the two, neither
 name being load-bearing). `IcfClassEntry` carries
 `code()`/`title()`/`class_kind()`.
 
+The TSV index also provides `from_rows_checked(rows, report)` and its
+module re-exports `IndexIssue`. See [the shared import policy](architecture.md#data-loading-index-conventions).
+
 ## `serde`
 
 Optional feature. Canonical-string serialization for `IcfCode` and
-`QualifiedIcfCode`; `Component`, `Level`, `Qualifier`, and
+`QualifiedIcfCode`; `Component`, `Level`, `Qualifier`, `StructureNature`, `StructureLocation`, and
 `IcfClassEntry` use plain derives instead (so `Component::BodyFunctions`
 serializes as `"BodyFunctions"`, not `"b"`, and `Qualifier` by variant
 name, not digit). The error types have no serde impls.

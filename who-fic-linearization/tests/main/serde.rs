@@ -54,3 +54,16 @@ fn serialized_row_contains_expected_fields() {
         serde_json::json!(["BlockL1-1A0", "BlockL2-1A0"])
     );
 }
+
+#[test]
+fn index_issues_round_trip_through_json() {
+    use who_fic_linearization::IndexIssue;
+    for issue in [
+        IndexIssue::MissingCode,
+        IndexIssue::InvalidCode,
+        IndexIssue::DuplicateCode,
+    ] {
+        let json = serde_json::to_string(&issue).unwrap();
+        assert_eq!(serde_json::from_str::<IndexIssue>(&json).unwrap(), issue);
+    }
+}

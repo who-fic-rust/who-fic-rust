@@ -14,7 +14,7 @@ Part of the [WHO-FIC-Rust](https://github.com/who-fic-rust/who-fic-rust)
 workspace. See [`who-fic`](https://crates.io/crates/who-fic) for the
 umbrella crate covering ICD, ICF, and ICHI together.
 
-**Stability note:** ICHI's latest public release is a beta (Beta-3). This
+**Stability note:** The parser targets ICHI Beta-3. This
 crate's axis architecture (Target / Action / Means) is stable, but code
 details may change before final adoption.
 
@@ -31,13 +31,16 @@ who-fic-ichi = "0.5"
 ## Example
 
 ```rust
-use who_fic_ichi::IchiCode;
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use who_fic_ichi::IchiCode;
 
-let code: IchiCode = "kab.db.ad".parse().unwrap();
-assert_eq!(code.to_string(), "KAB.DB.AD");
-assert_eq!(code.target().as_str(), "KAB");
-assert_eq!(code.action().as_str(), "DB");
-assert_eq!(code.means().as_str(), "AD");
+    let code: IchiCode = "kab.db.ad".parse()?;
+    assert_eq!(code.to_string(), "KAB.DB.AD");
+    assert_eq!(code.target().as_str(), "KAB");
+    assert_eq!(code.action().as_str(), "DB");
+    assert_eq!(code.means().as_str(), "AD");
+    Ok(())
+}
 ```
 
 More runnable examples in [`examples/`](examples): `axis_composition.rs`

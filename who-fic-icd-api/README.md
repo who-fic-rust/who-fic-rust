@@ -17,7 +17,7 @@ an entity's actual title or want to resolve a postcoordinated code's axes
 — information that requires asking WHO, not something this crate (or any
 crate in this workspace) bundles or vendors.
 
-You supply your own WHO ICD-API credentials, registered for free at
+For hosted access, supply your own WHO ICD-API credentials, registered at
 <https://icd.who.int/icdapi>, subject to WHO's own terms and rate limits.
 
 Endpoint paths, headers, and the OAuth2 flow are verified directly against
@@ -28,7 +28,7 @@ WHO's own OpenAPI spec (`https://id.who.int/swagger/v2/swagger.json`); see
 
 ```toml
 [dependencies]
-who-fic-icd-api = "0.2"
+who-fic-icd-api = "0.3"
 who-fic-icd = "0.5"   # for typed codes, e.g. Icd11Code
 ```
 
@@ -46,7 +46,7 @@ println!("{}", entity.title.value);
 
 // Resolve an ICD-11 MMS code to its entity and postcoordination axes.
 let info = client.code_info("2024-01", "mms", "1A00").await?;
-println!("{}", info.id);
+println!("{:?}", info.id);
 # Ok(())
 # }
 ```
@@ -82,6 +82,20 @@ two more operations: free-text `search`, and following an entity's
 See `specs/who-fic-icd-api.md` for what's deliberately out of scope so far
 (autocode, describe, lookup, POST search, and a few other endpoints WHO's
 API exposes).
+
+## Local deployments
+
+For a [local WHO deployment](https://icd.who.int/docs/icd-api/ICDAPI-LocalDeployment/),
+use `IcdApiClient::local("http://localhost:8080").language("fr").build()`.
+The base URL precedes `/icd`. The client skips OAuth2 and retains the
+canonical WHO identifiers in responses. Changing the hosted builder's
+`api_base_url` alone keeps OAuth2 enabled.
+
+## Response limits
+
+API responses are limited to 8 MiB and successful token responses to
+64 KiB. Error formatting omits response bodies. Treat the raw
+`IcdApiError::Status` body and decoder source as potentially sensitive.
 
 ## Testing without WHO credentials
 

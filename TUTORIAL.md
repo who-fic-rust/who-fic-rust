@@ -154,7 +154,7 @@ precisely as the download-area steps above.
 ```toml
 [dependencies]
 who-fic-icd = { version = "0.5", features = ["linearization"] }
-who-fic-linearization = "0.3"
+who-fic-linearization = "0.4"
 ```
 
 ```rust,no_run
@@ -184,8 +184,9 @@ guarantee.
 For anything the export-file approach can't answer — a code's current
 status, a live search, WHO's postcoordination axis breakdown for a
 cluster code — `who-fic-icd-api` talks to WHO's own ICD-API. This is the
-one crate here that makes network calls and needs credentials (free
-registration at <https://icd.who.int/icdapi>):
+only crate that makes network calls. For a local deployment, use
+`IcdApiClient::local("http://localhost:8080").build()`. The hosted
+example uses credentials from <https://icd.who.int/icdapi>.
 
 ```rust,no_run
 # async fn example() -> Result<(), Box<dyn std::error::Error>> {
@@ -197,14 +198,14 @@ let code = Icd11Code::from_str("1A00").unwrap();   // validated locally, offline
 
 let client = IcdApiClient::builder("my-client-id", "my-client-secret").build();
 let info = client.code_info_typed("2024-01", "mms", &code).await?;
-println!("{}", info.id);
+println!("{:?}", info.id);
 # Ok(())
 # }
 ```
 
-This is exactly what
+The same example is available in
 [`who-fic-icd-api/examples/lookup_code.rs`](who-fic-icd-api/examples/lookup_code.rs)
-does, runnably:
+and also accepts a quoted cluster such as `'DD51&XK8G/ME24.2&XT5R'`.
 
 ```sh
 WHO_ICD_API_CLIENT_ID=... WHO_ICD_API_CLIENT_SECRET=... \

@@ -29,8 +29,8 @@ const XML: &str = r#"
 </ClaML>
 "#;
 
-fn main() {
-    let doc = ClamlDocument::from_str(XML).unwrap();
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let doc = ClamlDocument::from_str(XML)?;
 
     // A simple code -> Class index, since ClaML itself is just a flat list.
     let by_code: HashMap<&str, &Class> = doc.classes().iter().map(|c| (c.code(), c)).collect();
@@ -53,4 +53,5 @@ fn main() {
     }
 
     println!("\nok");
+    Ok(())
 }

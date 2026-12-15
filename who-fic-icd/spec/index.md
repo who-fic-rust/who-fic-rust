@@ -1,6 +1,6 @@
 # WHO-FIC-ICD
 
-World Health Organization (WHO) Family of International Classifications (FIC) International Classification of Diseasess (ICD)
+World Health Organization (WHO) Family of International Classifications (FIC) International Classification of Diseases (ICD)
 
 https://www.who.int/standards/classifications/classification-of-diseases
 

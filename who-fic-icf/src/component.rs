@@ -102,11 +102,8 @@ impl FromStr for Component {
     /// assert_eq!(Component::from_str("e").unwrap(), Component::EnvironmentalFactors);
     /// ```
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if s.is_empty() {
-            return Err(IcfParseError::Empty);
-        }
         let mut chars = s.chars();
-        let c = chars.next().unwrap();
+        let c = chars.next().ok_or(IcfParseError::Empty)?;
         if chars.next().is_some() {
             return Err(IcfParseError::InvalidLength {
                 expected: "1 character",

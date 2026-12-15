@@ -60,10 +60,7 @@ fn valid_qualified_icf_code_string() -> impl Strategy<Value = String> {
                 q
             )),
         // s: 1-3 qualifier digits, '.'
-        (1..=3usize).prop_flat_map(|n| {
-            proptest::collection::vec(valid_qualifier_digit(), n)
-                .prop_map(move |qs| format!("s730.{}", qs.iter().collect::<String>()))
-        }),
+        "s730[.][0-489][0-9]{0,2}",
         // d: 1-4 qualifier digits, '.'
         (1..=4usize).prop_flat_map(|n| {
             proptest::collection::vec(valid_qualifier_digit(), n)
@@ -105,10 +102,10 @@ proptest! {
     #[test]
     fn parent_is_monotone_in_level(s in valid_icf_code_string()) {
         let code = IcfCode::from_str(&s).unwrap();
-        let digit_count = code.as_str().len() - 1;
+        let digit_count = code.as_str().chars().skip(1).count();
         match code.parent() {
             Some(parent) => {
-                let parent_digit_count = parent.as_str().len() - 1;
+                let parent_digit_count = parent.as_str().chars().skip(1).count();
                 prop_assert!(parent_digit_count < digit_count);
             }
             None => {

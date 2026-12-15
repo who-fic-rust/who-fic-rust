@@ -18,12 +18,12 @@ http://id.who.int/icd/entity/2\thttp://id.who.int/icd/release/11/beta/mms/2\t\tB
 http://id.who.int/icd/entity/3\thttp://id.who.int/icd/release/11/beta/mms/3\t1A00\t\t\"- - Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\n\
 \thttp://id.who.int/icd/release/11/beta/mms/3/other\t1A00.Y\t\t\"- - - Example category, other specified\"\tcategory\t2\tTrue\tTrue\t01\t\"link\"\tTrue\t0\n";
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     let reader = LinearizationReader::from_str(TSV);
 
-    let mut categories = 0;
-    let mut residuals = 0;
-    let mut non_leaf = 0;
+    let mut categories = 0u64;
+    let mut residuals = 0u64;
+    let mut non_leaf = 0u64;
 
     for result in reader {
         let row = match result {
@@ -40,11 +40,19 @@ fn main() {
         };
 
         match row.class_kind() {
-            "chapter" | "block" => non_leaf += 1,
+            "chapter" | "block" => {
+                non_leaf = non_leaf
+                    .checked_add(1)
+                    .ok_or("cannot increment non_leaf count")?
+            }
             "category" => {
-                categories += 1;
+                categories = categories
+                    .checked_add(1)
+                    .ok_or("cannot increment categories count")?;
                 if row.is_residual() {
-                    residuals += 1;
+                    residuals = residuals
+                        .checked_add(1)
+                        .ok_or("cannot increment residuals count")?;
                 }
                 println!(
                     "{:<8} {}{}",
@@ -64,4 +72,5 @@ fn main() {
     println!("\n{non_leaf} chapter/block rows, {categories} categories ({residuals} residual)");
     assert_eq!((non_leaf, categories, residuals), (2, 2, 1));
     println!("ok");
+    Ok(())
 }

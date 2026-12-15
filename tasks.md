@@ -103,8 +103,8 @@ See [specs/who-fic-ichi.md](specs/who-fic-ichi.md).
 ## Phase 6 — Release readiness
 
 - [x] CI workflow: fmt, clippy `-D warnings`, test, doc, feature matrix, MSRV
-- [x] Decide and pin MSRV (`rust-version` in `[workspace.package]`) — 1.98
-      (edition 2024's minimum)
+- [x] Decide and pin MSRV (`rust-version` in `[workspace.package]`) — 1.98 today
+      (N-2 policy)
 - [x] Per-crate README + crates.io metadata (description, keywords,
       categories, docs.rs config)
 - [x] CHANGELOG.md
@@ -520,29 +520,36 @@ docs already promised, adding no new API surface.
       `make ci-minimum-supported-rust-version`, `make test-coverage`
       (94.9% lines)
 - Found: who-fic* 0.5.0 and who-fic-icd-api 0.2.1 were tagged but never
-  published; this phase publishes 0.5.1 / 0.2.2 instead of moving tags.
+  published. The staged versions were 0.5.1 / 0.2.2 to avoid moving tags.
 - [x] Published `who-fic-linearization` 0.3.1 and `who-fic-claml` 0.2.1
       (2026-12-10)
 - [x] Published `who-fic-linearization` 0.3.2 and `who-fic-claml` 0.2.2
       (2026-12-10; P0 content removal; 0.3.1/0.2.1 still carry WHO titles)
-- [ ] Publish `who-fic-icd`, `who-fic-icf`, `who-fic-ichi` 0.5.1, then
-      `who-fic` 0.5.1 and `who-fic-icd-api` 0.2.2. Blocked: the
-      maintainer's cargo `global-min-publish-age = "2 days"` refuses
-      sibling versions published minutes earlier during `cargo publish`
-      verification. Earliest: 2026-12-12 for the classification crates, then
-      two days after them for `who-fic` and `who-fic-icd-api` — unless the
-      maintainer decides otherwise (see `AGENTS/release.md`).
+- [x] Update manifests and install examples for the new parser and
+      client APIs. The lockstep crates stay at 0.5.1 (published 0.4.0).
+- [ ] Finish the release. Publish `who-fic-linearization` 0.4.0 and
+      `who-fic-claml` 0.3.0 first, then the classification crates at
+      0.5.1, then the umbrella at 0.5.1 and `who-fic-icd-api` at 0.3.0.
+      Check the breaking changes in [CHANGELOG.md](CHANGELOG.md).
+      Follow [AGENTS/release.md](AGENTS/release.md) in dependency order
+      with the two-day minimum publish age between dependent rounds.
 
-## Work in progress (handoff, 2026-12-10)
+## Work in progress (handoff, 2026-12-15)
 
-- Done this session: P0 (WHO content removed), P1-02 (ICD-11 grammars),
-  dependency/PQC update, audits triaged. All on `main`; GitHub CI green at
-  `8a161a5`.
-- Next: P1-01 (ICF body-structure qualifiers), then P1-03, P1-04 below.
-- Publishing: `who-fic-linearization` 0.3.2 and `who-fic-claml` 0.2.2 are
-  live. From 2026-12-12 publish `who-fic-icd`, `-icf`, `-ichi` 0.5.1; two
-  days later `who-fic` 0.5.1 and `who-fic-icd-api` 0.2.2 (see Phase 18 and
-  `AGENTS/release.md`). 0.5.1 now includes the P1-02 breaking change.
+- Review found more classification titles in ICF and ICHI adapter tests
+  and rustdoc that the December 10 P0 pass missed. Replaced those labels
+  with invented examples.
+- Local changes complete P1-01, P1-03, P1-04, P2-01, P2-02, P2-04, P2-05 and
+  P2-06, plus the local API, title-language and cluster client exercises.
+  Tests use synthetic data and loopback HTTP. No release has been made
+  for these changes.
+- Local verification passed all three workspace test modes, the
+  feature powerset, MSRV, rustdoc, lint and dependency checks, the new
+  PR compatibility command against `HEAD` and six fuzz smoke tests.
+  Compact ICD-10 normalization still needs evidence from a supported
+  caller-supplied export.
+- Last recorded published parser versions are `who-fic-linearization`
+  0.3.2 and `who-fic-claml` 0.2.2. The remaining release work is above.
 - Codeberg push fails with `Permission denied (publickey)` since
   2026-12-10 17:25; GitHub, GitLab and Codefloe are current. Maintainer to
   check the SSH key, then `git push origin main`.
@@ -566,8 +573,8 @@ variants. In priority order (one pull request each, spec first):
 - [x] **Remove WHO content from packaged files (GPT P1-05).** Done
       2026-12-10: invented titles and entity IDs throughout; chapter enum
       docs keep numerals, ranges and leading characters only; a new
-      English/French ClaML test covers multilingual labels; package lists
-      of all seven crates grepped clean. Original task: Replace
+      English/French ClaML test covers multilingual labels; a subsequent package review
+      found omissions in two adapters (see handoff). Original task: Replace
       source-derived titles, notes and complete export rows in
       `who-fic-linearization/tests/main/fixtures.rs`, examples (e.g.
       `who-fic-claml/examples/walk_hierarchy.rs`) and rustdoc with invented
@@ -592,37 +599,37 @@ variants. In priority order (one pull request each, spec first):
       WHO cluster round-trips, `ExtensionCode::stem()`/`subdivision()` are
       rechecked, and the compatibility decision for previously accepted
       strings is recorded in `specs/who-fic-icd.md` and `CHANGELOG.md`.
-- [ ] **ICF body-structure qualifiers (GPT P1-01).** Distinct types for
+- [x] **ICF body-structure qualifiers (GPT P1-01).** Distinct types for
       extent, nature and location; digits 5–7 accepted where WHO defines
       them. Done when `s730.357` round-trips, `b280.5` still fails, serde
       keeps canonical strings, and the accessor-type migration is documented.
-- [ ] **ICD-API response shapes (GPT P1-03).** ICD-10 `parent` is a nullable
+- [x] **ICD-API response shapes (GPT P1-03).** ICD-10 `parent` is a nullable
       string; search `words` is a nullable list of `GuessWord` objects;
       explicit `null` collections decode. Correct the spec's claim that no
       schema is published (`https://id.who.int/swagger/v2/swagger.json`).
       Done when wiremock cases cover each shape and the search example
       surfaces WHO's in-band errors instead of "0 matches".
-- [ ] **ClaML modifiers (GPT P1-04).** Parse root-level `Modifier`, keep the
+- [x] **ClaML modifiers (GPT P1-04).** Parse root-level `Modifier`, keep the
       `ModifierClass@modifier` link and `ModifiedBy` on classes. Done when
       a synthetic document exposes every relationship and the nested form
       still parses.
 
 ### P2 — hardening
 
-- [ ] **Checked arithmetic (GPT P2-02, spec RCA-ENF-1).** Add the workspace
+- [x] **Checked arithmetic (GPT P2-02, spec RCA-ENF-1).** Add the workspace
       `[lints]` policy from `spec/rust-checked-arithmetic`, make the ClaML
       depth and TSV line counters checked, and fix the TSV I/O error that
       reports line 1 for a failure on line 2.
-- [ ] **Visible import data loss (GPT P2-01).** Map TSV columns by header
-      name (or reject a reordered header); add a checked index constructor
-      that reports skipped, malformed and duplicate codes, keeping the
-      lenient constructors.
-- [ ] **Bounded API diagnostics (GPT P2-04).** Cap response-body size while
+- [x] **Visible import data loss (GPT P2-01).** Validate the TSV header
+      in column order. Each TSV index offers `from_rows_checked` to
+      report missing, malformed and duplicate codes. Existing `from_rows`
+      constructors still skip unusable codes and keep the last duplicate.
+- [x] **Bounded API diagnostics (GPT P2-04).** Cap response-body size while
       reading; keep token-endpoint and API bodies out of `Display`/`Debug`.
-- [ ] **ClaML document and language handling (GPT P2-05).** Reject a second
+- [x] **ClaML document and language handling (GPT P2-05).** Reject a second
       root or malformed trailer; `preferred_label` searches every preferred
       rubric (overlaps the FerroTERM ClaML language task below).
-- [ ] **ICHI sections (GPT P2-06).** Name the edition in the spec and add the
+- [x] **ICHI sections (GPT P2-06).** Name the edition in the spec and add the
       fourth section, health-related behaviours (chapter 28).
 - [x] **MSRV job proves its compiler (GPT P2-03).** CI now runs
       `cargo +1.98 check --workspace --all-targets --all-features --locked`
@@ -633,10 +640,11 @@ variants. In priority order (one pull request each, spec first):
 - [x] `SECURITY.md` pointing to GitHub private vulnerability reporting
       (already enabled on the repository).
 - [x] Criterion benchmarks for code parsing (`make test-benchmarks`).
-- [ ] `cargo semver-checks` as a CI job on pull requests.
-- [ ] `cargo fuzz` targets for the four code parsers and the two format
-      parsers (outside the workspace, nightly-only; the MSRV script already
-      skips `*-fuzz` directories).
+- [x] Pull requests run `cargo semver-checks` for all seven crates and
+      all features against the base commit.
+- [x] Six nightly [fuzz targets](fuzz/README.md) for the four code
+      parsers and two export formats in a separate workspace. Each
+      completed 10,000 local iterations with overflow checks enabled.
 - [ ] Repository topics (`who`, `icd`, `icd-11`, `icf`, `ichi`,
       `health-informatics`, `rust`) — maintainer to apply on GitHub.
 - [ ] Optional docs site (GitHub Pages) linking the crates' docs.rs pages,
@@ -655,31 +663,29 @@ verification and `loom` (no shared mutable state beyond one `Mutex`).
 ## Backlog / future subcrates (not scheduled)
 
 - [ ] Semantic cluster validation for ICD-11 postcoordination (needs WHO data).
-      Start with the release-specific client exercise in the [FerroTERM follow-ups](#ferroterm-follow-ups).
+      The release-specific client exercise is complete. Offline validation still needs release-matched rules.
 - [ ] Split `who-fic-icd` into `who-fic-icd-10` / `who-fic-icd-11` if the
       revisions grow enough to justify it
 
 ### Code follow-ups surfaced by the Phase 16 audit (not scheduled)
 
-The three concrete defects the audit found were fixed and shipped in
-Phase 17 (below). Still open, judgment-call improvements rather than
-defects:
+The three concrete defects the audit found shipped in Phase 17.
+The follow-ups below cover optional API and documentation improvements.
 
 - [ ] Consider serde impls for `Cluster`/`ClusterStem` (canonical-string,
       like the code types) — currently the only value types in
       `who-fic-icd` without them
-- [ ] Rustdoc examples for `Icd11ClassEntry`'s six accessors (the
-      parallel `Icd10ClassEntry` accessors all have them)
+- [x] Runnable rustdoc examples for all six `Icd11ClassEntry` accessors.
 
 ### FerroTERM follow-ups
 
 Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohealth/index.md)
 
-- [ ] Specify an explicit local-deployment constructor in `specs/who-fic-icd-api.md`
+- [x] Specify an explicit local-deployment constructor in `specs/who-fic-icd-api.md`
       and update the client boundary in `specs/architecture.md`. Verify a local
       lookup preserves the canonical WHO ID, sends the version and language
       headers, and makes zero OAuth2 requests. Exercise hosted token reuse too.
-- [ ] Search all preferred ClaML rubrics for the requested language and add a
+- [x] Search all preferred ClaML rubrics for the requested language and add a
       language-selecting ICD-10 index constructor. Specify the missing-title
       policy and test split rubrics, a French-only class, an absent language
       and the existing English default.
@@ -687,7 +693,7 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       Record the edition and outcome. If present, specify and test ancestry-based
       conversion using synthetic classes, including an unrelated morphology
       code, a malformed parent graph and a collision with a dotted code.
-- [ ] Exercise the existing ICD-11 cluster backlog item with a parsed multi-stem
+- [x] Exercise the existing ICD-11 cluster backlog item with a parsed multi-stem
       cluster and a named MMS release. Verify encoded separators, decoded axes
       and an API rejection with wiremock. Record which release data an offline
       validator would need before proposing one.

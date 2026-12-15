@@ -70,7 +70,9 @@ impl Icd11Code {
     /// assert_eq!(code.stem(), "CA40");
     /// ```
     pub fn stem(&self) -> &str {
-        &self.0[0..4]
+        self.0
+            .split_once('.')
+            .map_or(self.0.as_str(), |(head, _)| head)
     }
 
     /// Returns the subdivision (the part after the `.`), if present.
@@ -85,11 +87,7 @@ impl Icd11Code {
     /// assert_eq!(without_sub.subdivision(), None);
     /// ```
     pub fn subdivision(&self) -> Option<&str> {
-        if self.0.len() > 4 {
-            Some(&self.0[5..])
-        } else {
-            None
-        }
+        self.0.split_once('.').map(|(_, tail)| tail)
     }
 
     /// Returns `true` if the code's subdivision is `Y` ("other specified").
@@ -127,7 +125,7 @@ impl Icd11Code {
     /// assert_eq!(code.chapter(), Some(Icd11Chapter::Chapter08));
     /// ```
     pub fn chapter(&self) -> Option<Icd11Chapter> {
-        Icd11Chapter::from_leading_char(self.0.as_bytes()[0] as char)
+        Icd11Chapter::from_leading_char(self.0.chars().next()?)
     }
 }
 
@@ -342,77 +340,41 @@ fn parse_stem_shape(s: &str) -> Result<String, Icd11ParseError> {
     if s.is_empty() {
         return Err(Icd11ParseError::Empty);
     }
-    let chars: Vec<char> = s.chars().collect();
-    let len = chars.len();
-    if len < 4 {
+    let len = s.chars().count();
+    if !(4..=7).contains(&len) {
         return Err(Icd11ParseError::InvalidLength { found: len });
     }
-
-    let mut canonical = String::with_capacity(len);
-
-    // Position 0: chapterchar = digit or letter (excluding I/O).
-    check_alnum_no_io(chars[0], 0)?;
-    canonical.push(chars[0].to_ascii_uppercase());
-
-    // Position 1: always a letter (excluding I/O) — distinguishes ICD-11
-    // from ICD-10 at a glance.
-    check_letter_no_io(chars[1], 1)?;
-    canonical.push(chars[1].to_ascii_uppercase());
-
-    // Position 2: the "forced number", always a digit.
-    check_digit(chars[2], 2)?;
-    canonical.push(chars[2]);
-
-    // Position 3: base 34 (digit or letter, excluding I/O).
-    check_alnum_no_io(chars[3], 3)?;
-    canonical.push(chars[3].to_ascii_uppercase());
-
-    if len == 4 {
-        return Ok(canonical);
+    for (position, c) in s.chars().enumerate() {
+        match position {
+            1 => check_letter_no_io(c, position)?,
+            2 => check_digit(c, position)?,
+            4 if c != '.' => return Err(Icd11ParseError::InvalidCharacter { position, found: c }),
+            4 if len == 5 => {
+                return Err(Icd11ParseError::InvalidStructure {
+                    reason: "subdivision must have 1 to 2 characters after '.'",
+                });
+            }
+            4 => (),
+            _ => check_alnum_no_io(c, position)?,
+        }
     }
-    if len > 7 {
-        return Err(Icd11ParseError::InvalidLength { found: len });
-    }
-    if chars[4] != '.' {
-        return Err(Icd11ParseError::InvalidCharacter {
-            position: 4,
-            found: chars[4],
-        });
-    }
-    let subdivision = &chars[5..];
-    if subdivision.is_empty() {
-        return Err(Icd11ParseError::InvalidStructure {
-            reason: "subdivision must have 1 to 2 characters after '.'",
-        });
-    }
-    canonical.push('.');
-    for (offset, c) in subdivision.iter().enumerate() {
-        check_alnum_no_io(*c, 5 + offset)?;
-        canonical.push(c.to_ascii_uppercase());
-    }
-    Ok(canonical)
+    Ok(s.to_ascii_uppercase())
 }
 
-/// Parses the extension-code shape `"X" letter digit 1*3base34` (4 to 6
-/// characters, no `.`). The caller has already checked the `X` prefix and
-/// non-empty input. Returns the canonical (uppercase) string form.
+/// The caller has already checked the X prefix.
 fn parse_extension_shape(s: &str) -> Result<String, Icd11ParseError> {
-    let chars: Vec<char> = s.chars().collect();
-    let len = chars.len();
+    let len = s.chars().count();
     if !(4..=6).contains(&len) {
         return Err(Icd11ParseError::InvalidLength { found: len });
     }
-    let mut canonical = String::with_capacity(len);
-    canonical.push('X');
-    check_letter_no_io(chars[1], 1)?;
-    canonical.push(chars[1].to_ascii_uppercase());
-    check_digit(chars[2], 2)?;
-    canonical.push(chars[2]);
-    for (pos, c) in chars.iter().enumerate().skip(3) {
-        check_alnum_no_io(*c, pos)?;
-        canonical.push(c.to_ascii_uppercase());
+    for (position, c) in s.chars().enumerate().skip(1) {
+        match position {
+            1 => check_letter_no_io(c, position)?,
+            2 => check_digit(c, position)?,
+            _ => check_alnum_no_io(c, position)?,
+        }
     }
-    Ok(canonical)
+    Ok(s.to_ascii_uppercase())
 }
 
 fn check_digit(c: char, position: usize) -> Result<(), Icd11ParseError> {
@@ -851,7 +813,7 @@ impl FromStr for Cluster {
             }
             let mut parts = segment.split('&');
             // `split` on a non-empty string always yields at least one item.
-            let stem_str = parts.next().unwrap();
+            let stem_str = parts.next().ok_or(Icd11ParseError::Empty)?;
             let stem = Icd11Code::from_str(stem_str)?;
             let mut extensions = Vec::new();
             for extension_str in parts {
@@ -897,7 +859,7 @@ pub mod linearization {
     use super::Icd11Code;
     use std::collections::BTreeMap;
     use std::fmt;
-    use std::str::FromStr;
+    pub use who_fic_linearization::IndexIssue;
     use who_fic_linearization::{LinearizationError, LinearizationRow};
 
     /// One MMS row indexed by [`Icd11LinearizationIndex`], adapted to a
@@ -933,12 +895,32 @@ pub mod linearization {
 
     impl Icd11ClassEntry {
         /// The entry's ICD-11 code.
+        ///
+        /// ```
+        /// # use who_fic_linearization::LinearizationReader;
+        /// # use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
+        /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\n\
+        /// #            uri\turi\t1A00\t\t- Example category\tcategory\t1\tFalse\tTrue\t01\tlink\tTrue\t0\tTrue\tExampleBlock\n";
+        /// # let index = Icd11LinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        /// let entry = index.get(&"1A00".parse().unwrap()).unwrap();
+        /// assert_eq!(entry.code().as_str(), "1A00");
+        /// ```
         pub fn code(&self) -> &Icd11Code {
             &self.code
         }
 
         /// The row's `Title` column (depth markers already stripped by
         /// `who-fic-linearization`).
+        ///
+        /// ```
+        /// # use who_fic_linearization::LinearizationReader;
+        /// # use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
+        /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\n\
+        /// #            uri\turi\t1A00\t\t- Example category\tcategory\t1\tFalse\tTrue\t01\tlink\tTrue\t0\tTrue\tExampleBlock\n";
+        /// # let index = Icd11LinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        /// let entry = index.get(&"1A00".parse().unwrap()).unwrap();
+        /// assert_eq!(entry.title(), "Example category");
+        /// ```
         pub fn title(&self) -> &str {
             &self.title
         }
@@ -949,17 +931,47 @@ pub mod linearization {
         /// in practice this is always `"category"` — but it is captured
         /// verbatim as a string, not assumed, matching
         /// `who_fic_linearization::LinearizationRow::class_kind`.
+        ///
+        /// ```
+        /// # use who_fic_linearization::LinearizationReader;
+        /// # use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
+        /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\n\
+        /// #            uri\turi\t1A00\t\t- Example category\tcategory\t1\tFalse\tTrue\t01\tlink\tTrue\t0\tTrue\tExampleBlock\n";
+        /// # let index = Icd11LinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        /// let entry = index.get(&"1A00".parse().unwrap()).unwrap();
+        /// assert_eq!(entry.class_kind(), "category");
+        /// ```
         pub fn class_kind(&self) -> &str {
             &self.class_kind
         }
 
         /// The row's `IsResidual` column: whether this is a residual
         /// (`.Y`/`.Z`, "other"/"unspecified") category.
+        ///
+        /// ```
+        /// # use who_fic_linearization::LinearizationReader;
+        /// # use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
+        /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\n\
+        /// #            uri\turi\t1A03.Y\t\t- Example category\tcategory\t1\tTrue\tTrue\t01\tlink\tTrue\t0\tTrue\tExampleBlock\n";
+        /// # let index = Icd11LinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        /// let entry = index.get(&"1A03.Y".parse().unwrap()).unwrap();
+        /// assert!(entry.is_residual());
+        /// ```
         pub fn is_residual(&self) -> bool {
             self.is_residual
         }
 
         /// The row's `ChapterNo` column, e.g. `"01"`, if present.
+        ///
+        /// ```
+        /// # use who_fic_linearization::LinearizationReader;
+        /// # use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
+        /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\n\
+        /// #            uri\turi\t1A00\t\t- Example category\tcategory\t1\tFalse\tTrue\t01\tlink\tTrue\t0\tTrue\tExampleBlock\n";
+        /// # let index = Icd11LinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        /// let entry = index.get(&"1A00".parse().unwrap()).unwrap();
+        /// assert_eq!(entry.chapter_no(), Some("01"));
+        /// ```
         pub fn chapter_no(&self) -> Option<&str> {
             self.chapter_no.as_deref()
         }
@@ -968,6 +980,16 @@ pub mod linearization {
         /// column order.
         ///
         /// Empty for non-MMS layouts, which have no `Grouping` columns.
+        ///
+        /// ```
+        /// # use who_fic_linearization::LinearizationReader;
+        /// # use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
+        /// # let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\n\
+        /// #            uri\turi\t1A00\t\t- Example category\tcategory\t1\tFalse\tTrue\t01\tlink\tTrue\t0\tTrue\tExampleBlock\n";
+        /// # let index = Icd11LinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        /// let entry = index.get(&"1A00".parse().unwrap()).unwrap();
+        /// assert_eq!(entry.groupings(), ["ExampleBlock"]);
+        /// ```
         pub fn groupings(&self) -> &[String] {
             &self.groupings
         }
@@ -1022,28 +1044,48 @@ pub mod linearization {
         pub fn from_rows(
             rows: impl Iterator<Item = Result<LinearizationRow, LinearizationError>>,
         ) -> Result<Self, Icd11LinearizationError> {
+            Self::from_rows_checked(rows, |_, _| {})
+        }
+
+        /// Builds the same index as [`Self::from_rows`] and reports each skipped
+        /// or replacing row in input order. The last valid row for a code wins.
+        /// A reader error stops the build, even after reports have been delivered.
+        ///
+        /// ```
+        /// use who_fic_icd::icd11::linearization::Icd11LinearizationIndex;
+        /// use who_fic_linearization::LinearizationReader;
+        /// let reader = LinearizationReader::from_str("");
+        /// let index = Icd11LinearizationIndex::from_rows_checked(reader, |issue, row| {
+        ///     eprintln!("{issue:?} for {}", row.linearization_uri());
+        /// }).unwrap();
+        /// assert!(index.is_empty());
+        /// ```
+        pub fn from_rows_checked(
+            rows: impl Iterator<Item = Result<LinearizationRow, LinearizationError>>,
+            mut report: impl FnMut(IndexIssue, &LinearizationRow),
+        ) -> Result<Self, Icd11LinearizationError> {
             let mut entries = BTreeMap::new();
             for result in rows {
                 let row = result?;
-                let Some(code_str) = row.code() else {
-                    // Chapter/block row — expected, not an error.
+                let Some(raw) = row.code() else {
+                    report(IndexIssue::MissingCode, &row);
                     continue;
                 };
-                let Ok(code) = Icd11Code::from_str(code_str) else {
-                    // A row claiming a code that doesn't parse as an
-                    // Icd11Code is a genuine anomaly; be lenient and skip
-                    // it rather than failing the whole index build.
+                let Ok(code) = raw.parse::<Icd11Code>() else {
+                    report(IndexIssue::InvalidCode, &row);
                     continue;
                 };
                 let entry = Icd11ClassEntry {
                     code: code.clone(),
-                    title: row.title().to_string(),
-                    class_kind: row.class_kind().to_string(),
+                    title: row.title().to_owned(),
+                    class_kind: row.class_kind().to_owned(),
                     is_residual: row.is_residual(),
                     chapter_no: row.chapter_no().map(str::to_string),
                     groupings: row.groupings().to_vec(),
                 };
-                entries.insert(code, entry);
+                if entries.insert(code, entry).is_some() {
+                    report(IndexIssue::DuplicateCode, &row);
+                }
             }
             Ok(Self { entries })
         }
@@ -1189,6 +1231,7 @@ pub mod linearization {
     #[cfg(test)]
     mod tests {
         use super::*;
+        use std::str::FromStr;
         use who_fic_linearization::LinearizationReader;
 
         /// A tiny MMS-layout fixture: a chapter row (no code), a category
@@ -1205,11 +1248,39 @@ http://id.who.int/icd/entity/999999999\thttp://id.who.int/icd/release/11/beta/mm
         }
 
         #[test]
+        fn checked_import_reports_skips_and_canonical_duplicates() {
+            let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\n\
+                   a\tfirst\t1A00\t\tFirst\n\
+                   b\tblock\t\t\tExample block\tblock\n\
+                   c\tinvalid\t?\n\
+                   d\tlast\t1a00\t\tLast\n";
+            let mut issues = Vec::new();
+            let index = Icd11LinearizationIndex::from_rows_checked(
+                LinearizationReader::from_str(tsv),
+                |issue, row| issues.push((issue, row.linearization_uri().to_owned())),
+            )
+            .unwrap();
+            assert_eq!(
+                issues,
+                [
+                    (IndexIssue::MissingCode, "block".to_owned()),
+                    (IndexIssue::InvalidCode, "invalid".to_owned()),
+                    (IndexIssue::DuplicateCode, "last".to_owned()),
+                ]
+            );
+            assert_eq!(index.len(), 1);
+            assert_eq!(index.title(&"1A00".parse().unwrap()), Some("Last"));
+            let lenient =
+                Icd11LinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+            assert!(index.iter().eq(lenient.iter()));
+        }
+
+        #[test]
         fn title_and_get_work_for_category_row() {
             let index = fixture_index();
-            let cholera = Icd11Code::from_str("1A00").unwrap();
-            assert_eq!(index.title(&cholera), Some("Example category"));
-            let entry = index.get(&cholera).unwrap();
+            let category = Icd11Code::from_str("1A00").unwrap();
+            assert_eq!(index.title(&category), Some("Example category"));
+            let entry = index.get(&category).unwrap();
             assert_eq!(entry.class_kind(), "category");
             assert_eq!(entry.chapter_no(), Some("01"));
             assert!(!entry.is_residual());
@@ -1258,8 +1329,8 @@ uri\turi\t\t\t\"Unterminated title\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
         #[test]
         fn entry_serde_round_trip() {
             let index = fixture_index();
-            let cholera = Icd11Code::from_str("1A00").unwrap();
-            let entry = index.get(&cholera).unwrap();
+            let category = Icd11Code::from_str("1A00").unwrap();
+            let entry = index.get(&category).unwrap();
             let json = serde_json::to_string(entry).unwrap();
             let back: Icd11ClassEntry = serde_json::from_str(&json).unwrap();
             assert_eq!(&back, entry);
@@ -1411,6 +1482,26 @@ mod tests {
     }
 
     #[test]
+    fn length_checks_count_characters_before_allocating() {
+        let long = "é".repeat(100_000);
+        assert_eq!(
+            Icd11Code::from_str(&long),
+            Err(Icd11ParseError::InvalidLength { found: 100_000 })
+        );
+        assert_eq!(
+            ExtensionCode::from_str(&format!("X{long}")),
+            Err(Icd11ParseError::InvalidLength { found: 100_001 })
+        );
+        assert_eq!(
+            ExtensionCode::from_str("XK8é"),
+            Err(Icd11ParseError::InvalidCharacter {
+                position: 3,
+                found: 'é'
+            })
+        );
+    }
+
+    #[test]
     fn stem_third_character_is_a_forced_digit() {
         assert_eq!(
             Icd11Code::from_str("1AA0"),
@@ -1463,7 +1554,7 @@ mod tests {
     }
 
     #[test]
-    #[allow(deprecated)]
+    #[expect(deprecated, reason = "test the legacy accessors")]
     fn deprecated_extension_accessors() {
         let ext = ExtensionCode::from_str("XA9HN5").unwrap();
         assert_eq!(ext.stem(), "XA9HN5");

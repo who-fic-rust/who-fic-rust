@@ -29,8 +29,8 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map;
 use std::fmt;
-use std::str::FromStr;
 
+pub use who_fic_linearization::IndexIssue;
 use who_fic_linearization::{LinearizationError, LinearizationRow};
 
 use crate::IcfCode;
@@ -162,26 +162,45 @@ impl IcfLinearizationIndex {
     where
         I: Iterator<Item = Result<LinearizationRow, LinearizationError>>,
     {
+        Self::from_rows_checked(rows, |_, _| {})
+    }
+
+    /// Builds the same index as [`Self::from_rows`] and reports each skipped
+    /// or replacing row in input order. The last valid row for a code wins.
+    /// A reader error stops the build, even after reports have been delivered.
+    ///
+    /// ```
+    /// use who_fic_icf::linearization::IcfLinearizationIndex;
+    /// use who_fic_linearization::LinearizationReader;
+    /// let reader = LinearizationReader::from_str("");
+    /// let index = IcfLinearizationIndex::from_rows_checked(reader, |issue, row| {
+    ///     eprintln!("{issue:?} for {}", row.linearization_uri());
+    /// }).unwrap();
+    /// assert!(index.is_empty());
+    /// ```
+    pub fn from_rows_checked(
+        rows: impl Iterator<Item = Result<LinearizationRow, LinearizationError>>,
+        mut report: impl FnMut(IndexIssue, &LinearizationRow),
+    ) -> Result<Self, IcfLinearizationError> {
         let mut entries = BTreeMap::new();
-        for row in rows {
-            let row = row?;
-            let Some(raw_code) = row.code() else {
-                // chapter/block rows: no code, nothing to index here.
+        for result in rows {
+            let row = result?;
+            let Some(raw) = row.code() else {
+                report(IndexIssue::MissingCode, &row);
                 continue;
             };
-            let Ok(code) = IcfCode::from_str(raw_code) else {
-                // Lenient skip: see the doc comment above for why a
-                // non-parsing `Code` column is not treated as fatal.
+            let Ok(code) = raw.parse::<IcfCode>() else {
+                report(IndexIssue::InvalidCode, &row);
                 continue;
             };
-            entries.insert(
-                code.clone(),
-                IcfClassEntry {
-                    code,
-                    title: row.title().to_string(),
-                    class_kind: row.class_kind().to_string(),
-                },
-            );
+            let entry = IcfClassEntry {
+                code: code.clone(),
+                title: row.title().to_owned(),
+                class_kind: row.class_kind().to_owned(),
+            };
+            if entries.insert(code, entry).is_some() {
+                report(IndexIssue::DuplicateCode, &row);
+            }
         }
         Ok(Self { entries })
     }
@@ -303,6 +322,7 @@ impl std::error::Error for IcfLinearizationError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::str::FromStr;
     use who_fic_linearization::LinearizationReader;
 
     const HEADER: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n";
@@ -315,7 +335,7 @@ mod tests {
             "{HEADER}\
              \thttp://id.who.int/icd/release/11/beta/icf/1\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t\t\tFalse\t2\n\
              \thttp://id.who.int/icd/release/11/beta/icf/2\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tFalse\t1\n\
-             \thttp://id.who.int/icd/release/11/beta/icf/3\tb1100\t\t\"State of consciousness\"\tcategory\t3\tFalse\tTrue\t\t\tTrue\t0\n\
+             \thttp://id.who.int/icd/release/11/beta/icf/3\tb1100\t\t\"Example subcategory\"\tcategory\t3\tFalse\tTrue\t\t\tTrue\t0\n\
              \thttp://id.who.int/icd/release/11/beta/icf/4\tb1xyz\t\t\"Proposed placeholder entry\"\tcategory\t2\tFalse\tTrue\t\t\tTrue\t0\n"
         )
     }
@@ -326,12 +346,39 @@ mod tests {
     }
 
     #[test]
+    fn checked_import_reports_skips_and_canonical_duplicates() {
+        let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\n\
+                   a\tfirst\tb110\t\tFirst\n\
+                   b\tblock\t\t\tExample block\tblock\n\
+                   c\tinvalid\t?\n\
+                   d\tlast\tB110\t\tLast\n";
+        let mut issues = Vec::new();
+        let index = IcfLinearizationIndex::from_rows_checked(
+            LinearizationReader::from_str(tsv),
+            |issue, row| issues.push((issue, row.linearization_uri().to_owned())),
+        )
+        .unwrap();
+        assert_eq!(
+            issues,
+            [
+                (IndexIssue::MissingCode, "block".to_owned()),
+                (IndexIssue::InvalidCode, "invalid".to_owned()),
+                (IndexIssue::DuplicateCode, "last".to_owned()),
+            ]
+        );
+        assert_eq!(index.len(), 1);
+        assert_eq!(index.title(&"b110".parse().unwrap()), Some("Last"));
+        let lenient = IcfLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        assert!(index.iter().eq(lenient.iter()));
+    }
+
+    #[test]
     fn indexes_valid_category_codes() {
         let index = fixture_index();
         let b110 = IcfCode::from_str("b110").unwrap();
         let b1100 = IcfCode::from_str("b1100").unwrap();
         assert_eq!(index.title(&b110), Some("Example functions"));
-        assert_eq!(index.title(&b1100), Some("State of consciousness"));
+        assert_eq!(index.title(&b1100), Some("Example subcategory"));
         assert_eq!(index.get(&b110).unwrap().class_kind(), "category");
         assert_eq!(index.get(&b110).unwrap().code(), &b110);
     }

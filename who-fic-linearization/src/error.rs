@@ -3,7 +3,7 @@ use std::fmt;
 /// An error produced while reading or parsing a WHO Simplified Linearization
 /// Output export.
 ///
-/// Every variant carries the 1-based line number of the offending line
+/// Except for line-number overflow, every variant carries the 1-based line number of the offending line
 /// (counting the header as line 1), so callers can point a user back at the
 /// exact row in the source file that failed to parse.
 ///
@@ -66,10 +66,21 @@ pub enum LinearizationError {
         /// The raw text that could not be parsed as an integer.
         found: String,
     },
+    /// The next input line number cannot be represented.
+    LineNumberOverflow {
+        /// Last representable line before the failed increment.
+        last_line: usize,
+    },
+    /// The header did not match either supported column layout.
+    InvalidHeader {
+        /// Physical line containing the invalid header.
+        line: usize,
+    },
 }
 
 impl LinearizationError {
     /// The 1-based line number of the row that caused this error.
+    /// For a line-number overflow, returns the last representable line.
     ///
     /// # Examples
     ///
@@ -81,7 +92,9 @@ impl LinearizationError {
     /// ```
     pub fn line(&self) -> usize {
         match self {
-            Self::Io { line, .. }
+            Self::LineNumberOverflow { last_line } => *last_line,
+            Self::InvalidHeader { line }
+            | Self::Io { line, .. }
             | Self::UnterminatedQuotedField { line }
             | Self::TrailingDataAfterQuotedField { line }
             | Self::InvalidBoolean { line, .. }
@@ -93,6 +106,11 @@ impl LinearizationError {
 impl fmt::Display for LinearizationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::LineNumberOverflow { .. } => f.write_str("cannot increment input line number"),
+            Self::InvalidHeader { line } => write!(
+                f,
+                "line {line}: invalid linearization header or column order"
+            ),
             Self::Io { line, message } => {
                 write!(f, "line {line}: I/O error reading input: {message}")
             }
@@ -129,6 +147,18 @@ mod tests {
 
     #[test]
     fn displays_every_variant_and_reports_its_line() {
+        let header = LinearizationError::InvalidHeader { line: 1 };
+        assert_eq!(header.line(), 1);
+        assert_eq!(
+            header.to_string(),
+            "line 1: invalid linearization header or column order"
+        );
+        let overflow = LinearizationError::LineNumberOverflow {
+            last_line: usize::MAX,
+        };
+        assert_eq!(overflow.line(), usize::MAX);
+        assert_eq!(overflow.to_string(), "cannot increment input line number");
+
         let cases = [
             (
                 LinearizationError::Io {

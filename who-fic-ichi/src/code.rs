@@ -159,17 +159,20 @@ impl FromStr for IchiCode {
         if s.is_empty() {
             return Err(IchiParseError::Empty { axis: None });
         }
-        let parts: Vec<&str> = s.split('.').collect();
-        if parts.len() != 3 {
+        let mut parts = s.split('.');
+        let (Some(target), Some(action), Some(means), None) =
+            (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
             return Err(IchiParseError::InvalidStructure {
                 reason: "expected exactly three dot-separated segments: TARGET.ACTION.MEANS",
                 axis: None,
             });
-        }
-        let target: Target = parts[0].parse()?;
-        let action: Action = parts[1].parse()?;
-        let means: Means = parts[2].parse()?;
-        Ok(IchiCode::from_parts(target, action, means))
+        };
+        Ok(IchiCode::from_parts(
+            target.parse()?,
+            action.parse()?,
+            means.parse()?,
+        ))
     }
 }
 
@@ -207,8 +210,7 @@ mod tests {
     use super::*;
     use crate::error::Axis;
 
-    /// Illustrative codes matching the ICHI grammar, spanning what this
-    /// crate believes are the three sections' target ranges. These are
+    /// Illustrative codes matching the ICHI grammar. These are
     /// synthetic examples chosen to exercise the parser's grammar rules;
     /// they are not asserted to be codes WHO has actually assigned, except
     /// `KAB.DB.AD` which is the worked example from the spec /

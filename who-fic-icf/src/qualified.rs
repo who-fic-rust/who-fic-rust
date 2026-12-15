@@ -1,4 +1,4 @@
-use crate::{Component, IcfCode, IcfParseError, Qualifier};
+use crate::{Component, IcfCode, IcfParseError, Qualifier, StructureLocation, StructureNature};
 use std::fmt;
 use std::str::FromStr;
 
@@ -11,19 +11,19 @@ use std::str::FromStr;
 ///
 /// ```
 /// use std::str::FromStr;
-/// use who_fic_icf::{Qualifier, QualifiedIcfCode};
+/// use who_fic_icf::{Qualifier, QualifiedIcfCode, StructureLocation, StructureNature};
 ///
 /// let q = QualifiedIcfCode::from_str("s730.312").unwrap();
 /// let s = q.qualifiers().as_body_structures().unwrap();
 /// assert_eq!(s.extent(), Qualifier::Severe);
-/// assert_eq!(s.nature(), Some(Qualifier::Mild));
-/// assert_eq!(s.location(), Some(Qualifier::Moderate));
+/// assert_eq!(s.nature(), Some(StructureNature::TotalAbsence));
+/// assert_eq!(s.location(), Some(StructureLocation::Left));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BodyStructureQualifiers {
     extent: Qualifier,
-    nature: Option<Qualifier>,
-    location: Option<Qualifier>,
+    nature: Option<StructureNature>,
+    location: Option<StructureLocation>,
 }
 
 impl BodyStructureQualifiers {
@@ -34,12 +34,12 @@ impl BodyStructureQualifiers {
     }
 
     /// The second positional qualifier: nature of change, if present.
-    pub fn nature(&self) -> Option<Qualifier> {
+    pub fn nature(&self) -> Option<StructureNature> {
         self.nature
     }
 
     /// The third positional qualifier: location, if present.
-    pub fn location(&self) -> Option<Qualifier> {
+    pub fn location(&self) -> Option<StructureLocation> {
         self.location
     }
 }
@@ -352,24 +352,8 @@ impl Ord for QualifiedIcfCode {
     }
 }
 
-/// Parses a run of ASCII-digit characters (an already-sliced suffix) into
-/// qualifiers, returning them positionally. `base_position` is the
-/// absolute character position of `suffix[0]` in the original input, used
-/// to report accurate error positions.
-fn parse_qualifier_digits(
-    suffix: &str,
-    base_position: usize,
-) -> Result<Vec<Qualifier>, IcfParseError> {
-    suffix
-        .chars()
-        .enumerate()
-        .map(|(i, c)| {
-            Qualifier::try_from(c).map_err(|_| IcfParseError::InvalidCharacter {
-                position: base_position + i,
-                found: c,
-            })
-        })
-        .collect()
+fn parse_digit<T: TryFrom<char>>((position, found): (usize, char)) -> Result<T, IcfParseError> {
+    T::try_from(found).map_err(|_| IcfParseError::InvalidCharacter { position, found })
 }
 
 impl FromStr for QualifiedIcfCode {
@@ -406,87 +390,66 @@ impl FromStr for QualifiedIcfCode {
             return Err(IcfParseError::Empty);
         }
 
-        let sep_index = s.find(['.', '+']).ok_or(IcfParseError::InvalidStructure {
-            reason: "missing qualifier separator '.' or '+'",
-        })?;
-        let separator = s[sep_index..].chars().next().unwrap();
-
-        let code = IcfCode::from_str(&s[..sep_index])?;
+        let mut digits = s.char_indices();
+        let (position, separator) = digits.find(|(_, c)| matches!(c, '.' | '+')).ok_or(
+            IcfParseError::InvalidStructure {
+                reason: "missing qualifier separator '.' or '+'",
+            },
+        )?;
+        let (prefix, _) = s
+            .split_at_checked(position)
+            .ok_or(IcfParseError::InvalidStructure {
+                reason: "invalid qualifier separator position",
+            })?;
+        let code = IcfCode::from_str(prefix)?;
         let component = code.component();
-        let suffix = &s[sep_index + separator.len_utf8()..];
-        let suffix_start = sep_index + separator.len_utf8();
-
         if separator == '+' && component != Component::EnvironmentalFactors {
             return Err(IcfParseError::InvalidCharacter {
-                position: sep_index,
+                position,
                 found: '+',
             });
         }
 
+        let suffix = digits.as_str();
+        let (max, expected) = match component {
+            Component::BodyFunctions | Component::EnvironmentalFactors => (1, "1 qualifier digit"),
+            Component::BodyStructures => (3, "1 to 3 qualifier digits"),
+            Component::ActivitiesAndParticipation => (4, "1 to 4 qualifier digits"),
+        };
+        let found = suffix.chars().count();
+        let length_error = IcfParseError::InvalidLength { expected, found };
+        if found > max {
+            return Err(length_error);
+        }
+        // The validated prefix and each preceding valid digit are ASCII, so
+        // char_indices gives the original character position at the first error.
+        let first = parse_digit(digits.next().ok_or(length_error)?)?;
         let payload = match component {
-            Component::BodyFunctions => {
-                if suffix.chars().count() != 1 {
-                    return Err(IcfParseError::InvalidLength {
-                        expected: "1 qualifier digit",
-                        found: suffix.chars().count(),
-                    });
-                }
-                let qualifiers = parse_qualifier_digits(suffix, suffix_start)?;
-                QualifierPayload::BodyFunctions(qualifiers[0])
-            }
+            Component::BodyFunctions => QualifierPayload::BodyFunctions(first),
             Component::BodyStructures => {
-                let n = suffix.chars().count();
-                if !(1..=3).contains(&n) {
-                    return Err(IcfParseError::InvalidLength {
-                        expected: "1 to 3 qualifier digits",
-                        found: n,
-                    });
-                }
-                let qualifiers = parse_qualifier_digits(suffix, suffix_start)?;
                 QualifierPayload::BodyStructures(BodyStructureQualifiers {
-                    extent: qualifiers[0],
-                    nature: qualifiers.get(1).copied(),
-                    location: qualifiers.get(2).copied(),
+                    extent: first,
+                    nature: digits.next().map(parse_digit).transpose()?,
+                    location: digits.next().map(parse_digit).transpose()?,
                 })
             }
             Component::ActivitiesAndParticipation => {
-                let n = suffix.chars().count();
-                if !(1..=4).contains(&n) {
-                    return Err(IcfParseError::InvalidLength {
-                        expected: "1 to 4 qualifier digits",
-                        found: n,
-                    });
-                }
-                let qualifiers = parse_qualifier_digits(suffix, suffix_start)?;
                 QualifierPayload::ActivitiesAndParticipation(ActivitiesQualifiers {
-                    performance: qualifiers[0],
-                    capacity: qualifiers.get(1).copied(),
-                    position_3: qualifiers.get(2).copied(),
-                    position_4: qualifiers.get(3).copied(),
+                    performance: first,
+                    capacity: digits.next().map(parse_digit).transpose()?,
+                    position_3: digits.next().map(parse_digit).transpose()?,
+                    position_4: digits.next().map(parse_digit).transpose()?,
                 })
             }
             Component::EnvironmentalFactors => {
-                if suffix.chars().count() != 1 {
-                    return Err(IcfParseError::InvalidLength {
-                        expected: "1 qualifier digit",
-                        found: suffix.chars().count(),
-                    });
-                }
-                let qualifiers = parse_qualifier_digits(suffix, suffix_start)?;
-                let q = qualifiers[0];
-                let eq = if separator == '+' {
-                    EnvironmentalQualifier::Facilitator(q)
+                QualifierPayload::EnvironmentalFactors(if separator == '+' {
+                    EnvironmentalQualifier::Facilitator(first)
                 } else {
-                    EnvironmentalQualifier::Barrier(q)
-                };
-                QualifierPayload::EnvironmentalFactors(eq)
+                    EnvironmentalQualifier::Barrier(first)
+                })
             }
         };
-
-        let mut repr = String::with_capacity(code.as_str().len() + 1 + suffix.len());
-        repr.push_str(code.as_str());
-        repr.push(separator);
-        repr.push_str(suffix);
+        let repr = s.to_ascii_lowercase();
 
         Ok(QualifiedIcfCode {
             code,
@@ -622,14 +585,41 @@ mod tests {
         let q = QualifiedIcfCode::from_str("s730.312").unwrap();
         let s = q.qualifiers().as_body_structures().unwrap();
         assert_eq!(s.extent(), Qualifier::Severe);
-        assert_eq!(s.nature(), Some(Qualifier::Mild));
-        assert_eq!(s.location(), Some(Qualifier::Moderate));
+        assert_eq!(s.nature(), Some(StructureNature::TotalAbsence));
+        assert_eq!(s.location(), Some(StructureLocation::Left));
 
         let q1 = QualifiedIcfCode::from_str("s730.3").unwrap();
         let s1 = q1.qualifiers().as_body_structures().unwrap();
         assert_eq!(s1.extent(), Qualifier::Severe);
         assert_eq!(s1.nature(), None);
         assert_eq!(s1.location(), None);
+    }
+
+    #[test]
+    fn structure_scales_are_positional() {
+        let q: QualifiedIcfCode = "S730.357".parse().unwrap();
+        assert_eq!(q.as_str(), "s730.357");
+        let s = q.qualifiers().as_body_structures().unwrap();
+        assert_eq!(s.nature(), Some(StructureNature::Discontinuity));
+        assert_eq!(s.location(), Some(StructureLocation::Distal));
+        for digit in '0'..='9' {
+            let q: QualifiedIcfCode = format!("s730.3{digit}{digit}").parse().unwrap();
+            let s = q.qualifiers().as_body_structures().unwrap();
+            assert_eq!(s.nature().unwrap().to_string(), digit.to_string());
+            assert_eq!(s.location().unwrap().to_string(), digit.to_string());
+        }
+        for (input, position, found) in [
+            ("s730.5", 5, '5'),
+            ("s730.3x", 6, 'x'),
+            ("s730.35é", 7, 'é'),
+            ("d450.16", 6, '6'),
+            ("e150+7", 5, '7'),
+        ] {
+            assert_eq!(
+                input.parse::<QualifiedIcfCode>(),
+                Err(IcfParseError::InvalidCharacter { position, found })
+            );
+        }
     }
 
     #[test]

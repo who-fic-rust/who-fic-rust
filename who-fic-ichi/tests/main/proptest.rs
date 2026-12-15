@@ -8,8 +8,8 @@ use who_fic_ichi::{Action, IchiCode, Means, Target};
 /// A single valid ICHI axis alphabet character.
 fn alnum_char() -> impl Strategy<Value = char> {
     prop_oneof![
-        (b'A'..=b'Z').prop_map(|b| b as char),
-        (b'0'..=b'9').prop_map(|b| b as char),
+        (b'A'..=b'Z').prop_map(char::from),
+        (b'0'..=b'9').prop_map(char::from),
     ]
 }
 

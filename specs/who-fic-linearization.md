@@ -48,11 +48,13 @@ The `.txt` is:
   Boolean fields parse case-insensitively (`True`/`TRUE`/`true`). Blank
   lines between rows are skipped. Quoted fields cannot contain embedded
   newlines — reading is line-oriented.
-- Columns are read *positionally*; the header is consulted only to detect
-  the MMS layout (presence of a `Grouping1` column, done lazily on the
-  first row read). Column *names* are not otherwise validated — a file
-  with the right column count but reordered columns parses silently into
-  the wrong fields.
+- The first read validates the header before interpreting any data.
+  Accept the 13 common names in the order below or those names followed
+  by all six MMS columns. Both allow a final `Version:` field. Read
+  quoted names with the row scanner and trim surrounding whitespace.
+  Reordered, duplicated, missing, extra or malformed header fields yield
+  `InvalidHeader { line: 1 }` once and terminate iteration. An empty
+  stream still yields no rows. Data rows may still omit trailing fields.
 
 ### Header/columns
 
@@ -75,7 +77,7 @@ Common to all three classifications (MMS, ICF, ICHI):
 | 13 | `noOfNonResidualChildren` | integer |
 | trailing | `Version:<timestamp>` | the header's last column name embeds the export timestamp; there is no corresponding data column — this is a header-only artifact, not a real 14th field |
 
-**MMS only** — 5 additional columns after column 13:
+**MMS only** — 6 additional columns after column 13:
 
 | # | Column |
 |---|---|
@@ -106,6 +108,16 @@ Common to all three classifications (MMS, ICF, ICHI):
   `parse_u32`), which cite this id per RCA-IN-3 (see
   [../spec/rust-checked-arithmetic/index.md](../spec/rust-checked-arithmetic/index.md)).
 
+## Line numbers (LIN-2)
+
+Physical lines include the header, blank lines and the attempted line on
+an I/O failure. The reader starts at zero and reports exact one-based
+`usize` positions through `usize::MAX` (RCA-DECL-1). EOF consumes no
+line. If another line or read error would overflow, return
+`LineNumberOverflow { last_line }` and stop. Only for this error,
+`line()` identifies the last representable line. No rounding, missing
+position or substitute line number applies. I/O errors terminate iteration.
+
 ## Types
 
 - `LinearizationRow` (`Clone + Debug + PartialEq + Eq`) — one row, all
@@ -133,10 +145,15 @@ Common to all three classifications (MMS, ICF, ICHI):
   Eq`, `std::error::Error + Display`) — variants `Io { line, message }`,
   `UnterminatedQuotedField { line }`, `TrailingDataAfterQuotedField {
   line }`, `InvalidBoolean { line, field, found }`, `InvalidInteger {
-  line, field, found }`, with `line() -> usize` reporting the 1-based
+  line, field, found }`, `LineNumberOverflow { last_line }`, `InvalidHeader { line }`, with `line() -> usize` reporting the 1-based
   line number (the header counts as line 1). This crate is not a WHO-FIC
   *code* crate, so the shape deliberately doesn't match `FicError`
   variant-for-variant.
+
+- `IndexIssue` is the shared diagnostic vocabulary for the classification
+  adapters' `from_rows_checked` callbacks. The adapters perform the code
+  validation and emit `MissingCode`, `InvalidCode` or `DuplicateCode`.
+  The format reader does no classification-specific validation.
 
 ## Non-goals
 
@@ -149,12 +166,13 @@ Common to all three classifications (MMS, ICF, ICHI):
 
 ## `serde`
 
-Optional feature; derive `Serialize`/`Deserialize` on `LinearizationRow`
+The optional feature derives `Serialize` and `Deserialize` on `IndexIssue`
+and `LinearizationRow`
 (it's a plain data struct here, unlike the code types elsewhere in the
 workspace — there's no canonical single-string form to round-trip
 through). Side effect worth knowing: `Deserialize` is the one way to
 construct a `LinearizationRow` outside this crate — there is otherwise no
-public constructor. Round-trip tests live in `tests/serde.rs`.
+public constructor. Round-trip tests live in `tests/main/serde.rs`.
 
 ## Tests
 

@@ -25,6 +25,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Search the MMS linearization for the query text.
     let results = client.search("2024-01", "mms", &query).await?;
+    if results.error {
+        return Err(results
+            .error_message
+            .as_deref()
+            .unwrap_or("WHO search failed")
+            .into());
+    }
     println!(
         "{} match(es) for {query:?}:",
         results.destination_entities.len()
@@ -37,11 +44,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // Follow the first hit's parent entities, one level up.
-    if let Some(first) = results.destination_entities.first() {
-        // `id` is a full URI, e.g. "http://id.who.int/icd/entity/257068234";
+    // Follow the first identified hit's parent entities, one level up.
+    if let Some(uri) = results
+        .destination_entities
+        .iter()
+        .find_map(|hit| hit.id.as_deref())
+    {
+        // `id` is a full URI, e.g. "http://id.who.int/icd/entity/900000003";
         // entity() expects only the trailing numeric foundation ID.
-        let foundation_id = first.id.rsplit('/').next().unwrap_or(&first.id);
+        let foundation_id = uri.rsplit('/').next().unwrap_or(uri);
         let entity = client.entity(foundation_id).await?;
         println!(
             "\n{} has {} parent(s):",
@@ -50,7 +61,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         for parent_uri in &entity.parent {
             // Foundation URIs are full entity() calls, e.g.
-            // "http://id.who.int/icd/entity/257068234" -> the trailing
+            // "http://id.who.int/icd/entity/900000003" -> the trailing
             // numeric ID is what entity() expects.
             if let Some(id) = parent_uri.rsplit('/').next() {
                 let parent = client.entity(id).await?;

@@ -7,9 +7,9 @@
 
 use who_fic_linearization::{LinearizationError, LinearizationReader};
 
-const ICF_HEADER: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:2026 Apr 15 - 14:33 UTC";
+pub(super) const ICF_HEADER: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:2026 Apr 15 - 14:33 UTC";
 
-const MMS_HEADER: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\tVersion:2026 Apr 15 - 14:33 UTC";
+pub(super) const MMS_HEADER: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\tVersion:2026 Apr 15 - 14:33 UTC";
 
 /// Invented ICF chapter row (`ClassKind` = `chapter`), in the
 /// shape of `LinearizationMiniOutput-ICF-en.txt`.
@@ -40,6 +40,10 @@ const MMS_RESIDUAL_ROW: &str = "\thttp://id.who.int/icd/release/11/beta/mms/9000
 /// (13-column header, identical shape to ICF).
 const ICHI_ROW: &str = "http://id.who.int/icd/entity/900000007\thttp://id.who.int/icd/release/11/beta/ichi/900000007\t??.BA.BH\t\t\"- - - - - Example intervention (proposed)\"\tcategory\t1\tFalse\tTrue\t\t\"=hyperlink(\"\"https://icd.who.int/dev11/l-ichi/en#/http%3A%2F%2Fid.who.int%2Ficd%2Fentity%2F900000007\"\",\"\"browser\"\")\"\tTrue\t0";
 
+#[expect(
+    clippy::expect_used,
+    reason = "RCA-EXC-5: fixture helper must fail on malformed rows"
+)]
 fn rows(header: &str, data_lines: &[&str]) -> Vec<who_fic_linearization::LinearizationRow> {
     let mut tsv = String::from(header);
     tsv.push('\n');
@@ -132,7 +136,7 @@ fn short_line_missing_trailing_columns_defaults_to_none() {
     // The line ends right after `noOfNonResidualChildren`; every MMS-only
     // trailing column is missing outright, not present-but-empty.
     assert_eq!(row.primary_tabulation(), None);
-    assert_eq!(row.groupings(), &[] as &[String]);
+    assert!(row.groupings().is_empty());
 }
 
 #[test]
@@ -144,13 +148,13 @@ fn mms_row_with_grouping_columns_present() {
 #[test]
 fn icf_and_ichi_rows_have_no_groupings() {
     let icf = rows(ICF_HEADER, &[ICF_CATEGORY_ROW]);
-    assert_eq!(icf[0].groupings(), &[] as &[String]);
+    assert!(icf[0].groupings().is_empty());
     assert_eq!(icf[0].primary_tabulation(), None);
 
     let ichi = rows(ICF_HEADER, &[ICHI_ROW]);
     let row = &ichi[0];
     assert_eq!(row.code(), Some("??.BA.BH"));
-    assert_eq!(row.groupings(), &[] as &[String]);
+    assert!(row.groupings().is_empty());
 }
 
 #[test]

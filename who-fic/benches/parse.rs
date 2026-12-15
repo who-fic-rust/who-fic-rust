@@ -30,6 +30,10 @@ fn parse(c: &mut Criterion) {
     group.finish();
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "RCA-SCOPE-4: fixed benchmark inputs must parse"
+)]
 fn display(c: &mut Criterion) {
     let icd11: Icd11Code = "1A00.0".parse().expect("valid ICD-11 code");
     let ichi: IchiCode = "KAB.DB.AD".parse().expect("valid ICHI code");

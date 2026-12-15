@@ -75,6 +75,8 @@ use std::fmt;
 pub struct ClamlDocument {
     pub(crate) title: Option<String>,
     pub(crate) classes: Vec<Class>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub(crate) modifiers: Vec<Modifier>,
     pub(crate) modifier_classes: Vec<ModifierClass>,
 }
 
@@ -124,6 +126,17 @@ impl ClamlDocument {
     /// The flat list of `Class` entries in document order.
     pub fn classes(&self) -> &[Class] {
         &self.classes
+    }
+
+    /// Root-level modifier definitions in document order.
+    ///
+    /// ```
+    /// use who_fic_claml::ClamlDocument;
+    /// let doc: ClamlDocument = "<ClaML><Modifier code='M'/></ClaML>".parse().unwrap();
+    /// assert_eq!(doc.modifiers()[0].code(), "M");
+    /// ```
+    pub fn modifiers(&self) -> &[Modifier] {
+        &self.modifiers
     }
 
     /// The flat list of `ModifierClass` entries in document order.
@@ -185,6 +198,8 @@ pub struct Class {
     pub(crate) kind: String,
     pub(crate) super_classes: Vec<String>,
     pub(crate) sub_classes: Vec<String>,
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub(crate) modified_by: Vec<String>,
     pub(crate) rubrics: Vec<Rubric>,
 }
 
@@ -225,13 +240,25 @@ impl Class {
         &self.sub_classes
     }
 
+    /// Modifier codes referenced by `ModifiedBy`, in document order.
+    /// This records links only. No applicability restrictions are evaluated.
+    ///
+    /// ```
+    /// use who_fic_claml::ClamlDocument;
+    /// let xml = "<ClaML><Class code='A'><ModifiedBy code='M'/></Class></ClaML>";
+    /// let doc: ClamlDocument = xml.parse().unwrap();
+    /// assert_eq!(doc.classes()[0].modified_by(), ["M"]);
+    /// ```
+    pub fn modified_by(&self) -> &[String] {
+        &self.modified_by
+    }
+
     /// This class's `Rubric` elements, in document order.
     pub fn rubrics(&self) -> &[Rubric] {
         &self.rubrics
     }
 
-    /// The text of this class's `kind="preferred"` rubric, in the given
-    /// language.
+    /// The first exact language match across all preferred rubrics.
     ///
     /// Returns `None` if there is no preferred rubric, or none of its
     /// labels match `lang`.
@@ -256,8 +283,9 @@ impl Class {
     pub fn preferred_label(&self, lang: &str) -> Option<&str> {
         self.rubrics
             .iter()
-            .find(|rubric| rubric.kind == "preferred")
-            .and_then(|rubric| rubric.labels.iter().find(|label| label.lang == lang))
+            .filter(|rubric| rubric.kind == "preferred")
+            .flat_map(|rubric| &rubric.labels)
+            .find(|label| label.lang == lang)
             .map(|label| label.text.as_str())
     }
 }
@@ -357,8 +385,7 @@ impl Label {
     }
 }
 
-/// A `ModifierClass` element: a shared subclassification scheme (e.g. a
-/// 4th- or 5th-character modifier list shared by several categories).
+/// A `ModifierClass` entry, optionally linked to a root-level modifier.
 ///
 /// Parsed into a generic form with no ICD-10-specific modifier semantics;
 /// that interpretation belongs in `who-fic-icd` if implemented.
@@ -385,12 +412,26 @@ impl Label {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ModifierClass {
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub(crate) modifier: Option<String>,
     pub(crate) code: String,
     pub(crate) rubrics: Vec<Rubric>,
     pub(crate) modifiers: Vec<Modifier>,
 }
 
 impl ModifierClass {
+    /// The referenced modifier code, if supplied.
+    ///
+    /// ```
+    /// use who_fic_claml::ClamlDocument;
+    /// let xml = "<ClaML><ModifierClass modifier='M' code='1'/></ClaML>";
+    /// let doc: ClamlDocument = xml.parse().unwrap();
+    /// assert_eq!(doc.modifier_classes()[0].modifier(), Some("M"));
+    /// ```
+    pub fn modifier(&self) -> Option<&str> {
+        self.modifier.as_deref()
+    }
+
     /// The modifier class's code, e.g. `"M1"`.
     pub fn code(&self) -> &str {
         &self.code
@@ -408,7 +449,7 @@ impl ModifierClass {
     }
 }
 
-/// A single `Modifier` entry within a [`ModifierClass`].
+/// A root-level modifier definition or a nested entry within a [`ModifierClass`].
 ///
 /// ```
 /// use who_fic_claml::ClamlDocument;
@@ -496,6 +537,16 @@ pub enum ClamlError {
         /// Byte offset into the input where parsing stopped.
         position: u64,
     },
+    /// Unexpected content before or after the root element.
+    OutsideRoot {
+        /// Byte offset of the unexpected content.
+        position: u64,
+    },
+    /// Incrementing the nesting depth would exceed the counter range.
+    DepthOverflow {
+        /// Byte offset of the opening tag.
+        position: u64,
+    },
 }
 
 impl ClamlError {
@@ -534,6 +585,12 @@ impl fmt::Display for ClamlError {
                 f,
                 "<{element}> is missing its required `{attribute}` attribute (near byte {position})"
             ),
+            ClamlError::OutsideRoot { position } => {
+                write!(f, "unexpected content outside the root at byte {position}")
+            }
+            ClamlError::DepthOverflow { position } => {
+                write!(f, "cannot increment XML nesting depth at byte {position}")
+            }
             ClamlError::UnexpectedEof { element, position } => write!(
                 f,
                 "unexpected end of document inside <{element}> (near byte {position})"
@@ -546,7 +603,10 @@ impl std::error::Error for ClamlError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             ClamlError::Xml { source, .. } => Some(source),
-            ClamlError::MissingAttribute { .. } | ClamlError::UnexpectedEof { .. } => None,
+            ClamlError::MissingAttribute { .. }
+            | ClamlError::UnexpectedEof { .. }
+            | ClamlError::OutsideRoot { .. }
+            | ClamlError::DepthOverflow { .. } => None,
         }
     }
 }

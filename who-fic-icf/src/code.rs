@@ -39,6 +39,8 @@ use std::str::FromStr;
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct IcfCode {
     code: String,
+    component: Component,
+    level: Level,
 }
 
 impl IcfCode {
@@ -70,13 +72,7 @@ impl IcfCode {
     /// );
     /// ```
     pub fn component(&self) -> Component {
-        let first = self.code.chars().next().expect("IcfCode is never empty");
-        Component::try_from(first).expect("IcfCode always starts with a valid component letter")
-    }
-
-    /// The digits after the component letter.
-    fn digits(&self) -> &str {
-        &self.code[1..]
+        self.component
     }
 
     /// The hierarchy depth of this code.
@@ -93,13 +89,7 @@ impl IcfCode {
     /// assert_eq!(IcfCode::from_str("b28010").unwrap().level(), Level::FourthLevel);
     /// ```
     pub fn level(&self) -> Level {
-        match self.digits().len() {
-            1 => Level::Chapter,
-            3 => Level::SecondLevel,
-            4 => Level::ThirdLevel,
-            5 => Level::FourthLevel,
-            n => unreachable!("IcfCode digit count is always 1, 3, 4, or 5, got {n}"),
-        }
+        self.level
     }
 
     /// The immediate parent of this code, truncating one hierarchy level,
@@ -122,18 +112,17 @@ impl IcfCode {
     /// assert_eq!(chapter.parent(), None);
     /// ```
     pub fn parent(&self) -> Option<IcfCode> {
-        let digits = self.digits();
-        let truncated_len = match digits.len() {
-            5 => 4,
-            4 => 3,
-            3 => 1,
-            1 => return None,
-            n => unreachable!("IcfCode digit count is always 1, 3, 4, or 5, got {n}"),
+        let (len, level) = match self.level {
+            Level::FourthLevel => (5, Level::ThirdLevel),
+            Level::ThirdLevel => (4, Level::SecondLevel),
+            Level::SecondLevel => return Some(self.chapter()),
+            Level::Chapter => return None,
         };
-        let mut code = String::with_capacity(1 + truncated_len);
-        code.push(self.component().letter());
-        code.push_str(&digits[..truncated_len]);
-        Some(IcfCode { code })
+        Some(Self {
+            code: self.code.get(..len)?.to_owned(),
+            component: self.component,
+            level,
+        })
     }
 
     /// The chapter (level 1) ancestor of this code, truncating straight to
@@ -149,10 +138,11 @@ impl IcfCode {
     /// assert_eq!(code.chapter().as_str(), "b2");
     /// ```
     pub fn chapter(&self) -> IcfCode {
-        let mut code = String::with_capacity(2);
-        code.push(self.component().letter());
-        code.push(self.digits().chars().next().expect("digits is never empty"));
-        IcfCode { code }
+        Self {
+            code: self.code.chars().take(2).collect(),
+            component: self.component,
+            level: Level::Chapter,
+        }
     }
 
     /// Whether `self` is a (possibly indirect) ancestor of `other` in the
@@ -233,42 +223,30 @@ impl FromStr for IcfCode {
     /// );
     /// ```
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if s.is_empty() {
-            return Err(IcfParseError::Empty);
-        }
-        let first = s.chars().next().unwrap();
-        let component =
-            Component::try_from(first).map_err(|_| IcfParseError::InvalidCharacter {
-                position: 0,
-                found: first,
-            })?;
-        // The component letter is always a single-byte ASCII character.
-        let rest = &s[1..];
-        if rest.is_empty() {
-            return Err(IcfParseError::InvalidLength {
-                expected: "1, 3, 4, or 5 digits after the component letter",
-                found: 0,
-            });
-        }
-        for (i, c) in rest.chars().enumerate() {
-            if !c.is_ascii_digit() {
-                return Err(IcfParseError::InvalidCharacter {
-                    position: i + 1,
-                    found: c,
-                });
+        let mut chars = s.chars();
+        let component = Component::try_from(chars.next().ok_or(IcfParseError::Empty)?)?;
+        for (position, found) in s.chars().enumerate().skip(1) {
+            if !found.is_ascii_digit() {
+                return Err(IcfParseError::InvalidCharacter { position, found });
             }
         }
-        let digit_count = rest.chars().count();
-        if !matches!(digit_count, 1 | 3 | 4 | 5) {
-            return Err(IcfParseError::InvalidLength {
-                expected: "1, 3, 4, or 5 digits after the component letter",
-                found: digit_count,
-            });
-        }
-        let mut code = String::with_capacity(1 + digit_count);
-        code.push(component.letter());
-        code.push_str(rest);
-        Ok(IcfCode { code })
+        let level = match chars.as_str().len() {
+            1 => Level::Chapter,
+            3 => Level::SecondLevel,
+            4 => Level::ThirdLevel,
+            5 => Level::FourthLevel,
+            found => {
+                return Err(IcfParseError::InvalidLength {
+                    expected: "1, 3, 4, or 5 digits after the component letter",
+                    found,
+                });
+            }
+        };
+        Ok(Self {
+            code: s.to_ascii_lowercase(),
+            component,
+            level,
+        })
     }
 }
 

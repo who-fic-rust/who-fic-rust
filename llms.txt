@@ -10,9 +10,9 @@ Licensed under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-o
 - [who-fic-icd](https://docs.rs/who-fic-icd): ICD-10 and ICD-11 code types (modules icd10, icd11), clusters, optional data-loading indexes. Install: `who-fic-icd = "0.5"`
 - [who-fic-icf](https://docs.rs/who-fic-icf): ICF code types, components, qualifiers. Install: `who-fic-icf = "0.5"`
 - [who-fic-ichi](https://docs.rs/who-fic-ichi): ICHI code types: Target.Action.Means axes and extension codes. Install: `who-fic-ichi = "0.5"`
-- [who-fic-linearization](https://docs.rs/who-fic-linearization): Parser for WHO's tab-separated linearization export (ICD-11, ICF, ICHI). Install: `who-fic-linearization = "0.3"`
-- [who-fic-claml](https://docs.rs/who-fic-claml): Parser for ClaML XML (ICD-10). Install: `who-fic-claml = "0.2"`
-- [who-fic-icd-api](https://docs.rs/who-fic-icd-api): Async client for the live WHO ICD-API (OAuth2, TLS via rustls + aws-lc-rs). Install: `who-fic-icd-api = "0.2"`
+- [who-fic-linearization](https://docs.rs/who-fic-linearization): Parser for WHO's tab-separated linearization export (ICD-11, ICF, ICHI). Install: `who-fic-linearization = "0.4"`
+- [who-fic-claml](https://docs.rs/who-fic-claml): Parser for ClaML XML (ICD-10). Install: `who-fic-claml = "0.3"`
+- [who-fic-icd-api](https://docs.rs/who-fic-icd-api): Async client for the live WHO ICD-API (OAuth2, TLS via rustls + aws-lc-rs). Install: `who-fic-icd-api = "0.3"`
 
 ## Docs
 

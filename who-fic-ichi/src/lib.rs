@@ -4,7 +4,7 @@
 //! Part of the WHO Family of International Classifications (FIC).
 //! See <https://www.who.int/standards/classifications/international-classification-of-health-interventions>.
 //!
-//! **Stability note:** ICHI's latest public release is a **beta (Beta-3)**.
+//! **Stability note:** The parser targets ICHI Beta-3.
 //! Its axis architecture (Target / Action / Means) is stable, but code
 //! details may change before final adoption. Enums in this crate that
 //! mirror WHO value sets ([`Section`], [`Axis`]) are `#[non_exhaustive]`
@@ -19,9 +19,8 @@
 //!   independent value sets), not just internal fields of [`IchiCode`].
 //! - [`IchiCode`] — the composed `TARGET.ACTION.MEANS` intervention code
 //!   (e.g. `KAB.DB.AD`).
-//! - [`Section`] — the best-effort grouping of a code's target into "body
-//!   systems & functions" / "activities & participation domains" /
-//!   "environment" (see that type's docs for important caveats).
+//! - [`Section`] — the four sections in the October 2025 ICHI Reference
+//!   Guide. Section lookup by target remains unavailable.
 //! - [`Axis`], [`IchiParseError`] — error reporting: which axis of a
 //!   dotted code failed to parse, and why.
 //! - [`extension`] — a documentation-only module sketching ICHI's

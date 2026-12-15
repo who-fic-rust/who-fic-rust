@@ -19,7 +19,7 @@ who-fic-icd            (also exports const CLASSIFICATION: &str = "ICD")
 └── icd11   module: Icd11Code, Icd11Chapter, ExtensionCode, Cluster,
     │       ClusterStem, Icd11ParseError
     └── linearization   feature-gated: Icd11LinearizationIndex,
-                        Icd11ClassEntry, Icd11LinearizationError
+                        Icd11ClassEntry, Icd11LinearizationError, IndexIssue
 ```
 
 If a revision's scope grows substantially (data loaders, per-revision
@@ -56,7 +56,11 @@ subdivision = 1*2( digit / letter )         ; commonly one digit, e.g. "I63.9"
 
 `#[non_exhaustive]` enum of the 22 chapters (I–XXII), with
 `Icd10Chapter::from_category(&str) -> Option<Icd10Chapter>` as the
-standalone range lookup behind `Icd10Code::chapter()`. Mapping from code
+standalone range lookup behind `Icd10Code::chapter()`. The internal
+ordinal is an exact `u32` category index (A00 = 0 through Z99 = 2599).
+Invalid or missing categories and failed checked operations return
+`None`, with no rounding or fallback. Parsing rejects lengths outside
+3–6 characters before validating the category. Mapping from code
 to chapter follows the official category ranges (chapter I is `A00–B99`,
 chapter II `C00–D48`, etc. — note chapters are *not* aligned to single
 letters; e.g. `D50` is chapter III, `H00` vs `H60` split chapters
@@ -131,10 +135,15 @@ has this shape. `Icd11Code::from_str` rejects `X`-prefixed input and
 `ExtensionCode::from_str` requires it; both check the prefix first, so the
 error is `InvalidStructure` regardless of the rest of the input.
 
+After the prefix check, length is measured in Unicode scalar values.
+Reject lengths outside 4–7 for stems and 4–6 for extensions with
+`InvalidLength { found }` before allocating canonical strings (RCA-LEN-4).
+Only ASCII characters pass validation. Positions count from zero.
+
 Compatibility (0.5.1): before 0.5.1 extension codes used the stem grammar,
 so dotted strings such as `XA00.6` parsed and flat 5–6 character codes
 such as `XA9HN5` did not. Dotted extension strings are now rejected
-(`InvalidCharacter` at the `.`), because WHO publishes none.
+(`InvalidCharacter` at the `.` for lengths 4–6), because WHO publishes none.
 `ExtensionCode::stem()` and `subdivision()` are deprecated: `stem()`
 returns the whole code and `subdivision()` always returns `None`. Use
 `as_str()`.
@@ -193,12 +202,18 @@ section only covers what's specific to ICD.
   Icd10ClamlError>` builds the index, skipping non-ICD-10-shaped classes
   (chapter/block entries whose `code` is a range like `"A00-A09"`, which
   don't parse as `Icd10Code`) rather than erroring.
+  `from_document_in_language(&ClamlDocument, &str)` has the same return
+  type and selects the first exact preferred label in document order.
+  `from_document` delegates with `"en"`. A missing translation returns
+  `Some("")` from `title`, just like an empty label. A missing code returns
+  `None`. No other language is substituted.
 - **`linearization` feature** (module `icd11::linearization`, depends on
   [`who-fic-linearization`](who-fic-linearization.md)): adapts
   `LinearizationRow`s from the MMS export into a lookup from `Icd11Code` to
   title, residual status, chapter number, and — since MMS rows carry
   `Grouping1`–`5` — its block-grouping path (`Icd11ClassEntry::groupings()`;
-  the entry also carries `class_kind()`).
+  the entry also carries `class_kind()`). Each of the six entry accessors
+  has a runnable rustdoc example using synthetic data.
   `Icd11LinearizationIndex::from_rows(impl Iterator<Item =
   Result<LinearizationRow, LinearizationError>>) -> Result<Self,
   Icd11LinearizationError>`.
@@ -206,6 +221,9 @@ section only covers what's specific to ICD.
 Both indexes are read-only, in-memory lookups built once from a
 user-supplied export; they are not live queries against WHO's API — for
 that, see [`who-fic-icd-api`](who-fic-icd-api.md).
+
+The TSV index also provides `from_rows_checked(rows, report)` and its
+module re-exports `IndexIssue`. See [the shared import policy](architecture.md#data-loading-index-conventions).
 
 ## `serde`
 

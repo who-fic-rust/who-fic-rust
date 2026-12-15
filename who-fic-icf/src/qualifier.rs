@@ -126,11 +126,8 @@ impl FromStr for Qualifier {
     /// assert_eq!(Qualifier::from_str("9").unwrap(), Qualifier::NotApplicable);
     /// ```
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        if s.is_empty() {
-            return Err(IcfParseError::Empty);
-        }
         let mut chars = s.chars();
-        let c = chars.next().unwrap();
+        let c = chars.next().ok_or(IcfParseError::Empty)?;
         if chars.next().is_some() {
             return Err(IcfParseError::InvalidLength {
                 expected: "1 digit",
@@ -158,6 +155,74 @@ impl TryFrom<&str> for Qualifier {
     }
 }
 
+// Keep the two directions of each digit mapping together.
+macro_rules! structure_scale {
+    ($(#[$meta:meta])* $name:ident { $($digit:literal => $variant:ident),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+        pub enum $name {
+            $(#[doc = concat!("Digit `", stringify!($digit), "`.")]
+              $variant,)+
+        }
+
+        impl $name {
+            /// The numeric digit used in a qualified body structure code.
+            pub fn as_digit(&self) -> u8 {
+                match self {
+                    $(Self::$variant => $digit,)+
+                }
+            }
+        }
+
+        impl TryFrom<char> for $name {
+            type Error = IcfParseError;
+
+            fn try_from(found: char) -> Result<Self, Self::Error> {
+                match found.to_digit(10) {
+                    $(Some($digit) => Ok(Self::$variant),)+
+                    _ => Err(IcfParseError::InvalidCharacter { position: 0, found }),
+                }
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.as_digit().fmt(f)
+            }
+        }
+    };
+}
+
+structure_scale! {
+    /// Nature of the change, the second body structure qualifier.
+    ///
+    /// ```
+    /// use who_fic_icf::StructureNature;
+    /// assert_eq!(StructureNature::try_from('5').unwrap(), StructureNature::Discontinuity);
+    /// assert_eq!(StructureNature::Discontinuity.as_digit(), 5);
+    /// ```
+    StructureNature {
+        0 => NoChange, 1 => TotalAbsence, 2 => PartialAbsence, 3 => AdditionalPart,
+        4 => AberrantDimensions, 5 => Discontinuity, 6 => DeviatingPosition,
+        7 => QualitativeChange, 8 => NotSpecified, 9 => NotApplicable,
+    }
+}
+
+structure_scale! {
+    /// Location of the change, the third body structure qualifier.
+    ///
+    /// ```
+    /// use who_fic_icf::StructureLocation;
+    /// assert_eq!(StructureLocation::try_from('7').unwrap(), StructureLocation::Distal);
+    /// assert_eq!(StructureLocation::Distal.as_digit(), 7);
+    /// ```
+    StructureLocation {
+        0 => MultipleRegions, 1 => Right, 2 => Left, 3 => BothSides, 4 => Front,
+        5 => Back, 6 => Proximal, 7 => Distal, 8 => NotSpecified, 9 => NotApplicable,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,7 +240,7 @@ mod tests {
         ];
         for (digit, q) in expected {
             assert_eq!(Qualifier::try_from(digit).unwrap(), q);
-            assert_eq!(q.as_digit(), digit.to_digit(10).unwrap() as u8);
+            assert_eq!(u32::from(q.as_digit()), digit.to_digit(10).unwrap());
             assert_eq!(q.to_string(), digit.to_string());
         }
     }

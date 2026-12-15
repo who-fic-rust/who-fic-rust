@@ -2,18 +2,15 @@
 
 An async client for the **WHO ICD-API** (`id.who.int`), the live web
 service WHO runs for looking up and searching ICD-10 and ICD-11 entities.
-Unlike every other crate in this workspace, this crate makes network calls
-— it is the one place credentials are required, and the one place a
-non-syntax existence/content question ("what is entity X actually called")
-can be answered, because the answer comes from WHO's own servers rather
-than data this repository would have to vendor.
+This is the only workspace crate making network calls. It also supports
+[local deployments](https://icd.who.int/docs/icd-api/ICDAPI-LocalDeployment/).
 
 Depends on [`who-fic-icd`](who-fic-icd.md) for `Icd10Code`/`Icd11Code` (not
 optional — this crate's whole purpose is being their live-data companion).
 
 ## Licensing / operational note
 
-The user supplies their own WHO ICD-API credentials (registered at
+For hosted access the user supplies their own WHO ICD-API credentials (registered at
 `icd.who.int/icdapi`, free registration, subject to WHO's terms and rate
 limits). This crate is a thin, honest wrapper around WHO's REST API; it
 does not cache, redistribute, or bundle any response content beyond a
@@ -26,7 +23,18 @@ spec backing `https://id.who.int/swagger/index.html`, linked from the
 ICD-API v2 docs as "the API-Reference"). Endpoint paths and parameters
 below are taken directly from that spec, not guessed.
 
-### Authentication
+### Local deployment
+
+`IcdApiClient::local(api_base_url: impl Into<String>) -> IcdApiClientBuilder`
+explicitly selects unauthenticated mode. Requests use the deployment base
+including any path prefix. No credentials, token requests, or bearer
+headers are added, even if `token_url` is set. Callers supplying a custom
+HTTP client control its own default headers. Keep canonical WHO response
+URIs unchanged. All paths, language and version headers, decoding and
+errors are shared with hosted mode. Overriding the hosted builder's base
+URL alone still requires OAuth2.
+
+### Hosted authentication
 
 - Token endpoint: `POST https://icdaccessmanagement.who.int/connect/token`
 - Body (`application/x-www-form-urlencoded`): `grant_type=client_credentials`,
@@ -39,7 +47,7 @@ below are taken directly from that spec, not guessed.
 
 ### Required headers on every API request
 
-- `Authorization: Bearer <token>`
+- `Authorization: Bearer <token>` (hosted only)
 - `Accept: application/json` (WHO also accepts `application/ld+json`; this
   crate always sends `application/json`)
 - `API-Version: v2`
@@ -80,43 +88,35 @@ the bare `/icd/release/11/{linearizationname}` (no releaseId) variants, and
 `POST` search (only `GET` search is implemented; the WHO docs note `POST`
 exists only as a workaround for URLs longer than the 2KB `GET` limit).
 
-### Response shapes (WHO's swagger spec does not formally document response
-bodies — these are the documented JSON-LD field names from WHO's ICD
-Schema and API docs; **parse permissively**: unknown fields ignored,
-documented-but-possibly-absent fields optional, never fail deserialization
-on an unrecognized field)
+### Response shapes
 
-`Entity` (foundation or linearization entity response):
-- `@id` (URI, string)
-- `title` — `{ "@language": str, "@value": str }`
-- `definition` — same shape, optional
-- `parent` — array of parent URIs (strings)
-- `child` — array of child URIs (strings)
-- `browserUrl` — string, optional
-- `code` — string, present on linearization entities, absent on pure
-  foundation entities
+Checked against the [WHO OpenAPI v2 schemas](https://id.who.int/swagger/v2/swagger.json)
+on 2026-12-15. The client decodes a subset of the fields and ignores
+unknown properties. Missing and null lists of children, parents, search
+hits or suggestions produce empty vectors. Invalid list members fail
+decoding. Response types implement `Deserialize` only.
 
-`CodeInfo` (from `codeinfo/{code}`):
-- `@id` (URI, string)
-- `code` — the code that was looked up
-- `stemId` — URI of the stem entity, optional (absent for a bare
-  non-clustered code where `@id` already is the stem)
-- `stemCode` — the stem portion of the code, optional
-- other axis fields (`laterality`, `specificAnatomy`, etc.) — WHO's
-  postcoordination axis names are open-ended (defined per-classification,
-  not a fixed set), so model this as an open map (`HashMap<String,
-  Vec<String>>` of axis-name → value-URI-list) rather than named fields,
-  after extracting the known fixed fields (`@id`/`code`/`stemId`/`stemCode`)
-
-`SearchResults` (from both search endpoints): `error: bool` +
-`errorMessage` (WHO reports some failures in-band in a 200 body), `words`,
-and `destinationEntities: Vec<SearchResultEntity>`, where
-`SearchResultEntity` carries `id` (accepting `@id` as an alias), `title`,
-`score`, `stemId`, and `chapter`. Language-tagged strings deserialize via
-a shared `LangString` (`@language`/`@value`). All response types are
-`Deserialize`-only (nothing in this crate serializes responses back out),
-and `Icd10Entity` is a type alias for `Entity` — the ICD-10 endpoint
-returns the same shape, the alias just keeps signatures self-describing.
+- `Entity` (FoundationEntity or LinearizationEntity) requires the JSON-LD
+  `@id` URI and `title`. `definition`, `browserUrl` and `code` are optional.
+  `title` and `definition` use `LangString` (`@language`, `@value`).
+  `parent` and `child` are lists of URI strings.
+- `Icd10Entity` (ICD10Entity) is a separate type. Its `parent` is
+  `Option<String>`, a single URI or absent/null. Its `@id` is optional.
+  Other modeled fields match `Entity`.
+- `CodeInfo` requires the resolved `code`. The JSON-LD `@id` is optional,
+  as are `stemId` and `stemCode`. Additional arrays of strings outside JSON-LD metadata are axes
+  (`HashMap<String, Vec<String>>`). Null axes are absent. A caller can
+  pass a formatted `Cluster` to `code_info` for a named MMS release.
+  Offline validation would require that release's stem-to-axis bindings,
+  allowed value sets, cardinalities and combination rules.
+- `SearchResults` (ISearchResult) retains `error` (absent means false) and
+  optional `errorMessage`. The search example reports in-band errors before
+  counting hits. `words` is a `Vec<GuessWord>` with optional `label` and
+  boolean `dontChangeResult` (absent means false).
+  `destinationEntities` is a `Vec<SearchResultEntity>` (ISimpleEntity)
+  with optional `id` (alias `@id`), `title`, `score`, `stemId` and `chapter`.
+  Score is a finite, unitless JSON number decoded to nearest `f64`,
+  absent/null when unknown. Invalid or overflowing scores fail decoding.
 
 ## Design
 
@@ -126,6 +126,7 @@ returns the same shape, the alias just keeps signatures self-describing.
 pub struct IcdApiClient { /* ... */ }
 
 impl IcdApiClient {
+    pub fn local(api_base_url: impl Into<String>) -> IcdApiClientBuilder;
     pub fn builder(client_id: impl Into<String>, client_secret: impl Into<String>)
         -> IcdApiClientBuilder;
 
@@ -174,15 +175,31 @@ No blocking/sync API — async only, via `reqwest`, matching modern Rust
 HTTP client conventions. The crate does not bundle a Tokio runtime; callers
 supply their own (standard practice for async libraries).
 
+### Bounded responses (API-1)
+
+The client buffers up to 8 MiB for each API response (including errors)
+and 64 KiB for each successful token response. These are client resource
+limits. Count actual bytes as chunks arrive, independent of Content-Length.
+The count is exact from zero through the inclusive limit (`usize` buffer
+length). Overflow or excess fails with `ResponseTooLarge { limit }` for
+API responses and `Auth` for token responses. A failed reservation returns
+`ResponseAllocation` or `Auth`. No truncation or fallback. Discard failed
+token responses without reading the body. Error `Display` and `Debug`
+omit bodies, URLs and decoder input. The caller can inspect a bounded
+`Status.body` or the original `Decode` source explicitly.
+
 ### Token management
 
 The client caches its OAuth2 access token in memory behind a
 `tokio::sync::Mutex` held *across* the refresh fetch — so concurrent
 requests never each fetch a fresh token, at the accepted cost that all
 requests briefly serialize behind an in-flight refresh — and
-transparently refetches once expired (tracking `expires_in` against a
-captured timestamp, refreshing 60 seconds before actual expiry). Token
-fetch failures surface as `IcdApiError::Auth` — including non-2xx
+transparently refetches once expired (tracking `expires_in` against the
+start of the token request, refreshing 60 seconds before actual expiry). Token
+lifetimes are required whole seconds (`u64`). A lifetime below the
+60-second margin has zero usable cache duration because refresh is already
+due. Malformed values and unrepresentable expiry instants fail with
+`Auth`, without rounding or replacing the value. Token fetch failures surface as `IcdApiError::Auth` — including non-2xx
 *token-endpoint* responses and malformed token JSON, which map to `Auth`,
 not `Status`/`Decode` (those two describe API-endpoint responses only).
 

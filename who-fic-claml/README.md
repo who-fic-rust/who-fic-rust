@@ -23,30 +23,33 @@ classification content.
 
 ```toml
 [dependencies]
-who-fic-claml = "0.2"
+who-fic-claml = "0.3"
 ```
 
 ## Example
 
 ```rust
-use who_fic_claml::ClamlDocument;
-use std::str::FromStr;
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    use who_fic_claml::ClamlDocument;
+    use std::str::FromStr;
 
-let xml = r#"
-<ClaML version="2.0">
-  <Class code="A00" kind="category">
-    <SuperClass code="A00-A09"/>
-    <Rubric kind="preferred">
-      <Label xml:lang="en">Example category</Label>
-    </Rubric>
-  </Class>
-</ClaML>
-"#;
+    let xml = r#"
+    <ClaML version="2.0">
+      <Class code="A00" kind="category">
+        <SuperClass code="A00-A09"/>
+        <Rubric kind="preferred">
+          <Label xml:lang="en">Example category</Label>
+        </Rubric>
+      </Class>
+    </ClaML>
+    "#;
 
-let doc = ClamlDocument::from_str(xml).unwrap();
-let class = &doc.classes()[0];
-assert_eq!(class.code(), "A00");
-assert_eq!(class.preferred_label("en"), Some("Example category"));
+    let doc = ClamlDocument::from_str(xml)?;
+    let class = doc.classes().first().ok_or("missing class")?;
+    assert_eq!(class.code(), "A00");
+    assert_eq!(class.preferred_label("en"), Some("Example category"));
+    Ok(())
+}
 ```
 
 More runnable examples in [`examples/`](examples): `walk_hierarchy.rs`

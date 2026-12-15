@@ -31,7 +31,7 @@ const TOKEN_SAFETY_MARGIN: Duration = Duration::from_secs(60);
 fn token_expiry(now: Instant, expires_in_secs: u64) -> Result<Instant, IcdApiError> {
     let usable = Duration::from_secs(expires_in_secs)
         .checked_sub(TOKEN_SAFETY_MARGIN)
-        .unwrap_or(Duration::ZERO);
+        .unwrap_or(Duration::ZERO); // Token management: already inside the margin.
     now.checked_add(usable)
         .ok_or_else(|| IcdApiError::Auth("token response expires_in is out of range".to_string()))
 }
@@ -44,7 +44,7 @@ fn token_expiry(now: Instant, expires_in_secs: u64) -> Result<Instant, IcdApiErr
 /// see `specs/who-fic-icd-api.md` for the full list and rationale for what
 /// is out of scope.
 ///
-/// Construct one via [`IcdApiClient::builder`]. Cheap to clone-by-reference
+/// Use [`IcdApiClient::builder`] for hosted access or [`IcdApiClient::local`] for local access. Cheap to clone-by-reference
 /// (methods take `&self`); wrap in an `Arc` to share across tasks if
 /// needed.
 ///
@@ -66,17 +66,21 @@ fn token_expiry(now: Instant, expires_in_secs: u64) -> Result<Instant, IcdApiErr
 ///
 /// // Resolve an ICD-11 MMS code to its entity and postcoordination axes.
 /// let info = client.code_info("2024-01", "mms", "1A00").await?;
-/// println!("{}", info.id);
+/// println!("{:?}", info.id);
 /// # Ok(())
 /// # }
 /// ```
 pub struct IcdApiClient {
     http: reqwest::Client,
-    token_url: String,
     api_base_url: String,
+    language: String,
+    oauth: Option<OAuth>,
+}
+
+struct OAuth {
+    token_url: String,
     client_id: String,
     client_secret: String,
-    language: String,
     token: Mutex<Option<CachedToken>>,
 }
 
@@ -92,6 +96,22 @@ struct TokenResponse {
 }
 
 impl IcdApiClient {
+    /// Builds a client for a local WHO ICD-API deployment without OAuth2.
+    /// Supply the base URL before the `/icd` path.
+    ///
+    /// ```
+    /// use who_fic_icd_api::IcdApiClient;
+    /// let client = IcdApiClient::local("http://localhost:8080").language("fr").build();
+    /// ```
+    pub fn local(api_base_url: impl Into<String>) -> IcdApiClientBuilder {
+        IcdApiClientBuilder {
+            oauth: None,
+            language: DEFAULT_LANGUAGE.to_string(),
+            api_base_url: api_base_url.into(),
+            http_client: None,
+        }
+    }
+
     /// Starts building an [`IcdApiClient`] for the given OAuth2
     /// client-credentials (registered at <https://icd.who.int/icdapi>).
     ///
@@ -105,10 +125,13 @@ impl IcdApiClient {
         client_secret: impl Into<String>,
     ) -> IcdApiClientBuilder {
         IcdApiClientBuilder {
-            client_id: client_id.into(),
-            client_secret: client_secret.into(),
+            oauth: Some(OAuth {
+                client_id: client_id.into(),
+                client_secret: client_secret.into(),
+                token_url: DEFAULT_TOKEN_URL.to_string(),
+                token: Mutex::new(None),
+            }),
             language: DEFAULT_LANGUAGE.to_string(),
-            token_url: DEFAULT_TOKEN_URL.to_string(),
             api_base_url: DEFAULT_API_BASE_URL.to_string(),
             http_client: None,
         }
@@ -241,14 +264,14 @@ impl IcdApiClient {
         self.icd10_category(release_id, code.as_str()).await
     }
 
-    /// Performs an authenticated `GET` against `url`, decoding a
+    /// Performs a `GET` against `url`, decoding a
     /// successful response as `T`.
     async fn get_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, IcdApiError> {
-        let token = self.access_token().await?;
-        let response = self
-            .http
-            .get(url)
-            .bearer_auth(token)
+        let mut request = self.http.get(url);
+        if let Some(oauth) = &self.oauth {
+            request = request.bearer_auth(oauth.access_token(&self.http).await?);
+        }
+        let response = request
             .header(reqwest::header::ACCEPT, "application/json")
             .header("API-Version", API_VERSION)
             .header("Accept-Language", &self.language)
@@ -257,16 +280,39 @@ impl IcdApiClient {
             .map_err(IcdApiError::Http)?;
 
         let status = response.status();
-        let body = response.text().await.map_err(IcdApiError::Http)?;
+        let body = read_body(response, API_LIMIT).await?;
         if !status.is_success() {
             return Err(IcdApiError::Status {
                 status: status.as_u16(),
-                body,
+                body: String::from_utf8_lossy(&body).into_owned(),
             });
         }
-        serde_json::from_str(&body).map_err(IcdApiError::Decode)
+        serde_json::from_slice(&body).map_err(IcdApiError::Decode)
     }
+}
 
+// API-1: count delivered bytes even for chunked responses.
+const API_LIMIT: usize = 8 * 1024 * 1024;
+const TOKEN_LIMIT: usize = 64 * 1024;
+
+async fn read_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, IcdApiError> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(IcdApiError::Http)? {
+        if body
+            .len()
+            .checked_add(chunk.len())
+            .is_none_or(|size| size > limit)
+        {
+            return Err(IcdApiError::ResponseTooLarge { limit });
+        }
+        body.try_reserve_exact(chunk.len())
+            .map_err(|_| IcdApiError::ResponseAllocation)?;
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+impl OAuth {
     /// Returns a valid access token, using the cached one if it has not yet
     /// reached its safety-margin expiry, otherwise fetching (and caching) a
     /// fresh one.
@@ -276,7 +322,7 @@ impl IcdApiClient {
     /// request: the first caller through the lock (per expiry) fetches and
     /// caches; everyone else either finds a still-valid cached token or
     /// waits their turn.
-    async fn access_token(&self) -> Result<String, IcdApiError> {
+    async fn access_token(&self, http: &reqwest::Client) -> Result<String, IcdApiError> {
         let mut guard = self.token.lock().await;
         if let Some(cached) = guard.as_ref()
             && Instant::now() < cached.expires_at
@@ -284,8 +330,9 @@ impl IcdApiClient {
             return Ok(cached.access_token.clone());
         }
 
-        let response = self.fetch_token().await?;
-        let expires_at = token_expiry(Instant::now(), response.expires_in)?;
+        let started = Instant::now();
+        let response = self.fetch_token(http).await?;
+        let expires_at = token_expiry(started, response.expires_in)?;
         let access_token = response.access_token;
         *guard = Some(CachedToken {
             access_token: access_token.clone(),
@@ -295,7 +342,7 @@ impl IcdApiClient {
     }
 
     /// Fetches a fresh access token from the token endpoint.
-    async fn fetch_token(&self) -> Result<TokenResponse, IcdApiError> {
+    async fn fetch_token(&self, http: &reqwest::Client) -> Result<TokenResponse, IcdApiError> {
         let body = form_urlencode(&[
             ("grant_type", "client_credentials"),
             ("scope", "icdapi_access"),
@@ -303,8 +350,7 @@ impl IcdApiClient {
             ("client_secret", self.client_secret.as_str()),
         ]);
 
-        let response = self
-            .http
+        let response = http
             .post(&self.token_url)
             .header(
                 reqwest::header::CONTENT_TYPE,
@@ -313,36 +359,28 @@ impl IcdApiClient {
             .body(body)
             .send()
             .await
-            .map_err(|source| IcdApiError::Auth(source.to_string()))?;
+            .map_err(|_| IcdApiError::Auth("token request failed".into()))?;
 
         let status = response.status();
-        let body = response
-            .text()
-            .await
-            .map_err(|source| IcdApiError::Auth(source.to_string()))?;
         if !status.is_success() {
             return Err(IcdApiError::Auth(format!(
-                "token endpoint returned HTTP {status}: {body}"
+                "token endpoint returned HTTP {status}"
             )));
         }
-        serde_json::from_str(&body)
-            .map_err(|source| IcdApiError::Auth(format!("malformed token response: {source}")))
+        let body = read_body(response, TOKEN_LIMIT)
+            .await
+            .map_err(|err| IcdApiError::Auth(format!("token response: {err}")))?;
+        serde_json::from_slice(&body)
+            .map_err(|_| IcdApiError::Auth("malformed token response".into()))
     }
 }
 
 /// Builds an [`IcdApiClient`].
 ///
-/// Created via [`IcdApiClient::builder`]. `client_id`/`client_secret` are
-/// required and taken by `builder()` itself; everything else has a default
-/// suitable for talking to the real WHO ICD-API and is overridden only when
-/// needed — in particular, [`IcdApiClientBuilder::token_url`] and
-/// [`IcdApiClientBuilder::api_base_url`] are how tests point this client at
-/// a local mock server instead of WHO's live service.
+/// Created by [`IcdApiClient::builder`] or [`IcdApiClient::local`].
 pub struct IcdApiClientBuilder {
-    client_id: String,
-    client_secret: String,
+    oauth: Option<OAuth>,
     language: String,
-    token_url: String,
     api_base_url: String,
     http_client: Option<reqwest::Client>,
 }
@@ -363,7 +401,7 @@ impl IcdApiClientBuilder {
 
     /// Overrides the OAuth2 token endpoint URL. Defaults to WHO's real
     /// token endpoint; overriding this is how tests point the client at a
-    /// local mock server.
+    /// local mock server. Ignored in local deployment mode.
     ///
     /// ```
     /// use who_fic_icd_api::IcdApiClient;
@@ -373,7 +411,9 @@ impl IcdApiClientBuilder {
     ///     .build();
     /// ```
     pub fn token_url(mut self, token_url: impl Into<String>) -> Self {
-        self.token_url = token_url.into();
+        if let Some(oauth) = &mut self.oauth {
+            oauth.token_url = trim_trailing_slash(token_url.into());
+        }
         self
     }
 
@@ -419,12 +459,9 @@ impl IcdApiClientBuilder {
         });
         IcdApiClient {
             http,
-            token_url: trim_trailing_slash(self.token_url),
+            oauth: self.oauth,
             api_base_url: trim_trailing_slash(self.api_base_url),
-            client_id: self.client_id,
-            client_secret: self.client_secret,
             language: self.language,
-            token: Mutex::new(None),
         }
     }
 }
@@ -462,7 +499,7 @@ fn percent_encode(input: &str) -> String {
     for byte in input.bytes() {
         match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(byte as char);
+                out.push(char::from(byte));
             }
             _ => {
                 out.push('%');

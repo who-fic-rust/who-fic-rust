@@ -81,6 +81,11 @@ cargo audit                                          # cargo install cargo-audit
 cargo deny check                                     # cargo install cargo-deny if missing
 ```
 
+Pull requests additionally run
+`cargo semver-checks check-release --workspace --all-features --baseline-rev <base-sha>`
+against the PR base commit. Use `HEAD` when checking uncommitted changes
+against the current checkout.
+
 Faster local runs with cargo-nextest (optional; `.config/nextest.toml`): run
 `cargo nextest run --workspace --all-features` (or without `--all-features`,
 or with `--no-default-features`), then `cargo test --workspace --doc` because

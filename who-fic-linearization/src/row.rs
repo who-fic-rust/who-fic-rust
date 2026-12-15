@@ -4,32 +4,63 @@ use crate::scan::{self, ScanErrorKind};
 /// Which of the two known Simplified Linearization Output header shapes a
 /// [`crate::LinearizationReader`] detected.
 ///
-/// MMS (ICD-11) exports carry 5 extra `Primary tabulation` /
+/// MMS (ICD-11) exports carry 6 extra `Primary tabulation` /
 /// `Grouping1`..`Grouping5` columns that ICF and ICHI exports do not.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
     /// The 13-column layout shared by ICF and ICHI exports (and the base of
     /// the MMS layout).
     Common,
-    /// The 18-column layout used by MMS exports: the 13 common columns plus
+    /// The 19-column layout used by MMS exports: the 13 common columns plus
     /// `Primary tabulation` and `Grouping1`..`Grouping5`.
     Mms,
 }
 
 impl Layout {
-    /// Detects the layout from an already BOM-stripped header line.
-    ///
-    /// Detection is based on column *names* rather than column *count*,
-    /// since column count alone is fragile against trailing short lines;
-    /// the header line itself is always well-formed in practice.
-    pub(crate) fn detect(header_line: &str) -> Self {
-        let has_grouping_column = header_line
-            .split('\t')
-            .any(|column| column.trim().trim_matches('"') == "Grouping1");
-        if has_grouping_column {
-            Layout::Mms
+    /// Verify the positional mapping before accepting any data rows.
+    pub(crate) fn detect(header_line: &str) -> Option<Self> {
+        const COMMON: [&str; 13] = [
+            "Foundation URI",
+            "Linearization (release) URI",
+            "Code",
+            "BlockId",
+            "Title",
+            "ClassKind",
+            "DepthInKind",
+            "IsResidual",
+            "PrimaryLocation",
+            "ChapterNo",
+            "BrowserLink",
+            "isLeaf",
+            "noOfNonResidualChildren",
+        ];
+        const MMS: [&str; 6] = [
+            "Primary tabulation",
+            "Grouping1",
+            "Grouping2",
+            "Grouping3",
+            "Grouping4",
+            "Grouping5",
+        ];
+        let Ok(mut fields) = scan::split_tab_csv_line(header_line) else {
+            return None;
+        };
+        if fields
+            .last()
+            .is_some_and(|name| name.trim().starts_with("Version:"))
+        {
+            fields.pop();
+        }
+        let mut names = fields.iter().map(|name| name.trim());
+        if !names.by_ref().take(COMMON.len()).eq(COMMON) {
+            return None;
+        }
+        if names.len() == 0 {
+            Some(Layout::Common)
+        } else if names.eq(MMS) {
+            Some(Layout::Mms)
         } else {
-            Layout::Common
+            None
         }
     }
 }
@@ -348,13 +379,13 @@ mod tests {
     #[test]
     fn layout_detects_mms_from_grouping_column() {
         let header = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\tVersion:2026 Apr 15 - 14:33 UTC";
-        assert_eq!(Layout::detect(header), Layout::Mms);
+        assert_eq!(Layout::detect(header), Some(Layout::Mms));
     }
 
     #[test]
     fn layout_detects_common_without_grouping_column() {
         let header = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:2026 Apr 15 - 14:33 UTC";
-        assert_eq!(Layout::detect(header), Layout::Common);
+        assert_eq!(Layout::detect(header), Some(Layout::Common));
     }
 
     #[test]
@@ -373,7 +404,7 @@ mod tests {
         assert_eq!(row.chapter_no(), None);
         assert!(!row.is_leaf());
         assert_eq!(row.no_of_non_residual_children(), 0);
-        assert_eq!(row.groupings(), &[] as &[String]);
+        assert!(row.groupings().is_empty());
     }
 
     #[test]

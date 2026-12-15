@@ -22,7 +22,10 @@ housekeeping elements this crate does not need to model in detail —
 elements — the hierarchy is expressed by reference, not by XML nesting.
 (The parser accepts any root element name and does not model the
 `version` attribute; an empty or self-closing root yields an empty
-document, not an error.)
+document, not an error.) Only XML whitespace, comments and processing
+instructions may follow the root. Reject extra roots, non-whitespace text
+outside the root, and malformed trailers. An XML declaration and doctype
+may precede the root.
 
 ```xml
 <Class code="A00" kind="category">
@@ -62,17 +65,20 @@ document, not an error.)
   This crate should capture *any* `Rubric`/`Label` generically as
   `(kind, lang, text)` tuples rather than hard-coding the known kinds,
   since the set is classification-defined, not fixed by the format.
-- ICD-10-specific `ModifierClass`/`Modifier` elements (used for shared
-  4th/5th-character subclassification schemes) exist in the DTD; this
-  crate should parse them into a generic form (a `ModifierClass` has a
-  `code`, its own `Rubric`s, and contains `Modifier code="...">` entries
-  with their own `Rubric`s) without attempting to model ICD-10's specific
-  modifier semantics — that belongs in `who-fic-icd` if ever implemented.
+- Root-level `Modifier` definitions and `ModifierClass` entries have
+  required codes and their own rubrics. `ModifierClass@modifier` links to a
+  definition. Keep it optional for compatibility with the nested form,
+  where a `ModifierClass` contains `Modifier` entries. A class's
+  [ModifiedBy](https://repository.data2type.de/ClaML/v_2.0.0/html/ag.attlist.ModifiedBy.html)
+  elements reference definitions by required `code`. Preserve references in
+  document order, including duplicates, without resolving them or applying
+  position, variant or validity restrictions. Support both self-closing
+  elements and explicit tag pairs.
 
 ## Types
 
 - `ClamlDocument` — top-level parsed document: `title() -> Option<&str>`,
-  `classes() -> &[Class]`, `modifier_classes() -> &[ModifierClass]`; also
+  `classes() -> &[Class]`, `modifiers() -> &[Modifier]`, `modifier_classes() -> &[ModifierClass]`; also
   derives `Default` (an empty document). Parsed via `from_str` — the
   `std::str::FromStr` trait impl, so callers `use std::str::FromStr`
   (unlike `who-fic-linearization`, where `from_str` is inherent) — or
@@ -81,8 +87,8 @@ document, not an error.)
   `from_reader` is not incremental).
 - `Class` — `code() -> &str`, `kind() -> &str`, `super_classes() -> &[String]`
   (codes), `sub_classes() -> &[String]` (codes), `rubrics() -> &[Rubric]`,
-  plus a convenience `preferred_label(lang: &str) -> Option<&str>` that
-  finds the `kind="preferred"` `Rubric`'s `Label` for the given language.
+  `modified_by() -> &[String]` (modifier codes), plus a convenience `preferred_label(lang: &str) -> Option<&str>` that
+  finds the first exact language match across all preferred rubrics in document order.
 - `Rubric` — `kind() -> &str`, `labels() -> &[Label]`.
 - `Label` — `lang() -> &str` (from `xml:lang`, defaulting to `"en"` if
   absent — WHO's exports are English-only in practice), `text() -> &str`.
@@ -91,15 +97,23 @@ document, not an error.)
   concatenated text content (trimmed; unknown named entities are passed
   through verbatim as `&name;`) and does not preserve markup structure —
   a deliberate, documented simplification.
-- `ModifierClass` / `Modifier` — generic form per the format section above.
+- `ModifierClass` / `Modifier` — both expose `code()` and `rubrics()`.
+  `ModifierClass::modifier() -> Option<&str>` returns the link.
+  `ModifierClass::modifiers() -> &[Modifier]` retains nested entries.
 - `ClamlError` (`#[non_exhaustive]`, `Debug + Clone`, `std::error::Error +
   Display`; no `PartialEq`, since `quick_xml::Error` has none) — variants
   `Xml { source, position }`, `MissingAttribute { element, attribute,
-  position }`, `UnexpectedEof { element, position }`; positions are byte
+  position }`, `UnexpectedEof { element, position }`,
+  `OutsideRoot { position }` and `DepthOverflow { position }`; positions are byte
   offsets from the underlying XML parser, and `Error::source` exposes the
   wrapped `quick_xml::Error`. Note this makes `quick-xml` a
   *semver-public* dependency: bumping its major version is a breaking
   change for this crate.
+
+Skipped elements and flattened labels/titles count nested open elements
+as `u32` starting at zero (RCA-DECL-1). Counts are exact and required.
+Increment overflow returns `DepthOverflow`. An end tag at zero closes
+the outer element. No fallback or rounding applies.
 
 ## Implementation note
 
@@ -115,7 +129,7 @@ parser).
 ## `serde`
 
 Optional feature; derive `Serialize`/`Deserialize` on `ClamlDocument`,
-`Class`, `Rubric`, `Label`, `ModifierClass`, `Modifier`.
+`Class`, `Rubric`, `Label`, `ModifierClass`, `Modifier`. Missing new link fields in earlier serialized documents decode as empty lists or `None`.
 
 ## Tests
 
@@ -127,4 +141,4 @@ a class with multiple `SubClass` entries, a class with more than one
 `SuperClass`, `SuperClass`/`SubClass` in start/end-tag pair form, a
 `ModifierClass`/`Modifier` pair, malformed XML (unclosed tag), a `Class`
 missing its `code` attribute. All tests are inline unit tests in
-`src/lib.rs` (no `tests/` directory; this crate has no property tests).
+`src/lib.rs` and `src/parse.rs` (no `tests/` directory; this crate has no property tests).

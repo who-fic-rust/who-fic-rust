@@ -19,7 +19,6 @@ use std::fmt;
 /// }
 /// ```
 #[non_exhaustive]
-#[derive(Debug)]
 pub enum IcdApiError {
     /// Fetching or refreshing the OAuth2 access token failed — a transport
     /// error talking to the token endpoint, a non-2xx response from it, or
@@ -40,19 +39,36 @@ pub enum IcdApiError {
     },
     /// The response body did not deserialize into the expected shape.
     Decode(serde_json::Error),
+    /// The response exceeded the configured byte limit.
+    ResponseTooLarge {
+        /// Maximum permitted response size in bytes.
+        limit: usize,
+    },
+    /// The response buffer could not be allocated.
+    ResponseAllocation,
+}
+
+// Keep diagnostic output independent of server-controlled text.
+impl fmt::Debug for IcdApiError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
+    }
 }
 
 impl fmt::Display for IcdApiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Auth(message) => write!(f, "WHO ICD-API authentication failed: {message}"),
-            Self::Http(source) => write!(f, "WHO ICD-API request failed: {source}"),
-            Self::Status { status, body } => {
-                write!(f, "WHO ICD-API returned HTTP {status}: {body}")
-            }
-            Self::Decode(source) => {
-                write!(f, "failed to decode WHO ICD-API response: {source}")
-            }
+            Self::Http(_) => f.write_str("WHO ICD-API request failed"),
+            Self::Status { status, .. } => write!(f, "WHO ICD-API returned HTTP {status}"),
+            Self::Decode(source) => write!(
+                f,
+                "failed to decode WHO ICD-API response: line {}, column {}",
+                source.line(),
+                source.column()
+            ),
+            Self::ResponseTooLarge { limit } => write!(f, "response exceeds {limit} bytes"),
+            Self::ResponseAllocation => f.write_str("cannot allocate response buffer"),
         }
     }
 }
@@ -62,7 +78,7 @@ impl std::error::Error for IcdApiError {
         match self {
             Self::Http(source) => Some(source),
             Self::Decode(source) => Some(source),
-            Self::Auth(_) | Self::Status { .. } => None,
+            _ => None,
         }
     }
 }
@@ -82,7 +98,7 @@ mod tests {
             status: 404,
             body: "gone".into(),
         };
-        assert_eq!(status.to_string(), "WHO ICD-API returned HTTP 404: gone");
+        assert_eq!(status.to_string(), "WHO ICD-API returned HTTP 404");
         assert!(status.source().is_none());
 
         let decode = IcdApiError::Decode(serde_json::from_str::<u8>("x").unwrap_err());

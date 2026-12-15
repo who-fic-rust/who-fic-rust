@@ -23,6 +23,10 @@ async fn mount_token_endpoint(server: &MockServer, expires_in: u64) {
         .await;
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "RCA-EXC-5: request recording is required by the test helper"
+)]
 async fn token_hits(server: &MockServer) -> usize {
     server
         .received_requests()
@@ -43,8 +47,8 @@ fn test_client(server: &MockServer) -> IcdApiClient {
 const FIXTURE_ENTITY: &str = r#"{
     "@id": "http://id.who.int/icd/entity/900000003",
     "title": {"@language": "en", "@value": "Example"},
-    "parent": [],
-    "child": []
+    "parent": null,
+    "child": null
 }"#;
 
 #[tokio::test]
@@ -60,6 +64,7 @@ async fn fetches_token_on_first_request() {
     let client = test_client(&server);
     let entity = client.entity("900000003").await.unwrap();
 
+    assert!(entity.parent.is_empty() && entity.child.is_empty());
     assert_eq!(entity.id, "http://id.who.int/icd/entity/900000003");
     assert_eq!(token_hits(&server).await, 1);
 }
@@ -187,6 +192,7 @@ async fn non_2xx_response_maps_to_status_error() {
     let client = test_client(&server);
     let err = client.entity("999999999").await.unwrap_err();
 
+    assert!(!format!("{err} {err:?}").contains("not found"));
     match err {
         IcdApiError::Status { status, body } => {
             assert_eq!(status, 404);
@@ -224,11 +230,12 @@ async fn token_endpoint_failure_maps_to_auth_error() {
     let client = test_client(&server);
     let err = client.entity("900000003").await.unwrap_err();
 
+    assert!(!format!("{err} {err:?}").contains("invalid_client"));
     assert!(matches!(err, IcdApiError::Auth(_)), "got {err:?}");
 }
 
 #[tokio::test]
-async fn icd10_category_uses_icd10_entity_alias() {
+async fn icd10_category_has_a_single_parent() {
     let server = MockServer::start().await;
     mount_token_endpoint(&server, 3600).await;
     Mock::given(method("GET"))
@@ -237,8 +244,8 @@ async fn icd10_category_uses_icd10_entity_alias() {
             r#"{
                 "@id": "http://id.who.int/icd/release/10/2016/A00",
                 "title": {"@language": "en", "@value": "Example category"},
-                "parent": [],
-                "child": [],
+                "parent": "urn:example:parent",
+                "child": null,
                 "code": "A00"
             }"#,
         ))
@@ -249,6 +256,8 @@ async fn icd10_category_uses_icd10_entity_alias() {
     let category = client.icd10_category("2016", "A00").await.unwrap();
 
     assert_eq!(category.code.as_deref(), Some("A00"));
+    assert_eq!(category.parent.as_deref(), Some("urn:example:parent"));
+    assert!(category.child.is_empty());
 }
 
 #[tokio::test]
@@ -269,7 +278,10 @@ async fn typed_convenience_wrappers_accept_typed_codes() {
         .await;
     Mock::given(method("GET"))
         .and(path("/icd/release/10/2016/A00"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(r#"{"title":{"@value":"Example"},"parent":null}"#),
+        )
         .mount(&server)
         .await;
 
@@ -283,10 +295,12 @@ async fn typed_convenience_wrappers_accept_typed_codes() {
         .unwrap();
     assert_eq!(info.code, "1A00");
 
-    client
+    let category = client
         .icd10_category_typed("2016", &icd10_code)
         .await
         .unwrap();
+    assert!(category.parent.is_none());
+    assert!(category.child.is_empty());
 }
 
 #[tokio::test]
@@ -297,7 +311,7 @@ async fn entity_search_hits_foundation_search_endpoint() {
         .and(path("/icd/entity/search"))
         .and(query_param("q", "cholera"))
         .respond_with(ResponseTemplate::new(200).set_body_string(
-            r#"{"destinationEntities": [{"id": "http://id.who.int/icd/entity/900000003", "title": "Example"}]}"#,
+            r#"{"words":[{"label":"example","dontChangeResult":true},{"label":null}],"destinationEntities": [{"id": "http://id.who.int/icd/entity/900000003", "title": "Example"}]}"#,
         ))
         .mount(&server)
         .await;
@@ -306,6 +320,9 @@ async fn entity_search_hits_foundation_search_endpoint() {
     let results = client.entity_search("cholera").await.unwrap();
 
     assert_eq!(results.destination_entities.len(), 1);
+    assert_eq!(results.words[0].label.as_deref(), Some("example"));
+    assert!(results.words[0].dont_change_result);
+    assert_eq!(results.words[1].label, None);
 }
 
 #[tokio::test]
@@ -315,13 +332,16 @@ async fn linearization_search_hits_linearization_search_endpoint() {
     Mock::given(method("GET"))
         .and(path("/icd/release/11/2024-01/mms/search"))
         .and(query_param("q", "cholera"))
-        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"destinationEntities": []}"#))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"error":true,"errorMessage":"Example failure","words":null,"destinationEntities":null}"#))
         .mount(&server)
         .await;
 
     let client = test_client(&server);
     let results = client.search("2024-01", "mms", "cholera").await.unwrap();
 
+    assert!(results.error);
+    assert_eq!(results.error_message.as_deref(), Some("Example failure"));
+    assert!(results.words.is_empty());
     assert!(results.destination_entities.is_empty());
 }
 
@@ -345,4 +365,138 @@ fn tls_provider_prefers_post_quantum_hybrid() {
 fn default_client_builds_with_aws_lc_rs() {
     let _client = IcdApiClient::builder("id", "secret").build();
     assert!(rustls::crypto::CryptoProvider::get_default().is_some());
+}
+
+#[tokio::test]
+async fn local_deployment_keeps_canonical_ids_and_skips_oauth() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/deployment/icd/entity/900000003"))
+        .and(header("API-Version", "v2"))
+        .and(header("Accept-Language", "fr"))
+        .and(header("Accept", "application/json"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = IcdApiClient::local(format!("{}/deployment/", server.uri()))
+        .token_url(format!("{}/connect/token", server.uri()))
+        .language("fr")
+        .build();
+    let entity = client.entity("900000003").await.unwrap();
+    assert_eq!(entity.id, "http://id.who.int/icd/entity/900000003");
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(!requests[0].headers.contains_key("authorization"));
+}
+
+#[tokio::test]
+async fn multi_stem_cluster_is_one_encoded_path_segment() {
+    use who_fic_icd::icd11::Cluster;
+
+    let server = MockServer::start().await;
+    let client = IcdApiClient::local(server.uri()).build();
+    let cluster: Cluster = "dd51&xk8g/me24.2&xt5r".parse().unwrap();
+    let encoded = "/icd/release/11/2024-01/mms/codeinfo/DD51%26XK8G%2FME24.2%26XT5R";
+    Mock::given(method("GET"))
+        .and(path(encoded))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "code": cluster.to_string(),
+            "stemCode": "DD51",
+            "laterality": ["urn:example:one"],
+            "hasManifestation": ["urn:example:two"],
+            "specificAnatomy": null
+        })))
+        .mount(&server)
+        .await;
+    let info = client
+        .code_info("2024-01", "mms", &cluster.to_string())
+        .await
+        .unwrap();
+    assert!(info.id.is_none());
+    assert_eq!(info.code, "DD51&XK8G/ME24.2&XT5R");
+    assert_eq!(info.axes["laterality"], ["urn:example:one"]);
+    assert_eq!(info.axes["hasManifestation"], ["urn:example:two"]);
+    assert!(!info.axes.contains_key("specificAnatomy"));
+    let rejected: Cluster = "DD51&XK8G/ME24.2&XA00".parse().unwrap();
+    Mock::given(method("GET"))
+        .and(path(
+            "/icd/release/11/2024-01/mms/codeinfo/DD51%26XK8G%2FME24.2%26XA00",
+        ))
+        .respond_with(ResponseTemplate::new(400))
+        .mount(&server)
+        .await;
+    assert!(matches!(
+        client
+            .code_info("2024-01", "mms", &rejected.to_string())
+            .await,
+        Err(IcdApiError::Status { status: 400, .. })
+    ));
+}
+
+#[tokio::test]
+async fn api_limit_applies_before_decoding_or_returning_error_bodies() {
+    const LIMIT: usize = 8 * 1024 * 1024;
+    let server = MockServer::start().await;
+    let client = IcdApiClient::local(server.uri()).build();
+    for (id, status, len) in [
+        ("1", 200u16, LIMIT),
+        ("2", 200, LIMIT + 1),
+        ("3", 400, LIMIT + 1),
+    ] {
+        let mut bytes = FIXTURE_ENTITY.as_bytes().to_vec();
+        bytes.resize(len, b' ');
+        Mock::given(method("GET"))
+            .and(path(format!("/icd/entity/{id}")))
+            .respond_with(ResponseTemplate::new(status).set_body_bytes(bytes))
+            .mount(&server)
+            .await;
+        let result = client.entity(id).await;
+        if len == LIMIT {
+            assert_eq!(result.unwrap().title.value, "Example");
+        } else {
+            assert!(matches!(
+                result,
+                Err(IcdApiError::ResponseTooLarge { limit: LIMIT })
+            ));
+        }
+    }
+}
+
+#[tokio::test]
+async fn token_limit_and_invalid_token_json_do_not_disclose_credentials() {
+    for (size, message) in [
+        (65536usize, "malformed token response"),
+        (65537, "token response: response exceeds 65536 bytes"),
+    ] {
+        let server = MockServer::start().await;
+        let mut bytes = br#"{"access_token":"private","expires_in":"sensitive"}"#.to_vec();
+        bytes.resize(size, b' ');
+        Mock::given(method("POST"))
+            .and(path("/connect/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(bytes))
+            .mount(&server)
+            .await;
+        let error = test_client(&server).entity("1").await.unwrap_err();
+        assert!(matches!(&error, IcdApiError::Auth(msg) if msg == message));
+        assert!(!format!("{error} {error:?}").contains("sensitive"));
+        assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
+async fn invalid_list_members_are_decode_errors_with_private_diagnostics() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/icd/entity/search"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"words":["sensitive"]}"#))
+        .mount(&server)
+        .await;
+    let err = IcdApiClient::local(server.uri())
+        .build()
+        .entity_search("test")
+        .await
+        .unwrap_err();
+    assert!(matches!(err, IcdApiError::Decode(_)));
+    assert!(!format!("{err} {err:?}").contains("sensitive"));
 }

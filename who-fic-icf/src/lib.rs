@@ -44,7 +44,7 @@ pub use qualified::{
     ActivitiesQualifiers, BodyStructureQualifiers, EnvironmentalQualifier, QualifiedIcfCode,
     QualifierPayload,
 };
-pub use qualifier::Qualifier;
+pub use qualifier::{Qualifier, StructureLocation, StructureNature};
 
 /// The classification this crate implements.
 pub const CLASSIFICATION: &str = "ICF";

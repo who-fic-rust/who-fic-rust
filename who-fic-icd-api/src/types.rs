@@ -1,15 +1,18 @@
 //! Response types returned by [`crate::IcdApiClient`].
 //!
-//! These mirror the JSON-LD field names documented in WHO's ICD Schema and
-//! API docs (see `specs/who-fic-icd-api.md`). WHO's swagger spec does not
-//! formally document response bodies, so deserialization here is
-//! deliberately permissive: unknown fields are ignored, fields that might
-//! legitimately be absent are `Option`, and nothing panics on an
-//! unrecognized shape — at worst a response fails to parse into the
-//! expected type and callers see [`crate::IcdApiError::Decode`].
+//! Modeled fields follow WHO's OpenAPI v2 schemas and JSON-LD names.
+//! Unknown fields are ignored. See `specs/who-fic-icd-api.md`.
 
 use serde::Deserialize;
 use std::collections::HashMap;
+
+fn nullable_list<'de, D, T>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_else(Vec::new))
+}
 
 /// A JSON-LD language-tagged string, e.g. `{"@language": "en", "@value":
 /// "Example category"}` — the shape WHO uses for `Entity::title` and
@@ -69,10 +72,10 @@ pub struct Entity {
     #[serde(default)]
     pub definition: Option<LangString>,
     /// URIs of this entity's parent(s).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable_list")]
     pub parent: Vec<String>,
     /// URIs of this entity's children.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "nullable_list")]
     pub child: Vec<String>,
     /// A URL to view this entity in WHO's ICD-11 browser, if present.
     #[serde(rename = "browserUrl", default)]
@@ -85,12 +88,36 @@ pub struct Entity {
 
 /// An ICD-10 category, as returned by [`crate::IcdApiClient::icd10_category`].
 ///
-/// A type alias for [`Entity`]: WHO's ICD-10 category responses share the
-/// same JSON-LD entity shape (`@id`/`title`/`definition`/`parent`/`child`/
-/// `browserUrl`/`code`) documented for ICD-11 entities — `specs/who-fic-icd-api.md`
-/// does not document a different shape for it, so this crate does not
-/// duplicate the type.
-pub type Icd10Entity = Entity;
+/// ICD-10 has at most one parent URI.
+///
+/// ```
+/// use who_fic_icd_api::Icd10Entity;
+/// let json = r#"{"title":{"@value":"Example"},"parent":"urn:example:parent","child":null}"#;
+/// let entity: Icd10Entity = serde_json::from_str(json).unwrap();
+/// assert_eq!(entity.parent.as_deref(), Some("urn:example:parent"));
+/// assert!(entity.child.is_empty());
+/// ```
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Icd10Entity {
+    /// JSON-LD identifier, when supplied.
+    #[serde(rename = "@id")]
+    pub id: Option<String>,
+    /// Category title.
+    pub title: LangString,
+    /// Optional category definition.
+    pub definition: Option<LangString>,
+    /// The parent URI, if any.
+    pub parent: Option<String>,
+    /// Child URIs in response order.
+    #[serde(default, deserialize_with = "nullable_list")]
+    pub child: Vec<String>,
+    /// Link to the category in the browser.
+    #[serde(rename = "browserUrl")]
+    pub browser_url: Option<String>,
+    /// Category code, if supplied.
+    pub code: Option<String>,
+}
 
 /// The result of resolving a classification code via
 /// [`crate::IcdApiClient::code_info`].
@@ -103,7 +130,7 @@ pub type Icd10Entity = Entity;
 ///
 /// Implements [`serde::Deserialize`] via a hand-written impl (see the
 /// `impl` block in the crate source) that extracts the known fixed fields
-/// first and folds every other top-level array-valued field into `axes`;
+/// first and folds additional non-JSON-LD arrays of strings into `axes`;
 /// non-array extra fields are ignored rather than causing a parse failure.
 ///
 /// ```
@@ -121,9 +148,8 @@ pub type Icd10Entity = Entity;
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq)]
 pub struct CodeInfo {
-    /// The URI of the resolved entity (the stem entity for a bare code, or
-    /// a synthetic cluster URI for a postcoordinated code).
-    pub id: String,
+    /// JSON-LD URI of the resolved entity, when supplied.
+    pub id: Option<String>,
     /// The code that was looked up, echoed back by WHO.
     pub code: String,
     /// The URI of the stem entity, if this code is part of a cluster.
@@ -143,48 +169,30 @@ impl<'de> Deserialize<'de> for CodeInfo {
     where
         D: serde::Deserializer<'de>,
     {
-        let value = serde_json::Value::deserialize(deserializer)?;
-        let serde_json::Value::Object(mut map) = value else {
-            return Err(serde::de::Error::custom(
-                "expected a JSON object for CodeInfo",
-            ));
-        };
-
-        let id = map
-            .remove("@id")
-            .and_then(|v| v.as_str().map(str::to_string))
-            .ok_or_else(|| serde::de::Error::missing_field("@id"))?;
-        let code = map
-            .remove("code")
-            .and_then(|v| v.as_str().map(str::to_string))
-            .ok_or_else(|| serde::de::Error::missing_field("code"))?;
-        let stem_id = map
-            .remove("stemId")
-            .and_then(|v| v.as_str().map(str::to_string));
-        let stem_code = map
-            .remove("stemCode")
-            .and_then(|v| v.as_str().map(str::to_string));
-
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Response {
+            #[serde(rename = "@id")]
+            id: Option<String>,
+            code: String,
+            stem_id: Option<String>,
+            stem_code: Option<String>,
+            #[serde(flatten)]
+            extra: HashMap<String, serde_json::Value>,
+        }
+        let response = Response::deserialize(deserializer)?;
         let mut axes = HashMap::new();
-        for (key, value) in map {
-            // Every other WHO-documented top-level field on a CodeInfo
-            // response is a postcoordination axis: an array of value URIs.
-            // Anything else (e.g. a "@context" string) is not an axis and
-            // is permissively ignored rather than causing a parse failure.
-            if let serde_json::Value::Array(items) = value {
-                let values: Vec<String> = items
-                    .into_iter()
-                    .filter_map(|item| item.as_str().map(str::to_string))
-                    .collect();
+        for (key, value) in response.extra {
+            if value.is_array() && !key.starts_with('@') {
+                let values = serde_json::from_value(value).map_err(serde::de::Error::custom)?;
                 axes.insert(key, values);
             }
         }
-
         Ok(CodeInfo {
-            id,
-            code,
-            stem_id,
-            stem_code,
+            id: response.id,
+            code: response.code,
+            stem_id: response.stem_id,
+            stem_code: response.stem_code,
             axes,
         })
     }
@@ -192,16 +200,19 @@ impl<'de> Deserialize<'de> for CodeInfo {
 
 /// One entity in a [`SearchResults::destination_entities`] list.
 ///
-/// WHO's search response shape is not part of the swagger spec's
-/// machine-checkable definitions (unlike `Entity`/`CodeInfo`); the fields
-/// here are WHO's commonly documented search-result fields. Parsed
-/// permissively, matching the rest of this module.
+/// The OpenAPI schema calls this type `ISimpleEntity`.
+///
+/// ```
+/// use who_fic_icd_api::SearchResultEntity;
+/// let hit: SearchResultEntity = serde_json::from_str(r#"{"id":null}"#).unwrap();
+/// assert!(hit.id.is_none());
+/// ```
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct SearchResultEntity {
     /// The matched entity's URI.
     #[serde(alias = "@id")]
-    pub id: String,
+    pub id: Option<String>,
     /// The matched entity's title, which WHO may include inline HTML
     /// highlighting markup around the matched term(s) in (e.g.
     /// `<em class='found'>Example category</em>`) — passed through verbatim.
@@ -218,13 +229,28 @@ pub struct SearchResultEntity {
     pub chapter: Option<String>,
 }
 
+/// A word suggestion from either search endpoint.
+///
+/// ```
+/// use who_fic_icd_api::GuessWord;
+/// let word: GuessWord = serde_json::from_str(r#"{"label":"sample","dontChangeResult":true}"#).unwrap();
+/// assert_eq!(word.label.as_deref(), Some("sample"));
+/// assert!(word.dont_change_result);
+/// ```
+#[non_exhaustive]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct GuessWord {
+    /// Suggested text, if supplied.
+    pub label: Option<String>,
+    /// The service's `dontChangeResult` flag.
+    #[serde(rename = "dontChangeResult", default)]
+    pub dont_change_result: bool,
+}
+
 /// The result of a search, as returned by
 /// [`crate::IcdApiClient::entity_search`] and [`crate::IcdApiClient::search`].
 ///
-/// See [`SearchResultEntity`] for the caveat that this shape is WHO's
-/// commonly documented search response, not part of the machine-checkable
-/// swagger spec — parsed permissively, like every other type in this
-/// module.
+/// Check [`SearchResults::error`] before consuming matches.
 ///
 /// ```
 /// use who_fic_icd_api::SearchResults;
@@ -249,9 +275,13 @@ pub struct SearchResults {
     #[serde(rename = "errorMessage", default)]
     pub error_message: Option<String>,
     /// The words WHO's search parsed out of the query, if included.
-    #[serde(default)]
-    pub words: Vec<String>,
+    #[serde(default, deserialize_with = "nullable_list")]
+    pub words: Vec<GuessWord>,
     /// The matched entities.
-    #[serde(rename = "destinationEntities", default)]
+    #[serde(
+        rename = "destinationEntities",
+        default,
+        deserialize_with = "nullable_list"
+    )]
     pub destination_entities: Vec<SearchResultEntity>,
 }

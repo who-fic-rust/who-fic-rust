@@ -11,6 +11,48 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+Planned versions are 0.5.1 for the lockstep crates, 0.4.0 for
+`who-fic-linearization` and 0.3.0 for both `who-fic-claml` and
+`who-fic-icd-api`.
+
+### Added
+
+- ICD-11, ICF and ICHI indexes offer `from_rows_checked`. Its callback
+  receives the row and an `IndexIssue` for missing, invalid or duplicate
+  codes. Both constructors keep the last entry for each canonical code.
+- `IcdApiClient::local(base_url)` builds a client for a local WHO deployment
+  without OAuth2. The lookup example accepts multi-stem clusters.
+- ClaML exposes root modifiers, modifier-class links and class references.
+  The ICD-10 index accepts a title language via `from_document_in_language`.
+  The default remains English. Missing translations yield an empty title.
+- `Section::HealthRelatedBehaviours` represents ICHI chapter 28.
+
+### Fixed
+
+- Replaced remaining ICF and ICHI adapter fixture titles in tests and
+  rustdoc with synthetic labels.
+
+### Changed (breaking)
+
+- `BodyStructureQualifiers::nature()` and `location()` now return
+  `Option<StructureNature>` and `Option<StructureLocation>`. Match the
+  new variants or call `as_digit()`. Extent still uses `Qualifier`.
+  Qualified ICF codes keep their canonical string representation.
+- `Icd10Entity` is now its own struct with optional `id` and `parent`.
+  `SearchResults::words` contains `GuessWord` objects. Read `label` and
+  `dont_change_result` from each suggestion. `SearchResultEntity::id` and
+  `CodeInfo::id` are now optional. Nullable collections decode as empty.
+- The API client stops buffering API responses above 8 MiB and token
+  responses above 64 KiB. Formatted errors omit bodies. Inspect
+  `Status.body` explicitly when required.
+- ClaML rejects additional roots and malformed trailing content.
+  Preferred label lookup searches all preferred rubrics in document order.
+- The TSV reader returns `InvalidHeader` and stops on an unsupported
+  column layout, including reordered headers.
+- TSV I/O errors report the line being read. Line counts and XML nesting
+  depth use checked increments. Code parsers avoid unchecked offsets and
+  reject overlong ICD input before allocating canonical strings.
+
 ### Changed (breaking, who-fic-icd 0.5.1)
 
 - ICD-11 grammars now follow WHO's ICD-11 Reference Guide (1.2.4.1, 2.10.2):
@@ -35,13 +77,12 @@ crates with their own independent version.
   `who-fic-linearization` 0.3.2 and `who-fic-claml` 0.2.2 replace 0.3.1 and
   0.2.1, which shipped such content. No API changes.
 
-## who-fic* [0.5.1], who-fic-linearization [0.3.1], who-fic-claml [0.2.1], who-fic-icd-api [0.2.2] - 2026-12-10
+## 2026-12-10 — partial release
 
-First crates.io release of the 0.5 line: who-fic* 0.5.0 and
-who-fic-icd-api 0.2.1 were tagged on 2026-11-24 but never reached
-crates.io (only who-fic-linearization 0.3.0 did), so 0.5.1 also carries
-0.5.0's changes below. No public API changes against the last published
-versions of who-fic-linearization, who-fic-claml and who-fic-icd-api.
+Only `who-fic-linearization` 0.3.1 and `who-fic-claml` 0.2.1 were published
+in the initial round. The classification crates and umbrella 0.5.1 and
+API client 0.2.2 were staged. The earlier 0.5.0 and API 0.2.1 tags did
+not reach crates.io.
 
 ### Changed
 

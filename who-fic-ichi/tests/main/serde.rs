@@ -75,10 +75,11 @@ fn target_deserialize_rejects_invalid() {
 
 #[test]
 fn section_and_axis_round_trip_through_json() {
-    let section = Section::Environment;
-    let json = serde_json::to_string(&section).unwrap();
-    let back: Section = serde_json::from_str(&json).unwrap();
-    assert_eq!(section, back);
+    for section in [Section::Environment, Section::HealthRelatedBehaviours] {
+        let json = serde_json::to_string(&section).unwrap();
+        let back: Section = serde_json::from_str(&json).unwrap();
+        assert_eq!(section, back);
+    }
 
     let axis = Axis::Target;
     let json = serde_json::to_string(&axis).unwrap();

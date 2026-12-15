@@ -55,3 +55,22 @@ mod scan;
 pub use error::LinearizationError;
 pub use reader::LinearizationReader;
 pub use row::LinearizationRow;
+
+/// Reasons a classification index skipped a row or replaced an entry.
+/// Adapters pass the source [`LinearizationRow`] to the callback too.
+///
+/// ```
+/// use who_fic_linearization::IndexIssue;
+/// assert_ne!(IndexIssue::MissingCode, IndexIssue::InvalidCode);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
+pub enum IndexIssue {
+    /// An uncoded row, such as a chapter or block, was skipped.
+    MissingCode,
+    /// The classification parser rejected the code and the row was skipped.
+    InvalidCode,
+    /// This row replaced an earlier entry with the same canonical code.
+    DuplicateCode,
+}

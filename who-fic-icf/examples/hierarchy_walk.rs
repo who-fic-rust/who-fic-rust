@@ -8,8 +8,8 @@
 use std::str::FromStr;
 use who_fic_icf::IcfCode;
 
-fn main() {
-    let mut current = Some(IcfCode::from_str("b28010").unwrap());
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut current = Some(IcfCode::from_str("b28010")?);
 
     while let Some(code) = current {
         println!(
@@ -23,7 +23,7 @@ fn main() {
 
     // `chapter()` jumps straight to the top without walking one level at a
     // time, and every level is its own descendant/ancestor of the chapter.
-    let leaf = IcfCode::from_str("b28010").unwrap();
+    let leaf = IcfCode::from_str("b28010")?;
     let chapter = leaf.chapter();
     assert_eq!(chapter.as_str(), "b2");
     assert!(chapter.is_ancestor_of(&leaf));
@@ -31,4 +31,5 @@ fn main() {
     assert!(!leaf.is_ancestor_of(&chapter)); // not symmetric
 
     println!("\nok");
+    Ok(())
 }

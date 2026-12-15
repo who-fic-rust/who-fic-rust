@@ -15,18 +15,19 @@
 //! use who_fic_linearization::LinearizationReader;
 //!
 //! let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-//! http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"- - Excision of brain tissue, open approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+//! http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"- - Example intervention, first approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
 //!
 //! let reader = LinearizationReader::from_str(tsv);
 //! let index = IchiLinearizationIndex::from_rows(reader).unwrap();
 //!
 //! let code: IchiCode = "IAA.BA.BB".parse().unwrap();
-//! assert_eq!(index.title(&code), Some("Excision of brain tissue, open approach"));
+//! assert_eq!(index.title(&code), Some("Example intervention, first approach"));
 //! ```
 
 use std::collections::BTreeMap;
 use std::fmt;
 
+pub use who_fic_linearization::IndexIssue;
 use who_fic_linearization::{LinearizationError, LinearizationRow};
 
 use crate::IchiCode;
@@ -50,7 +51,7 @@ impl IchiClassEntry {
         &self.code
     }
 
-    /// The entry's title, e.g. `"Excision of brain tissue, open approach"`.
+    /// The entry's title, e.g. `"Example intervention, first approach"`.
     ///
     /// Leading `"- "` depth markers are already stripped (see
     /// [`LinearizationRow::title`]).
@@ -140,13 +141,13 @@ impl From<LinearizationError> for IchiLinearizationError {
 /// use who_fic_linearization::LinearizationReader;
 ///
 /// let tsv = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
-/// http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"Excision of brain tissue, open approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+/// http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"Example intervention, first approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
 ///
 /// let index = IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
 /// assert_eq!(index.len(), 1);
 ///
 /// let code: IchiCode = "IAA.BA.BB".parse().unwrap();
-/// assert_eq!(index.title(&code), Some("Excision of brain tissue, open approach"));
+/// assert_eq!(index.title(&code), Some("Example intervention, first approach"));
 /// assert_eq!(index.get(&code).unwrap().class_kind(), "category");
 /// ```
 #[derive(Clone, Debug, Default)]
@@ -199,23 +200,45 @@ impl IchiLinearizationIndex {
     where
         I: Iterator<Item = Result<LinearizationRow, LinearizationError>>,
     {
+        Self::from_rows_checked(rows, |_, _| {})
+    }
+
+    /// Builds the same index as [`Self::from_rows`] and reports each skipped
+    /// or replacing row in input order. The last valid row for a code wins.
+    /// A reader error stops the build, even after reports have been delivered.
+    ///
+    /// ```
+    /// use who_fic_ichi::linearization::IchiLinearizationIndex;
+    /// use who_fic_linearization::LinearizationReader;
+    /// let reader = LinearizationReader::from_str("");
+    /// let index = IchiLinearizationIndex::from_rows_checked(reader, |issue, row| {
+    ///     eprintln!("{issue:?} for {}", row.linearization_uri());
+    /// }).unwrap();
+    /// assert!(index.is_empty());
+    /// ```
+    pub fn from_rows_checked(
+        rows: impl Iterator<Item = Result<LinearizationRow, LinearizationError>>,
+        mut report: impl FnMut(IndexIssue, &LinearizationRow),
+    ) -> Result<Self, IchiLinearizationError> {
         let mut entries = BTreeMap::new();
-        for row in rows {
-            let row = row?;
-            let Some(code_str) = row.code() else {
+        for result in rows {
+            let row = result?;
+            let Some(raw) = row.code() else {
+                report(IndexIssue::MissingCode, &row);
                 continue;
             };
-            let Ok(code) = code_str.parse::<IchiCode>() else {
+            let Ok(code) = raw.parse::<IchiCode>() else {
+                report(IndexIssue::InvalidCode, &row);
                 continue;
             };
-            entries.insert(
-                code.clone(),
-                IchiClassEntry {
-                    code,
-                    title: row.title().to_string(),
-                    class_kind: row.class_kind().to_string(),
-                },
-            );
+            let entry = IchiClassEntry {
+                code: code.clone(),
+                title: row.title().to_owned(),
+                class_kind: row.class_kind().to_owned(),
+            };
+            if entries.insert(code, entry).is_some() {
+                report(IndexIssue::DuplicateCode, &row);
+            }
         }
         Ok(Self { entries })
     }
@@ -281,13 +304,41 @@ mod tests {
     const FIXTURE: &str = "\u{feff}Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
         http://id.who.int/ichi/entity/1\thttp://id.who.int/ichi/release/1/beta/ichi/1\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t\t\tFalse\t2\n\
         http://id.who.int/ichi/entity/2\thttp://id.who.int/ichi/release/1/beta/ichi/2\t\tBlockL1-IAA\t\"- Example block\"\tblock\t1\tFalse\tTrue\t\t\tFalse\t2\n\
-        http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"- - Excision of brain tissue, open approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n\
-        http://id.who.int/ichi/entity/4\thttp://id.who.int/ichi/release/1/beta/ichi/4\tIAA.BA.BC\t\t\"- - Excision of brain tissue, endoscopic approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n\
-        http://id.who.int/ichi/entity/5\thttp://id.who.int/ichi/release/1/beta/ichi/5\t??.BA.BH\t\t\"- - Excision of brain tissue, other approach (proposed)\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
+        http://id.who.int/ichi/entity/3\thttp://id.who.int/ichi/release/1/beta/ichi/3\tIAA.BA.BB\t\t\"- - Example intervention, first approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n\
+        http://id.who.int/ichi/entity/4\thttp://id.who.int/ichi/release/1/beta/ichi/4\tIAA.BA.BC\t\t\"- - Example intervention, second approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n\
+        http://id.who.int/ichi/entity/5\thttp://id.who.int/ichi/release/1/beta/ichi/5\t??.BA.BH\t\t\"- - Example intervention, proposed approach\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
 
     fn build_index() -> IchiLinearizationIndex {
         let reader = LinearizationReader::from_str(FIXTURE);
         IchiLinearizationIndex::from_rows(reader).expect("fixture is well-formed")
+    }
+
+    #[test]
+    fn checked_import_reports_skips_and_canonical_duplicates() {
+        let tsv = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\n\
+                   a\tfirst\tKAB.DB.AD\t\tFirst\n\
+                   b\tblock\t\t\tExample block\tblock\n\
+                   c\tinvalid\t?\n\
+                   d\tlast\tkab.db.ad\t\tLast\n";
+        let mut issues = Vec::new();
+        let index = IchiLinearizationIndex::from_rows_checked(
+            LinearizationReader::from_str(tsv),
+            |issue, row| issues.push((issue, row.linearization_uri().to_owned())),
+        )
+        .unwrap();
+        assert_eq!(
+            issues,
+            [
+                (IndexIssue::MissingCode, "block".to_owned()),
+                (IndexIssue::InvalidCode, "invalid".to_owned()),
+                (IndexIssue::DuplicateCode, "last".to_owned()),
+            ]
+        );
+        assert_eq!(index.len(), 1);
+        assert_eq!(index.title(&"KAB.DB.AD".parse().unwrap()), Some("Last"));
+        let lenient =
+            IchiLinearizationIndex::from_rows(LinearizationReader::from_str(tsv)).unwrap();
+        assert!(index.iter().eq(lenient.iter()));
     }
 
     #[test]
@@ -298,14 +349,14 @@ mod tests {
         let bb: IchiCode = "IAA.BA.BB".parse().unwrap();
         assert_eq!(
             index.title(&bb),
-            Some("Excision of brain tissue, open approach")
+            Some("Example intervention, first approach")
         );
         assert_eq!(index.get(&bb).unwrap().class_kind(), "category");
 
         let bc: IchiCode = "IAA.BA.BC".parse().unwrap();
         assert_eq!(
             index.title(&bc),
-            Some("Excision of brain tissue, endoscopic approach")
+            Some("Example intervention, second approach")
         );
     }
 
@@ -382,7 +433,7 @@ mod tests {
         let code: IchiCode = "IAA.BA.BB".parse().unwrap();
         let entry = index.get(&code).unwrap();
         assert_eq!(entry.code(), &code);
-        assert_eq!(entry.title(), "Excision of brain tissue, open approach");
+        assert_eq!(entry.title(), "Example intervention, first approach");
         assert_eq!(entry.class_kind(), "category");
     }
 }

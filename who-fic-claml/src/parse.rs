@@ -11,15 +11,18 @@ use crate::{ClamlDocument, ClamlError, Class, Label, Modifier, ModifierClass, Ru
 /// Parses a complete ClaML document from a string already in memory.
 pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
     let mut reader = Reader::from_str(xml);
+    reader.config_mut().check_comments = true;
+    let mut doc = None;
     loop {
+        let position = reader.buffer_position();
         match read_event(&mut reader)? {
-            Event::Eof => return Ok(ClamlDocument::default()),
-            // Whatever the root element is named (normally `ClaML`), parse
-            // its children generically; the root's own attributes (e.g.
-            // `version`) are not modeled by this crate.
-            Event::Start(_) => return parse_root_children(&mut reader),
-            Event::Empty(_) => return Ok(ClamlDocument::default()),
-            _ => {} // Decl, Comment, PI, DocType: skip while looking for the root element.
+            Event::Eof => return Ok(doc.unwrap_or_else(ClamlDocument::default)),
+            Event::Start(_) if doc.is_none() => doc = Some(parse_root_children(&mut reader)?),
+            Event::Empty(_) if doc.is_none() => doc = Some(ClamlDocument::default()),
+            Event::Decl(_) | Event::DocType(_) if doc.is_none() => {}
+            Event::Comment(_) | Event::PI(_) => {}
+            Event::Text(t) if t.iter().all(|b| matches!(b, b' ' | b'\n' | b'\r' | b'\t')) => {}
+            _ => return Err(ClamlError::OutsideRoot { position }),
         }
     }
 }
@@ -82,19 +85,26 @@ fn append_general_ref(
     Ok(())
 }
 
+fn increment_depth(depth: u32, position: u64) -> Result<u32, ClamlError> {
+    depth
+        .checked_add(1)
+        .ok_or(ClamlError::DepthOverflow { position })
+}
+
 /// Reads events until the end tag matching the element whose start tag was
 /// just consumed, discarding everything. Used for elements this crate does
 /// not model (e.g. `Identifier`, `ClassKinds`).
 fn skip_element(reader: &mut Reader<&[u8]>) -> Result<(), ClamlError> {
-    let mut depth = 0i32;
+    let mut depth = 0u32;
     loop {
+        let position = reader.buffer_position();
         match read_event(reader)? {
-            Event::Start(_) => depth += 1,
+            Event::Start(_) => depth = increment_depth(depth, position)?,
             Event::End(_) => {
-                if depth == 0 {
+                let Some(inner) = depth.checked_sub(1) else {
                     return Ok(());
-                }
-                depth -= 1;
+                };
+                depth = inner;
             }
             Event::Eof => {
                 return Err(ClamlError::unexpected_eof(
@@ -116,15 +126,16 @@ fn read_flattened_text(
     element: &'static str,
 ) -> Result<String, ClamlError> {
     let mut text = String::new();
-    let mut depth = 0i32;
+    let mut depth = 0u32;
     loop {
+        let position = reader.buffer_position();
         match read_event(reader)? {
-            Event::Start(_) => depth += 1,
+            Event::Start(_) => depth = increment_depth(depth, position)?,
             Event::End(_) => {
-                if depth == 0 {
+                let Some(inner) = depth.checked_sub(1) else {
                     break;
-                }
-                depth -= 1;
+                };
+                depth = inner;
             }
             Event::Text(t) => {
                 let decoded = t
@@ -152,12 +163,13 @@ fn read_flattened_text(
 }
 
 /// Parses the children of the root element: `Title`, `Class`,
-/// `ModifierClass`, and anything else (skipped generically), up to the
+/// `Modifier`, `ModifierClass`, and anything else (skipped generically), up to the
 /// root's own end tag.
 fn parse_root_children(reader: &mut Reader<&[u8]>) -> Result<ClamlDocument, ClamlError> {
     let mut title = None;
     let mut classes = Vec::new();
     let mut modifier_classes = Vec::new();
+    let mut modifiers = Vec::new();
 
     loop {
         match read_event(reader)? {
@@ -171,11 +183,13 @@ fn parse_root_children(reader: &mut Reader<&[u8]>) -> Result<ClamlDocument, Clam
             Event::Start(e) => match e.local_name().as_ref() {
                 b"Title" => title = Some(read_flattened_text(reader, "Title")?),
                 b"Class" => classes.push(parse_class(reader, &e)?),
+                b"Modifier" => modifiers.push(parse_modifier(reader, &e)?),
                 b"ModifierClass" => modifier_classes.push(parse_modifier_class(reader, &e)?),
                 _ => skip_element(reader)?,
             },
             Event::Empty(e) => match e.local_name().as_ref() {
                 b"Class" => classes.push(finish_class(reader, &e)?),
+                b"Modifier" => modifiers.push(finish_modifier(reader, &e)?),
                 b"ModifierClass" => modifier_classes.push(finish_modifier_class(reader, &e)?),
                 _ => {}
             },
@@ -187,6 +201,7 @@ fn parse_root_children(reader: &mut Reader<&[u8]>) -> Result<ClamlDocument, Clam
         title,
         classes,
         modifier_classes,
+        modifiers,
     })
 }
 
@@ -196,79 +211,63 @@ fn finish_class(reader: &Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Class,
     let code = attr_value(start, "code", reader)?
         .ok_or_else(|| ClamlError::missing_attribute("Class", "code", reader.buffer_position()))?;
     // RCA-IN-3: absent only; documented on `Class::kind` / `Label::lang` (absent attribute).
-    let kind = attr_value(start, "kind", reader)?.unwrap_or_default();
+    let kind = attr_value(start, "kind", reader)?.unwrap_or_else(|| "".to_owned());
     Ok(Class {
         code,
         kind,
         super_classes: Vec::new(),
         sub_classes: Vec::new(),
+        modified_by: Vec::new(),
         rubrics: Vec::new(),
     })
 }
 
 /// Parses a `Class` element and its children, up to its own end tag.
 fn parse_class(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Class, ClamlError> {
-    let code = attr_value(start, "code", reader)?
-        .ok_or_else(|| ClamlError::missing_attribute("Class", "code", reader.buffer_position()))?;
-    // RCA-IN-3: absent only; documented on `Class::kind` / `Label::lang` (absent attribute).
-    let kind = attr_value(start, "kind", reader)?.unwrap_or_default();
-    let mut super_classes = Vec::new();
-    let mut sub_classes = Vec::new();
-    let mut rubrics = Vec::new();
-
+    let mut class = finish_class(reader, start)?;
     loop {
-        match read_event(reader)? {
-            Event::End(_) => break,
+        let event = read_event(reader)?;
+        let paired = matches!(event, Event::Start(_));
+        match event {
+            Event::End(_) => return Ok(class),
             Event::Eof => {
                 return Err(ClamlError::unexpected_eof(
                     "Class",
                     reader.buffer_position(),
                 ));
             }
-            Event::Start(e) => match e.local_name().as_ref() {
-                b"Rubric" => rubrics.push(parse_rubric(reader, &e)?),
-                // A start/end pair (`<SuperClass code="..."></SuperClass>`)
-                // is equivalent XML to the usual self-closing form below —
-                // record it, then consume through its end tag.
-                b"SuperClass" => {
-                    if let Some(code) = attr_value(&e, "code", reader)? {
-                        super_classes.push(code);
+            Event::Start(e) | Event::Empty(e) => {
+                match e.local_name().as_ref() {
+                    b"Rubric" => {
+                        class.rubrics.push(if paired {
+                            parse_rubric(reader, &e)?
+                        } else {
+                            finish_rubric(reader, &e)?
+                        });
+                        continue;
                     }
+                    b"SuperClass" => class.super_classes.extend(attr_value(&e, "code", reader)?),
+                    b"SubClass" => class.sub_classes.extend(attr_value(&e, "code", reader)?),
+                    b"ModifiedBy" => {
+                        class
+                            .modified_by
+                            .push(attr_value(&e, "code", reader)?.ok_or_else(|| {
+                                ClamlError::missing_attribute(
+                                    "ModifiedBy",
+                                    "code",
+                                    reader.buffer_position(),
+                                )
+                            })?)
+                    }
+                    _ => {}
+                }
+                if paired {
                     skip_element(reader)?;
                 }
-                b"SubClass" => {
-                    if let Some(code) = attr_value(&e, "code", reader)? {
-                        sub_classes.push(code);
-                    }
-                    skip_element(reader)?;
-                }
-                _ => skip_element(reader)?,
-            },
-            Event::Empty(e) => match e.local_name().as_ref() {
-                b"SuperClass" => {
-                    if let Some(code) = attr_value(&e, "code", reader)? {
-                        super_classes.push(code);
-                    }
-                }
-                b"SubClass" => {
-                    if let Some(code) = attr_value(&e, "code", reader)? {
-                        sub_classes.push(code);
-                    }
-                }
-                b"Rubric" => rubrics.push(finish_rubric(reader, &e)?),
-                _ => {}
-            },
+            }
             _ => {}
         }
     }
-
-    Ok(Class {
-        code,
-        kind,
-        super_classes,
-        sub_classes,
-        rubrics,
-    })
 }
 
 /// Builds a `Rubric` with no labels, from a self-closing `<Rubric .../>`
@@ -276,7 +275,7 @@ fn parse_class(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Cla
 fn finish_rubric(reader: &Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Rubric, ClamlError> {
     Ok(Rubric {
         // RCA-IN-3: absent only; documented on `Class::kind` (absent attribute).
-        kind: attr_value(start, "kind", reader)?.unwrap_or_default(),
+        kind: attr_value(start, "kind", reader)?.unwrap_or_else(|| "".to_owned()),
         labels: Vec::new(),
     })
 }
@@ -285,7 +284,7 @@ fn finish_rubric(reader: &Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Rubri
 /// tag.
 fn parse_rubric(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Rubric, ClamlError> {
     // RCA-IN-3: absent only; documented on `Class::kind` / `Label::lang` (absent attribute).
-    let kind = attr_value(start, "kind", reader)?.unwrap_or_default();
+    let kind = attr_value(start, "kind", reader)?.unwrap_or_else(|| "".to_owned());
     let mut labels = Vec::new();
 
     loop {
@@ -341,6 +340,7 @@ fn finish_modifier_class(
         ClamlError::missing_attribute("ModifierClass", "code", reader.buffer_position())
     })?;
     Ok(ModifierClass {
+        modifier: attr_value(start, "modifier", reader)?,
         code,
         rubrics: Vec::new(),
         modifiers: Vec::new(),
@@ -383,6 +383,7 @@ fn parse_modifier_class(
     }
 
     Ok(ModifierClass {
+        modifier: attr_value(start, "modifier", reader)?,
         code,
         rubrics,
         modifiers,
@@ -463,6 +464,66 @@ mod tests {
     }
 
     #[test]
+    fn rejects_content_outside_the_root() {
+        for xml in [
+            "<ClaML/><Other/>",
+            "<ClaML></ClaML>text",
+            "<ClaML/>&amp;",
+            "before<ClaML/>",
+            "<ClaML/><![CDATA[text]]>",
+        ] {
+            assert!(
+                matches!(parse(xml), Err(ClamlError::OutsideRoot { .. })),
+                "{xml}"
+            );
+        }
+        assert!(matches!(parse("<ClaML/><!--"), Err(ClamlError::Xml { .. })));
+        assert!(parse("<ClaML/> \n<!-- ok --><?after ok?>").is_ok());
+    }
+
+    #[test]
+    fn depth_boundaries() {
+        assert_eq!(super::increment_depth(0, 1).unwrap(), 1);
+        assert_eq!(super::increment_depth(u32::MAX - 1, 1).unwrap(), u32::MAX);
+        assert!(matches!(
+            super::increment_depth(u32::MAX, 42),
+            Err(ClamlError::DepthOverflow { position: 42 })
+        ));
+    }
+
+    #[test]
+    fn modifier_links_preserve_order_and_rubrics() {
+        let xml = r#"<ClaML>
+            <Modifier code="M1"><Rubric kind="preferred"><Label>Example scheme</Label></Rubric></Modifier>
+            <Modifier code="M2"/>
+            <ModifierClass modifier="M1" code="0"><Rubric><Label>Example option</Label></Rubric></ModifierClass>
+            <ModifierClass modifier="M2" code="0"/>
+            <Class code="A00"><ModifiedBy code="M2"/><ModifiedBy code="M1"><ValidModifierClass code="0"/></ModifiedBy><SubClass code="A00.1"/></Class>
+        </ClaML>"#;
+        let doc = parse(xml).unwrap();
+        assert_eq!(doc.modifiers().len(), 2);
+        assert_eq!(doc.modifiers()[0].code(), "M1");
+        assert_eq!(
+            doc.modifiers()[0].rubrics()[0].labels()[0].text(),
+            "Example scheme"
+        );
+        assert_eq!(doc.modifiers()[1].code(), "M2");
+        assert_eq!(doc.modifier_classes()[0].modifier(), Some("M1"));
+        assert_eq!(
+            doc.modifier_classes()[0].rubrics()[0].labels()[0].text(),
+            "Example option"
+        );
+        assert_eq!(doc.modifier_classes()[1].modifier(), Some("M2"));
+        assert_eq!(doc.classes()[0].modified_by(), ["M2", "M1"]);
+        assert_eq!(doc.classes()[0].sub_classes(), ["A00.1"]);
+        #[cfg(feature = "serde")]
+        assert_eq!(
+            serde_json::from_str::<ClamlDocument>(&serde_json::to_string(&doc).unwrap()).unwrap(),
+            doc
+        );
+    }
+
+    #[test]
     fn truncated_documents_report_the_open_element() {
         eof_in("<ClaML><Class code=\"A\">", "Class");
         eof_in("<ClaML>", "ClaML");
@@ -530,6 +591,11 @@ mod tests {
     fn missing_code_attributes_are_errors_for_every_element() {
         for (xml, element) in [
             ("<ClaML><Class/></ClaML>", "Class"),
+            ("<ClaML><Modifier/></ClaML>", "Modifier"),
+            (
+                "<ClaML><Class code='A'><ModifiedBy/></Class></ClaML>",
+                "ModifiedBy",
+            ),
             ("<ClaML><Class></Class></ClaML>", "Class"),
             ("<ClaML><ModifierClass/></ClaML>", "ModifierClass"),
             (

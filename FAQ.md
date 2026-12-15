@@ -30,9 +30,9 @@ titles:
    maintainers), and build an `*Index` (`Icd10ClamlIndex`,
    `Icd11LinearizationIndex`, `IcfLinearizationIndex`,
    `IchiLinearizationIndex`). See TUTORIAL.md section 5.
-2. **Live, from WHO's own server**: `who-fic-icd-api`, with your own free
-   WHO ICD-API credentials. See TUTORIAL.md section 6. ICD-11/MMS only —
-   there's no live API equivalent in this workspace for ICF/ICHI/ICD-10.
+2. **Through the ICD-API** using `who-fic-icd-api` with hosted credentials
+   or a local deployment URL. The client supports ICD-11 Foundation and
+   linearization queries and ICD-10 category lookup. See TUTORIAL.md section 6.
 
 ## Why doesn't this bundle WHO's classification content?
 

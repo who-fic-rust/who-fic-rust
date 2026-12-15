@@ -7,7 +7,7 @@ all sectors of the health system.
 
 Reference: https://www.who.int/standards/classifications/international-classification-of-health-interventions
 
-**Stability note:** ICHI's latest public release is a beta (Beta-3). The
+**Stability note:** The grammar in this crate targets ICHI Beta-3. The
 axis architecture below is stable, but code details may change before final
 adoption. Crate docs must state this; enums that mirror WHO value sets are
 `#[non_exhaustive]`.
@@ -55,7 +55,9 @@ length is 9.
 
 ### `Section`
 
-ICHI groups interventions into three sections by what the target is:
+The [WHO ICHI Reference Guide, October 2025 Annual Meeting edition, p. 9](https://icd.who.int/dev11/Downloads/Download?fileName=ichi%2FICHI_Reference_Guide.pdf#page=11)
+defines four sections by target. The chapter ranges in declaration order
+are 1–12, 13–21, 22–27 and 28.
 
 ```rust
 #[non_exhaustive]
@@ -63,6 +65,7 @@ pub enum Section {
     BodySystemsAndFunctions,
     ActivitiesAndParticipationDomains,
     Environment,
+    HealthRelatedBehaviours,
 }
 ```
 
@@ -125,6 +128,9 @@ above each code — which a caller could use to derive real section
 groupings, a path to eventually replacing `Section`'s current always-`None`
 fallback (see above) with real data — is a documented, not-yet-implemented
 future extension of this index, not part of its initial scope.
+
+The TSV index also provides `from_rows_checked(rows, report)` and its
+module re-exports `IndexIssue`. See [the shared import policy](architecture.md#data-loading-index-conventions).
 
 ## `serde`
 

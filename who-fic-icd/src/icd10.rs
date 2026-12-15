@@ -67,7 +67,9 @@ impl Icd10Code {
     /// assert_eq!(code.category(), "I63");
     /// ```
     pub fn category(&self) -> &str {
-        &self.0[0..3]
+        self.0
+            .split_once('.')
+            .map_or(self.0.as_str(), |(head, _)| head)
     }
 
     /// Returns the subdivision (the part after the `.`), if present.
@@ -82,11 +84,7 @@ impl Icd10Code {
     /// assert_eq!(without_sub.subdivision(), None);
     /// ```
     pub fn subdivision(&self) -> Option<&str> {
-        if self.0.len() > 3 {
-            Some(&self.0[4..])
-        } else {
-            None
-        }
+        self.0.split_once('.').map(|(_, tail)| tail)
     }
 
     /// Returns the chapter containing this code's category, or `None` if
@@ -126,62 +124,27 @@ impl FromStr for Icd10Code {
         if s.is_empty() {
             return Err(Icd10ParseError::Empty);
         }
-        let chars: Vec<char> = s.chars().collect();
-        let len = chars.len();
-        if len < 3 {
+        let len = s.chars().count();
+        if !(3..=6).contains(&len) {
             return Err(Icd10ParseError::InvalidLength { found: len });
         }
-
-        let letter = chars[0];
-        if !letter.is_ascii_alphabetic() {
-            return Err(Icd10ParseError::InvalidCharacter {
-                position: 0,
-                found: letter,
-            });
-        }
-        for (offset, c) in chars[1..3].iter().enumerate() {
-            if !c.is_ascii_digit() {
-                return Err(Icd10ParseError::InvalidCharacter {
-                    position: 1 + offset,
-                    found: *c,
-                });
+        for (position, found) in s.chars().enumerate() {
+            let valid = match position {
+                0 => found.is_ascii_alphabetic(),
+                1 | 2 => found.is_ascii_digit(),
+                3 => found == '.',
+                _ => found.is_ascii_alphanumeric(),
+            };
+            if !valid {
+                return Err(Icd10ParseError::InvalidCharacter { position, found });
             }
         }
-
-        let mut canonical = String::with_capacity(len);
-        canonical.push(letter.to_ascii_uppercase());
-        canonical.push(chars[1]);
-        canonical.push(chars[2]);
-
-        if len == 3 {
-            return Ok(Icd10Code(canonical));
-        }
-        if len > 6 {
-            return Err(Icd10ParseError::InvalidLength { found: len });
-        }
-        if chars[3] != '.' {
-            return Err(Icd10ParseError::InvalidCharacter {
-                position: 3,
-                found: chars[3],
-            });
-        }
-        let subdivision = &chars[4..];
-        if subdivision.is_empty() {
+        if len == 4 {
             return Err(Icd10ParseError::InvalidStructure {
                 reason: "subdivision must have 1 to 2 characters after '.'",
             });
         }
-        canonical.push('.');
-        for (offset, c) in subdivision.iter().enumerate() {
-            if !c.is_ascii_alphanumeric() {
-                return Err(Icd10ParseError::InvalidCharacter {
-                    position: 4 + offset,
-                    found: *c,
-                });
-            }
-            canonical.push(c.to_ascii_uppercase());
-        }
-        Ok(Icd10Code(canonical))
+        Ok(Icd10Code(s.to_ascii_uppercase()))
     }
 }
 
@@ -310,19 +273,16 @@ impl Icd10Chapter {
     /// assert_eq!(Icd10Chapter::from_category("D49"), None); // reserved, unassigned
     /// ```
     pub fn from_category(category: &str) -> Option<Self> {
-        let bytes = category.as_bytes();
-        if bytes.len() != 3 {
+        let [letter, tens, ones] = category.as_bytes() else {
+            return None;
+        };
+        if !letter.is_ascii_alphabetic() {
             return None;
         }
-        let letter = bytes[0].to_ascii_uppercase();
-        if !letter.is_ascii_uppercase() {
-            return None;
-        }
-        if !bytes[1].is_ascii_digit() || !bytes[2].is_ascii_digit() {
-            return None;
-        }
-        let num = u32::from(bytes[1] - b'0') * 10 + u32::from(bytes[2] - b'0');
-        let ordinal = u32::from(letter - b'A') * 100 + num;
+        let ordinal = u32::from(letter.to_ascii_uppercase().checked_sub(b'A')?)
+            .checked_mul(100)?
+            .checked_add(char::from(*tens).to_digit(10)?.checked_mul(10)?)?
+            .checked_add(char::from(*ones).to_digit(10)?)?;
         Self::from_ordinal(ordinal)
     }
 
@@ -488,10 +448,9 @@ pub mod claml {
             &self.code
         }
 
-        /// The class's preferred English (`xml:lang="en"`) title, from its
-        /// `kind="preferred"` `Rubric`.
+        /// The preferred title in the selected language (English by default).
         ///
-        /// Empty (`""`) if the class had no preferred-English rubric —
+        /// Empty (`""`) if the class had no matching preferred label —
         /// this module's documented policy is to index every
         /// ICD-10-shaped class it finds and default a missing title to
         /// empty, rather than dropping the entry (the caller may still
@@ -589,6 +548,24 @@ pub mod claml {
         ///
         /// See the type-level example above.
         pub fn from_document(doc: &ClamlDocument) -> Result<Self, Icd10ClamlError> {
+            Self::from_document_in_language(doc, "en")
+        }
+
+        /// Selects the first preferred label matching `lang` exactly.
+        /// A missing translation yields an empty title. Missing codes
+        /// remain absent from the index.
+        ///
+        /// ```
+        /// use who_fic_icd::icd10::claml::Icd10ClamlIndex;
+        /// let xml = "<ClaML><Class code='A00'><Rubric kind='preferred'><Label xml:lang='fr'>Exemple</Label></Rubric></Class></ClaML>";
+        /// let doc = xml.parse().unwrap();
+        /// let index = Icd10ClamlIndex::from_document_in_language(&doc, "fr").unwrap();
+        /// assert_eq!(index.title(&"A00".parse().unwrap()), Some("Exemple"));
+        /// ```
+        pub fn from_document_in_language(
+            doc: &ClamlDocument,
+            lang: &str,
+        ) -> Result<Self, Icd10ClamlError> {
             let mut entries = BTreeMap::new();
             for class in doc.classes() {
                 let code = match Icd10Code::from_str(class.code()) {
@@ -597,7 +574,7 @@ pub mod claml {
                     // "A00-A09") — expected, not an error.
                     Err(_) => continue,
                 };
-                let title = class.preferred_label("en").unwrap_or("").to_string();
+                let title = class.preferred_label(lang).unwrap_or("").to_string();
                 let kind = class.kind().to_string();
                 entries.insert(code.clone(), Icd10ClassEntry { code, title, kind });
             }
@@ -818,6 +795,30 @@ pub mod claml {
             // ("A00-A09") is not ICD-10-code-shaped.
             assert_eq!(index.len(), 2);
             assert!(index.iter().all(|entry| entry.code().as_str() != "A00-A09"));
+        }
+
+        #[test]
+        fn language_selects_across_rubrics_without_fallback() {
+            let xml = r#"<ClaML>
+              <Class code="A00">
+                <Rubric kind="inclusion"><Label xml:lang="fr">Ignore</Label></Rubric>
+                <Rubric kind="preferred"><Label>First</Label></Rubric>
+                <Rubric kind="preferred"><Label xml:lang="fr">Premier</Label><Label>Later</Label></Rubric>
+              </Class>
+              <Class code="B00"><Rubric kind="preferred"><Label xml:lang="fr">Deuxième</Label></Rubric></Class>
+            </ClaML>"#;
+            let doc = xml.parse().unwrap();
+            let en = Icd10ClamlIndex::from_document(&doc).unwrap();
+            let fr = Icd10ClamlIndex::from_document_in_language(&doc, "fr").unwrap();
+            let absent = Icd10ClamlIndex::from_document_in_language(&doc, "fr-CA").unwrap();
+            let a = "A00".parse().unwrap();
+            let b = "B00".parse().unwrap();
+            assert_eq!(en.title(&a), Some("First"));
+            assert_eq!(en.title(&b), Some(""));
+            assert_eq!(fr.title(&a), Some("Premier"));
+            assert_eq!(fr.title(&b), Some("Deuxième"));
+            assert_eq!(absent.title(&a), Some(""));
+            assert_eq!(absent.title(&"C00".parse().unwrap()), None);
         }
 
         #[test]

@@ -21,16 +21,15 @@ validate, format, and navigate WHO-FIC classification codes:
   distributes ICD-10 in (feeds `who-fic-icd`'s `icd10` module).
 - `who-fic-icd-api` — async client for the live WHO ICD-API (`id.who.int`):
   OAuth2 client-credentials auth, entity lookup, code resolution, search.
-  The one crate in the workspace that makes network calls and requires
-  user-supplied credentials.
+  The only crate making network calls. Hosted access uses credentials.
+  Local deployments can run without OAuth2.
 
 Further subcrates are created as needed using the parent crate's name as a
 prefix; see "Future subcrates" below. Status: all phases through Phase 17
-shipped, all seven crates on crates.io. Current version numbers live in
-the root `Cargo.toml` (`[workspace.package]` for the lockstep group,
-`[workspace.dependencies]` for the independent crates) and in the most
-recent "Published" block of [tasks.md](tasks.md) — not here, where they
-have twice gone stale. Full detail on every phase in tasks.md; the
+shipped, with Phase 18 partially published and audit fixes in progress.
+All seven crates have releases on crates.io. Staged version numbers live in
+the root `Cargo.toml` for the lockstep group and each independent
+crate's manifest. See [tasks.md](tasks.md) for publication status. Full detail on every phase in tasks.md; the
 summary below covers each phase's *what and why*, tasks.md covers *what's
 checked off*.
 
@@ -255,19 +254,27 @@ lockstep 0.3.1 → 0.3.2, `who-fic-claml`/`who-fic-icd-api` 0.1.2 → 0.1.3
 (`who-fic-linearization` untouched at 0.1.2), validated with
 `cargo-semver-checks` and republished in dependency order.
 
-## Proposed improvements from the FerroTERM review
+### Phase 18 — Maintenance and release
 
-Prioritize an explicit local-deployment mode in `who-fic-icd-api`. WHO
-already supports that deployment, and the client already builds the
-right paths. The missing piece is making OAuth2 specific to the hosted
-mode. Next, let users of the ICD-10 ClaML index choose a title language,
-reusing the language tags the format parser already reads.
+Updated dependencies and TLS configuration, added benchmarks and verified
+the MSRV job. The parser crates were published after replacing classification
+content with synthetic fixtures. See [the release handoff](tasks.md#phase-18--update-pass-post-quantum-tls-release-2026-12-10)
+for the outstanding publishes.
 
-Two decisions need more evidence. Confirm compact ICD-10 spellings in a
-supported export before adding hierarchy-aware normalization to the adapter.
-For ICD-11, exercise release-specific cluster resolution through the existing
-client before designing an offline validator. These proposals use the existing
-crate boundaries and caller-supplied data. [FerroTERM assessment](spec/lessons/ferrohealth/index.md) · [Unscheduled backlog](tasks.md#ferroterm-follow-ups)
+## Audit and FerroTERM follow-ups
+
+The local deployment builder, language-selecting ICD-10 index and named
+MMS cluster example are implemented. The audit work also covers ICF
+qualifier scales, API response shapes and limits, ClaML modifiers and
+document boundaries, ICHI sections, checked arithmetic and import diagnostics.
+
+Checked TSV indexes report missing, invalid and duplicate codes.
+Pull requests check public API compatibility against the base commit.
+The [nightly fuzz suite](fuzz/README.md) covers all six offline parsers.
+
+Compact ICD-10 spellings need confirmation in a supported export.
+Offline cluster validation needs a release-matched source for axis rules.
+[FerroTERM assessment](spec/lessons/ferrohealth/index.md) · [Backlog](tasks.md#ferroterm-follow-ups)
 
 ## Future subcrates (create when needed, not up front)
 
@@ -279,7 +286,7 @@ crate boundaries and caller-supplied data. [FerroTERM assessment](spec/lessons/f
 
 - **WHO licensing.** Redistribution of classification content requires WHO
   permission; mitigated by principle 2 (structure without data).
-- **ICHI stability.** ICHI's latest public release is a beta; its code
+- **ICHI stability.** The parser targets ICHI Beta-3. Its code
   structure is stable but details may shift. Mark ICHI types
   `#[non_exhaustive]` where practical and document the beta status.
 - **ICD-11 postcoordination** is the most complex syntax in the family
