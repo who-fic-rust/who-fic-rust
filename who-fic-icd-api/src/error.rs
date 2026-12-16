@@ -48,6 +48,27 @@ pub enum IcdApiError {
     ResponseAllocation,
 }
 
+impl IcdApiError {
+    /// Returns the HTTP status code when this error is [`IcdApiError::Status`].
+    ///
+    /// ```
+    /// use who_fic_icd_api::IcdApiError;
+    ///
+    /// let status_err = IcdApiError::Status {
+    ///     status: 404,
+    ///     body: String::new(),
+    /// };
+    /// assert_eq!(status_err.status(), Some(404));
+    /// assert_eq!(IcdApiError::ResponseAllocation.status(), None);
+    /// ```
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            Self::Status { status, .. } => Some(*status),
+            _ => None,
+        }
+    }
+}
+
 // Keep diagnostic output independent of server-controlled text.
 impl fmt::Debug for IcdApiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -93,6 +114,7 @@ mod tests {
         let auth = IcdApiError::Auth("nope".into());
         assert_eq!(auth.to_string(), "WHO ICD-API authentication failed: nope");
         assert_eq!(format!("{auth:?}"), auth.to_string());
+        assert_eq!(auth.status(), None);
         assert!(auth.source().is_none());
 
         let status = IcdApiError::Status {
@@ -101,6 +123,7 @@ mod tests {
         };
         assert_eq!(status.to_string(), "WHO ICD-API returned HTTP 404");
         assert_eq!(format!("{status:?}"), status.to_string());
+        assert_eq!(status.status(), Some(404));
         assert!(status.source().is_none());
 
         let decode = IcdApiError::Decode(serde_json::from_str::<u8>("x").unwrap_err());
@@ -110,16 +133,19 @@ mod tests {
                 .starts_with("failed to decode WHO ICD-API response: ")
         );
         assert_eq!(format!("{decode:?}"), decode.to_string());
+        assert_eq!(decode.status(), None);
         assert!(decode.source().is_some());
 
         let too_large = IcdApiError::ResponseTooLarge { limit: 64 };
         assert_eq!(too_large.to_string(), "response exceeds 64 bytes");
         assert_eq!(format!("{too_large:?}"), too_large.to_string());
+        assert_eq!(too_large.status(), None);
         assert!(too_large.source().is_none());
 
         let alloc = IcdApiError::ResponseAllocation;
         assert_eq!(alloc.to_string(), "cannot allocate response buffer");
         assert_eq!(format!("{alloc:?}"), alloc.to_string());
+        assert_eq!(alloc.status(), None);
         assert!(alloc.source().is_none());
     }
 }

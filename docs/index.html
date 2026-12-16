@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>WHO-FIC-Rust Documentation</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f6f8fa;
+      --fg: #1f2328;
+      --muted: #59636e;
+      --border: #d1d9e0;
+      --accent: #0969da;
+      --code-bg: #f6f8fa;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --surface: #161b22;
+        --fg: #e6edf3;
+        --muted: #8b949e;
+        --border: #30363d;
+        --accent: #58a6ff;
+        --code-bg: #161b22;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+      background: var(--bg);
+      color: var(--fg);
+    }
+    header, main, footer {
+      max-width: 60rem;
+      margin: 0 auto;
+      padding: 1.25rem 1.5rem;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      padding-top: 2rem;
+    }
+    h1, h2 {
+      line-height: 1.25;
+      margin-top: 1.75rem;
+    }
+    header h1 { margin-top: 0; font-size: 2rem; }
+    .tagline { color: var(--muted); margin-top: 0.4rem; }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem 1.25rem;
+      margin-top: 1rem;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 1rem 0;
+      font-size: 0.95rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface);
+      font-weight: 600;
+    }
+    pre, code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.9em;
+    }
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.9rem 1rem;
+      overflow-x: auto;
+    }
+    .callout {
+      background: var(--surface);
+      border-left: 3px solid var(--accent);
+      padding: 0.75rem 1rem;
+      margin: 1.25rem 0;
+    }
+    footer {
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding-bottom: 2.5rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>WHO-FIC-Rust</h1>
+    <p class="tagline">
+      Strongly-typed Rust crates for WHO Family of International Classifications (ICD-10, ICD-11, ICF, and ICHI) code syntax, structure, and parsers.
+    </p>
+    <nav aria-label="Primary documentation">
+      <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/TUTORIAL.md">Tutorial (TUTORIAL.md)</a>
+      <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/FAQ.md">FAQ (FAQ.md)</a>
+      <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/index.md">Specifications (specs/)</a>
+      <a href="./api/who_fic/index.html">Workspace API Rustdoc</a>
+      <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/CHANGELOG.md">Changelog (CHANGELOG.md)</a>
+      <a href="https://github.com/who-fic-rust/who-fic-rust">GitHub Repository</a>
+    </nav>
+  </header>
+
+  <main>
+    <section aria-labelledby="crates-heading">
+      <h2 id="crates-heading">Workspace Crates</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Crate</th>
+              <th>Scope</th>
+              <th>Links</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>who-fic</code></td>
+              <td>Umbrella crate re-exporting ICD, ICF, and ICHI with shared <code>Classification</code> and <code>FicError</code></td>
+              <td>
+                <a href="https://crates.io/crates/who-fic">crates.io</a> ·
+                <a href="https://docs.rs/who-fic">docs.rs</a> ·
+                <a href="./api/who_fic/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic.md">Spec</a>
+              </td>
+            </tr>
+            <tr>
+              <td><code>who-fic-icd</code></td>
+              <td>ICD-10 (<code>Icd10Code</code>) and ICD-11 (<code>Icd11Code</code>, <code>ExtensionCode</code>, <code>Cluster</code>) parsers plus optional ClaML/TSV indexes</td>
+              <td>
+                <a href="https://crates.io/crates/who-fic-icd">crates.io</a> ·
+                <a href="https://docs.rs/who-fic-icd">docs.rs</a> ·
+                <a href="./api/who_fic_icd/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-icd.md">Spec</a>
+              </td>
+            </tr>
+            <tr>
+              <td><code>who-fic-icf</code></td>
+              <td>ICF components, hierarchy navigation, typed component qualifiers (<code>QualifiedIcfCode</code>), and optional TSV index</td>
+              <td>
+                <a href="https://crates.io/crates/who-fic-icf">crates.io</a> ·
+                <a href="https://docs.rs/who-fic-icf">docs.rs</a> ·
+                <a href="./api/who_fic_icf/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-icf.md">Spec</a>
+              </td>
+            </tr>
+            <tr>
+              <td><code>who-fic-ichi</code></td>
+              <td>ICHI Beta-3 Target-Action-Means intervention codes (<code>IchiCode</code>) and optional TSV index</td>
+              <td>
+                <a href="https://crates.io/crates/who-fic-ichi">crates.io</a> ·
+                <a href="https://docs.rs/who-fic-ichi">docs.rs</a> ·
+                <a href="./api/who_fic_ichi/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-ichi.md">Spec</a>
+              </td>
+            </tr>
+            <tr>
+              <td><code>who-fic-linearization</code></td>
+              <td>Streaming parser for WHO's shared Simplified Linearization Output TSV exports (ICD-11, ICF, ICHI)</td>
+              <td>
+                <a href="https://crates.io/crates/who-fic-linearization">crates.io</a> ·
+                <a href="https://docs.rs/who-fic-linearization">docs.rs</a> ·
+                <a href="./api/who_fic_linearization/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-linearization.md">Spec</a>
+              </td>
+            </tr>
+            <tr>
+              <td><code>who-fic-claml</code></td>
+              <td>ClaML (ISO 13120) XML document parser for ICD-10 exports you supply</td>
+              <td>
+                <a href="https://crates.io/crates/who-fic-claml">crates.io</a> ·
+                <a href="https://docs.rs/who-fic-claml">docs.rs</a> ·
+                <a href="./api/who_fic_claml/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-claml.md">Spec</a>
+              </td>
+            </tr>
+            <tr>
+              <td><code>who-fic-icd-api</code></td>
+              <td>Async REST client for hosted (OAuth2) and local WHO ICD-API deployments</td>
+              <td>
+                <a href="https://crates.io/crates/who-fic-icd-api">crates.io</a> ·
+                <a href="https://docs.rs/who-fic-icd-api">docs.rs</a> ·
+                <a href="./api/who_fic_icd_api/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-icd-api.md">Spec</a>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="quickstart-heading">
+      <h2 id="quickstart-heading">Quick Start</h2>
+      <p>Add the umbrella crate or pick an individual classification crate:</p>
+      <pre><code>[dependencies]
+who-fic = "0.5"</code></pre>
+      <pre><code>use std::str::FromStr;
+use who_fic::icd::icd10::Icd10Code;
+use who_fic::icd::icd11::Icd11Code;
+use who_fic::icf::QualifiedIcfCode;
+use who_fic::ichi::IchiCode;
+
+let icd10 = Icd10Code::from_str("I63.9")?;
+let icd11 = Icd11Code::from_str("8B20")?;
+let icf = QualifiedIcfCode::from_str("b280.2")?;
+let ichi = IchiCode::from_str("KAB.DB.AD")?;</code></pre>
+    </section>
+
+    <section aria-labelledby="scope-heading">
+      <h2 id="scope-heading">Scope &amp; WHO Content Licensing</h2>
+      <div class="callout">
+        <strong>Structure without data:</strong> WHO owns the copyright on classification content (titles, definitions, inclusion/exclusion notes, and complete tabular lists). These crates do not vendor or redistribute WHO content; they validate syntax and parse export files or live API responses supplied by the user.
+      </div>
+      <p>
+        <strong>Not for clinical, billing, or regulatory use without authoritative verification:</strong> these crates validate syntactic structure, not whether WHO currently assigns or recommends a code in production coding workflows.
+      </p>
+    </section>
+  </main>
+
+  <footer>
+    <p>
+      Minimum supported Rust version (MSRV): <code>1.98</code>.
+      Code licensed under your choice of
+      <code>MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0</code>
+      (repository code only, excluding WHO classification content).
+    </p>
+  </footer>
+</body>
+</html>

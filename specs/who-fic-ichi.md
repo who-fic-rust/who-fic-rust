@@ -61,6 +61,7 @@ are 1–12, 13–21, 22–27 and 28.
 
 ```rust
 #[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Section {
     BodySystemsAndFunctions,
     ActivitiesAndParticipationDomains,
@@ -93,10 +94,11 @@ firm. Recorded in tasks.md backlog.
 
 `IchiParseError` per the shared error shape, plus an `axis: Option<Axis>`
 field on every variant (including `Empty`, which is a struct variant here
-for that reason) (`Axis = Target | Action | Means`, itself a public
-`#[non_exhaustive]` enum whose `Display` prints
-`"target"`/`"action"`/`"means"`) identifying which dot-segment of the
-code failed to parse; `None`
+for that reason) and an `axis(&self) -> Option<Axis>` accessor.
+`Axis = Target | Action | Means` is a public `#[non_exhaustive]` enum
+implementing `PartialOrd`, `Ord`, `as_str(&self) -> &'static str`
+(`"target"`/`"action"`/`"means"`), `AsRef<str>`, and `Display`, identifying
+which dot-segment of the code failed to parse; `None`
 when the failure isn't attributable to a single segment (e.g. the whole
 input was empty, or the dotted structure itself was wrong — missing
 separators, wrong segment count). `who-fic`'s `From<IchiParseError> for

@@ -18,7 +18,7 @@ use std::fmt;
 /// assert_ne!(Axis::Action, Axis::Means);
 /// ```
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Axis {
     /// The [`Target`](crate::Target) axis: the entity on which the action is
@@ -32,13 +32,36 @@ pub enum Axis {
     Means,
 }
 
-impl fmt::Display for Axis {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(match self {
+impl Axis {
+    /// Lowercase axis name (`"target"`, `"action"`, or `"means"`).
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use who_fic_ichi::Axis;
+    ///
+    /// assert_eq!(Axis::Target.as_str(), "target");
+    /// assert_eq!(Axis::Action.as_ref(), "action");
+    /// assert_eq!(Axis::Means.to_string(), "means");
+    /// ```
+    pub fn as_str(&self) -> &'static str {
+        match self {
             Axis::Target => "target",
             Axis::Action => "action",
             Axis::Means => "means",
-        })
+        }
+    }
+}
+
+impl AsRef<str> for Axis {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl fmt::Display for Axis {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
@@ -111,6 +134,31 @@ pub enum IchiParseError {
     },
 }
 
+impl IchiParseError {
+    /// Returns the axis whose segment caused this error, or `None` if the
+    /// failure applied to the whole input.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use who_fic_ichi::{Axis, IchiCode};
+    ///
+    /// let axis_err = "KAB.D.AD".parse::<IchiCode>().unwrap_err();
+    /// assert_eq!(axis_err.axis(), Some(Axis::Action));
+    ///
+    /// let whole_err = "".parse::<IchiCode>().unwrap_err();
+    /// assert_eq!(whole_err.axis(), None);
+    /// ```
+    pub fn axis(&self) -> Option<Axis> {
+        match self {
+            Self::Empty { axis }
+            | Self::InvalidLength { axis, .. }
+            | Self::InvalidCharacter { axis, .. }
+            | Self::InvalidStructure { axis, .. } => *axis,
+        }
+    }
+}
+
 impl fmt::Display for IchiParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -166,16 +214,22 @@ mod tests {
 
     #[test]
     fn displays_every_axis_and_variant() {
+        assert_eq!(Axis::Target.as_str(), "target");
+        assert_eq!(Axis::Action.as_ref(), "action");
+        assert_eq!(Axis::Means.as_str(), "means");
         assert_eq!(Axis::Target.to_string(), "target");
         assert_eq!(Axis::Action.to_string(), "action");
         assert_eq!(Axis::Means.to_string(), "means");
+        assert!(Axis::Target < Axis::Action);
+        assert!(Axis::Action < Axis::Means);
         let a = Some(Axis::Action);
         let cases = [
             (
                 IchiParseError::Empty { axis: a },
                 "empty input for action axis",
+                a,
             ),
-            (IchiParseError::Empty { axis: None }, "empty input"),
+            (IchiParseError::Empty { axis: None }, "empty input", None),
             (
                 IchiParseError::InvalidLength {
                     expected: "3",
@@ -183,6 +237,7 @@ mod tests {
                     axis: a,
                 },
                 "invalid length for action axis: expected 3 character(s), found 1",
+                a,
             ),
             (
                 IchiParseError::InvalidLength {
@@ -191,6 +246,7 @@ mod tests {
                     axis: None,
                 },
                 "invalid length: expected 3 character(s), found 1",
+                None,
             ),
             (
                 IchiParseError::InvalidCharacter {
@@ -199,6 +255,7 @@ mod tests {
                     axis: a,
                 },
                 "invalid character 'q' at position 2 in action axis",
+                a,
             ),
             (
                 IchiParseError::InvalidCharacter {
@@ -207,6 +264,7 @@ mod tests {
                     axis: None,
                 },
                 "invalid character 'q' at position 2",
+                None,
             ),
             (
                 IchiParseError::InvalidStructure {
@@ -214,6 +272,7 @@ mod tests {
                     axis: a,
                 },
                 "invalid structure in action axis: bad",
+                a,
             ),
             (
                 IchiParseError::InvalidStructure {
@@ -221,10 +280,12 @@ mod tests {
                     axis: None,
                 },
                 "invalid structure: bad",
+                None,
             ),
         ];
-        for (error, text) in cases {
+        for (error, text, expected_axis) in cases {
             assert_eq!(error.to_string(), text);
+            assert_eq!(error.axis(), expected_axis);
         }
     }
 }

@@ -328,6 +328,55 @@ impl Icd10Chapter {
             _ => None,
         }
     }
+
+    /// Returns the Roman numeral label for this chapter (`"I"` through `"XXII"`).
+    ///
+    /// ```
+    /// use who_fic_icd::icd10::Icd10Chapter;
+    ///
+    /// assert_eq!(Icd10Chapter::I.as_str(), "I");
+    /// assert_eq!(Icd10Chapter::IX.as_str(), "IX");
+    /// assert_eq!(Icd10Chapter::XXII.as_ref(), "XXII");
+    /// ```
+    pub fn as_str(&self) -> &'static str {
+        use Icd10Chapter::*;
+        match self {
+            I => "I",
+            II => "II",
+            III => "III",
+            IV => "IV",
+            V => "V",
+            VI => "VI",
+            VII => "VII",
+            VIII => "VIII",
+            IX => "IX",
+            X => "X",
+            XI => "XI",
+            XII => "XII",
+            XIII => "XIII",
+            XIV => "XIV",
+            XV => "XV",
+            XVI => "XVI",
+            XVII => "XVII",
+            XVIII => "XVIII",
+            XIX => "XIX",
+            XX => "XX",
+            XXI => "XXI",
+            XXII => "XXII",
+        }
+    }
+}
+
+impl AsRef<str> for Icd10Chapter {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl fmt::Display for Icd10Chapter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// An error parsing an [`Icd10Code`].
@@ -721,6 +770,15 @@ pub mod claml {
         }
     }
 
+    impl IntoIterator for Icd10ClamlIndex {
+        type Item = Icd10ClassEntry;
+        type IntoIter = std::collections::btree_map::IntoValues<Icd10Code, Icd10ClassEntry>;
+
+        fn into_iter(self) -> Self::IntoIter {
+            self.entries.into_values()
+        }
+    }
+
     /// An error building an [`Icd10ClamlIndex`].
     ///
     /// In the current implementation, [`Icd10ClamlIndex::from_document`]
@@ -911,8 +969,13 @@ pub mod claml {
             let via_iter: Vec<&str> = index.iter().map(|e| e.code().as_str()).collect();
             let via_into_iter: Vec<&str> =
                 (&index).into_iter().map(|e| e.code().as_str()).collect();
+            let via_owned_iter: Vec<String> = fixture_index()
+                .into_iter()
+                .map(|e| e.code().as_str().to_string())
+                .collect();
             assert_eq!(via_iter, vec!["A00", "A01"]);
             assert_eq!(via_iter, via_into_iter);
+            assert_eq!(via_owned_iter, vec!["A00".to_string(), "A01".to_string()]);
         }
     }
 }
@@ -1141,6 +1204,40 @@ mod tests {
     fn code_chapter_accessor_matches_category_lookup() {
         let code = Icd10Code::from_str("I63.9").unwrap();
         assert_eq!(code.chapter(), Some(Icd10Chapter::IX));
+    }
+
+    #[test]
+    fn chapter_as_str_and_display_cover_all_variants() {
+        use Icd10Chapter::*;
+        let cases = [
+            (I, "I"),
+            (II, "II"),
+            (III, "III"),
+            (IV, "IV"),
+            (V, "V"),
+            (VI, "VI"),
+            (VII, "VII"),
+            (VIII, "VIII"),
+            (IX, "IX"),
+            (X, "X"),
+            (XI, "XI"),
+            (XII, "XII"),
+            (XIII, "XIII"),
+            (XIV, "XIV"),
+            (XV, "XV"),
+            (XVI, "XVI"),
+            (XVII, "XVII"),
+            (XVIII, "XVIII"),
+            (XIX, "XIX"),
+            (XX, "XX"),
+            (XXI, "XXI"),
+            (XXII, "XXII"),
+        ];
+        for (chapter, roman) in cases {
+            assert_eq!(chapter.as_str(), roman);
+            assert_eq!(chapter.as_ref(), roman);
+            assert_eq!(chapter.to_string(), roman);
+        }
     }
 
     #[cfg(feature = "serde")]

@@ -64,6 +64,20 @@ Planned versions are 0.5.1 for the lockstep crates and 0.3.0 for
   `#![warn(missing_docs)]` across all library crates, tightened `deny.toml`
   (`all-features = true`, `openssl`/`openssl-sys` bans, unknown registry/git
   denial), and index/serde benchmarks in `who-fic/benches/parse.rs`.
+- `Icd10Chapter` and `Icd11Chapter` implement `as_str()`, `AsRef<str>`, and
+  `Display`; `Cluster` implements owned `IntoIterator`.
+- All four data-loading `*Index` types (`Icd10ClamlIndex`,
+  `Icd11LinearizationIndex`, `IcfLinearizationIndex`,
+  `IchiLinearizationIndex`) implement owned `IntoIterator`.
+- `IcfCode::ancestors()` iterates strict ancestors from immediate parent to
+  chapter.
+- `Section` and `Axis` derive `PartialOrd` and `Ord`, `Axis` implements
+  `as_str()` and `AsRef<str>`, and `IchiParseError::axis()` returns
+  `Option<Axis>`.
+- `IcdApiError::status()` returns `Option<u16>`.
+- CI `audit` job uses `cargo audit --deny warnings` (clearing the Node.js 20
+  deprecation warning), and `.github/workflows/pages.yml` builds the `docs/`
+  landing page and workspace rustdoc for GitHub Pages.
 
 ### Fixed
 

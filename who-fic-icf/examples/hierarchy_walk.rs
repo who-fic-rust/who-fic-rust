@@ -24,6 +24,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // `chapter()` jumps straight to the top without walking one level at a
     // time, and every level is its own descendant/ancestor of the chapter.
     let leaf = IcfCode::from_str("b28010")?;
+    let ancestor_codes: Vec<String> = leaf.ancestors().map(|c| c.to_string()).collect();
+    assert_eq!(ancestor_codes, vec!["b2801", "b280", "b2"]);
     let chapter = leaf.chapter();
     assert_eq!(chapter.as_str(), "b2");
     assert!(chapter.is_ancestor_of(&leaf));

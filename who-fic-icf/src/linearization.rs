@@ -345,6 +345,15 @@ impl<'a> IntoIterator for &'a IcfLinearizationIndex {
     }
 }
 
+impl IntoIterator for IcfLinearizationIndex {
+    type Item = IcfClassEntry;
+    type IntoIter = btree_map::IntoValues<IcfCode, IcfClassEntry>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.entries.into_values()
+    }
+}
+
 /// Error building an [`IcfLinearizationIndex`].
 ///
 /// The only source of failure is the underlying linearization reader itself
@@ -510,7 +519,12 @@ mod tests {
             .into_iter()
             .map(|entry| entry.code().as_str())
             .collect();
+        let owned_codes: Vec<String> = fixture_index()
+            .into_iter()
+            .map(|entry| entry.code().as_str().to_string())
+            .collect();
         assert_eq!(codes, vec!["b110", "b1100"]);
+        assert_eq!(owned_codes, vec!["b110".to_string(), "b1100".to_string()]);
     }
 
     #[test]

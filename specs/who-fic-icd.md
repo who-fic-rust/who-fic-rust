@@ -54,7 +54,9 @@ subdivision = 1*2( digit / letter )         ; commonly one digit, e.g. "I63.9"
 
 ### `Icd10Chapter`
 
-`#[non_exhaustive]` enum of the 22 chapters (I–XXII), with
+`#[non_exhaustive]` enum of the 22 chapters (I–XXII), implementing
+`as_str(&self) -> &'static str` (Roman numeral `"I"`–`"XXII"`), `AsRef<str>`,
+and `Display`, with
 `Icd10Chapter::from_category(&str) -> Option<Icd10Chapter>` as the
 standalone range lookup behind `Icd10Code::chapter()`. The internal
 ordinal is an exact `u32` category index (A00 = 0 through Z99 = 2599).
@@ -130,7 +132,10 @@ same first character). Several leading characters (`0`, `T`, `U`, `W`, `Y`,
 returns `Option` for the same reason as `Icd10Code::chapter()` above.
 `#[non_exhaustive]`; the char↔chapter mapping is also exposed directly as
 `Icd11Chapter::from_leading_char(char) -> Option<Icd11Chapter>` and
-`leading_char(&self) -> char`. Encoded with boundary unit tests.
+`leading_char(&self) -> char`, and `Icd11Chapter` implements
+`as_str(&self) -> &'static str` (`"01"`–`"26"`, `"V"`, `"X"`, matching
+WHO's MMS `ChapterNo` column), `AsRef<str>`, and `Display`. Encoded with
+boundary unit tests.
 `Icd11Code` additionally exposes `as_str()`, `stem() -> &str`, and
 `subdivision() -> Option<&str>`, mirroring the ICD-10 accessors.
 
@@ -176,8 +181,9 @@ around `/` or `&` (e.g. `"8B20/"`, `"/8B20"`, `"8B20&"`, `"&XK8G"`,
 `"8B20&&XK8G"`) fail with `Icd11ParseError::InvalidStructure`, reserving
 `Icd11ParseError::Empty` strictly for an empty input string `""`. `Cluster`
 implements `FromStr`, `TryFrom<&str>`, `From<Icd11Code>` (infallible
-singleton cluster without re-parsing), and `IntoIterator` for `&Cluster`
-(yielding `&ClusterStem`); `ClusterStem` is a read-only view obtained from a
+singleton cluster without re-parsing), and `IntoIterator` for both
+`Cluster` (yielding owned `ClusterStem`) and `&Cluster` (yielding
+`&ClusterStem`); `ClusterStem` is a read-only view obtained from a
 parsed or promoted `Cluster` (it implements `Display` but cannot be
 constructed or parsed on its own). Neither type is a code
 type in the architecture.md sense (no `as_str()`, no ordering), though

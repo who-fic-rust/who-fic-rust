@@ -672,10 +672,11 @@ variants. In priority order (one pull request each, spec first):
 - [x] Six nightly [fuzz targets](fuzz/README.md) for the four code
       parsers and two export formats in a separate workspace. Each
       completed 10,000 local iterations with overflow checks enabled.
-- [ ] Repository topics (`who`, `icd`, `icd-11`, `icf`, `ichi`,
-      `health-informatics`, `rust`) — maintainer to apply on GitHub.
-- [ ] Optional docs site (GitHub Pages) linking the crates' docs.rs pages,
-      `TUTORIAL.md` and `FAQ.md`.
+- [x] Repository topics (`who`, `icd`, `icd-11`, `icf`, `ichi`,
+      `health-informatics`, `rust`) — applied on GitHub.
+- [x] Optional docs site (GitHub Pages) linking the crates' docs.rs pages,
+      `TUTORIAL.md`, `FAQ.md`, and built workspace API docs (`docs/` +
+      `.github/workflows/pages.yml`; staged on `polish/round-5`).
 
 Already in place, so not added: MSRV and `--no-default-features` CI jobs,
 committed `Cargo.lock`, `clippy.toml`, `cargo audit`/`cargo deny`,
@@ -739,3 +740,14 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       & residual-URI support in API CLI examples, CI `#![warn(missing_docs)]` check,
       tightened `deny.toml` (`all-features = true`, `openssl` bans, unknown
       sources denied), and `index`/`serde` benchmarks.
+- [x] Round 5 polish & CI/docs improvements (staged on `polish/round-5` so
+      `main` remains frozen at `1e1d62a` for the `2026-12-17 15:05:23 UTC`
+      Round 2 publish window): applied GitHub repository topics, added
+      `docs/` + `.github/workflows/pages.yml` GitHub Pages site, replaced
+      `rustsec/audit-check@v2` with `taiki-e/install-action@cargo-audit` +
+      `cargo audit --deny warnings` to clear the Node.js 20 warning, added
+      owned `IntoIterator` on all four `*Index` types and `Cluster`,
+      `as_str()`/`AsRef<str>`/`Display` on `Icd10Chapter` and
+      `Icd11Chapter`, `IcfCode::ancestors()`, `Section`/`Axis` `Ord` +
+      `Axis::as_str`/`AsRef<str>` + `IchiParseError::axis()`, and
+      `IcdApiError::status()`.

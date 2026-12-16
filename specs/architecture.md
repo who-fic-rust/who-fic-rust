@@ -109,10 +109,12 @@ classification's typed code. All four follow one shared shape:
   accessor `kind()` (ClaML's attribute name), the other three call it
   `class_kind()` (the linearization column name). Renaming either way is
   a breaking change and has not been judged worth it.
-- `Index::iter(&self) -> impl Iterator<Item = &ClassEntry>` and
-  `impl<'a> IntoIterator for &'a Index` (same `Item`) both yield entries
-  only, in ascending code order — not `(code, entry)` tuples, since the
-  entry is already self-describing via `.code()`.
+- `Index::iter(&self) -> impl Iterator<Item = &ClassEntry>`,
+  `impl<'a> IntoIterator for &'a Index` (same `Item`), and
+  `impl IntoIterator for Index` (`Item = ClassEntry`, yielding owned entries
+  via `BTreeMap::into_values`) all yield entries only, in ascending code
+  order — not `(code, entry)` tuples, since the entry is already
+  self-describing via `.code()`.
 - `Index::contains(&self, code) -> bool`,
   `Index::title(&self, code) -> Option<&str>`,
   `Index::get(&self, code) -> Option<&ClassEntry>`,
@@ -336,8 +338,13 @@ over `--all-features` / `--no-default-features` / default features),
 `doc` (`cargo doc --workspace --all-features --no-deps` with
 `RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo +1.98 check --workspace
 --all-targets --all-features --locked`), `audit`
-(`rustsec/audit-check`), `deny` (`EmbarkStudios/cargo-deny-action`
+(`cargo audit --deny warnings`), `deny` (`EmbarkStudios/cargo-deny-action`
 against `deny.toml`).
+
+`.github/workflows/pages.yml` builds `docs/` together with
+`cargo doc --workspace --all-features --no-deps` (under `docs/api/`) and
+deploys the combined static documentation site to GitHub Pages on pushes to
+`main`.
 
 Pull requests also run `semver`. Compare all workspace crates with
 all features enabled against the pull request's base commit using

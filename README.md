@@ -31,6 +31,7 @@ never vendored by these crates — see
 
 ## Documentation
 
+- [Documentation site (GitHub Pages)](https://who-fic-rust.github.io/who-fic-rust/) — crate links, quick start, and published workspace API docs
 - **New here? Start with [TUTORIAL.md](TUTORIAL.md)** — a guided
   walkthrough of all seven crates, code parsing through the live API
   client.

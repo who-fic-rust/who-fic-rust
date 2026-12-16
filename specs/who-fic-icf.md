@@ -50,6 +50,8 @@ Two digits is invalid (there is no 2-digit level). API:
   `Chapter | SecondLevel | ThirdLevel | FourthLevel`
 - `parent(&self) -> Option<IcfCode>` — truncate one level
   (`b28010` → `b2801` → `b280` → `b2`; chapter has no parent)
+- `ancestors(&self) -> impl Iterator<Item = IcfCode>` — strict ancestors
+  from immediate `parent()` up to `chapter()` (empty for `Level::Chapter`)
 - `chapter(&self) -> IcfCode` — truncate to level 1
 - `is_ancestor_of` / `is_descendant_of`
 

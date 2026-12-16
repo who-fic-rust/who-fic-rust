@@ -220,7 +220,9 @@ minimum: `Auth(String)` (token fetch/refresh failed — carries a
 description, see the token-endpoint carve-out above), `Http`
 (transport-level `reqwest::Error`), `Status { status: u16, body: String }`
 (a non-2xx *API* response), `Decode` (an API response body didn't parse
-as the expected JSON shape).
+as the expected JSON shape). `IcdApiError::status(&self) -> Option<u16>`
+returns `Some(status)` for `IcdApiError::Status { status, .. }` and
+`None` for all other variants.
 
 ### Typed-code convenience
 

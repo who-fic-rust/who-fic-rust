@@ -321,4 +321,6 @@ redacted client `Debug`, concurrent token-fetch tests, `ExtensionCode::chapter`,
 rustdoc examples, per-feature umbrella serde tests (`--all-targets`), index/serde
 benchmarks, structural parser fuzzing invariants, and tightened `deny.toml` /
 CI `missing_docs` policies while leaving published `who-fic-linearization` and
-`who-fic-claml` untouched.
+`who-fic-claml` untouched. Round 5 (on `polish/round-5`, keeping `main` frozen at
+`1e1d62a` for Round 2 publishing) added GitHub Pages (`docs/` + `pages.yml`),
+cleared CI's Node.js 20 warning, and rounded out chapter/axis/error/index/ancestor ergonomics.

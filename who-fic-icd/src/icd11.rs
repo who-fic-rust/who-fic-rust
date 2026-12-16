@@ -628,6 +628,62 @@ impl Icd11Chapter {
             ChapterX => 'X',
         }
     }
+
+    /// Returns WHO's MMS chapter number label (`"01"`–`"26"`, `"V"`, or `"X"`).
+    ///
+    /// ```
+    /// use who_fic_icd::icd11::Icd11Chapter;
+    ///
+    /// assert_eq!(Icd11Chapter::Chapter01.as_str(), "01");
+    /// assert_eq!(Icd11Chapter::Chapter08.as_ref(), "08");
+    /// assert_eq!(Icd11Chapter::ChapterV.to_string(), "V");
+    /// assert_eq!(Icd11Chapter::ChapterX.as_str(), "X");
+    /// ```
+    pub fn as_str(&self) -> &'static str {
+        use Icd11Chapter::*;
+        match self {
+            Chapter01 => "01",
+            Chapter02 => "02",
+            Chapter03 => "03",
+            Chapter04 => "04",
+            Chapter05 => "05",
+            Chapter06 => "06",
+            Chapter07 => "07",
+            Chapter08 => "08",
+            Chapter09 => "09",
+            Chapter10 => "10",
+            Chapter11 => "11",
+            Chapter12 => "12",
+            Chapter13 => "13",
+            Chapter14 => "14",
+            Chapter15 => "15",
+            Chapter16 => "16",
+            Chapter17 => "17",
+            Chapter18 => "18",
+            Chapter19 => "19",
+            Chapter20 => "20",
+            Chapter21 => "21",
+            Chapter22 => "22",
+            Chapter23 => "23",
+            Chapter24 => "24",
+            Chapter25 => "25",
+            Chapter26 => "26",
+            ChapterV => "V",
+            ChapterX => "X",
+        }
+    }
+}
+
+impl AsRef<str> for Icd11Chapter {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl fmt::Display for Icd11Chapter {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// An error parsing an [`Icd11Code`], [`ExtensionCode`], or [`Cluster`].
@@ -912,6 +968,15 @@ impl<'a> IntoIterator for &'a Cluster {
 
     fn into_iter(self) -> Self::IntoIter {
         self.groups.iter()
+    }
+}
+
+impl IntoIterator for Cluster {
+    type Item = ClusterStem;
+    type IntoIter = std::vec::IntoIter<ClusterStem>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.groups.into_iter()
     }
 }
 
@@ -1351,6 +1416,15 @@ pub mod linearization {
         }
     }
 
+    impl IntoIterator for Icd11LinearizationIndex {
+        type Item = Icd11ClassEntry;
+        type IntoIter = std::collections::btree_map::IntoValues<Icd11Code, Icd11ClassEntry>;
+
+        fn into_iter(self) -> Self::IntoIter {
+            self.entries.into_values()
+        }
+    }
+
     /// An error building an [`Icd11LinearizationIndex`].
     ///
     /// `#[non_exhaustive]` so new variants can be added without a breaking
@@ -1517,8 +1591,16 @@ uri\turi\t\t\t\"Unterminated title\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
             let via_iter: Vec<&str> = index.iter().map(|e| e.code().as_str()).collect();
             let via_into_iter: Vec<&str> =
                 (&index).into_iter().map(|e| e.code().as_str()).collect();
+            let via_owned_iter: Vec<String> = fixture_index()
+                .into_iter()
+                .map(|e| e.code().as_str().to_string())
+                .collect();
             assert_eq!(via_iter, vec!["1A00", "1A03.Y"]);
             assert_eq!(via_iter, via_into_iter);
+            assert_eq!(
+                via_owned_iter,
+                vec!["1A00".to_string(), "1A03.Y".to_string()]
+            );
         }
     }
 }
@@ -1816,6 +1898,57 @@ mod tests {
 
         let unassigned = Icd11Code::from_str("0B20").unwrap();
         assert_eq!(unassigned.chapter(), None);
+    }
+
+    #[test]
+    fn chapter_as_str_and_display_cover_all_variants() {
+        use Icd11Chapter::*;
+        let cases = [
+            (Chapter01, "01"),
+            (Chapter02, "02"),
+            (Chapter03, "03"),
+            (Chapter04, "04"),
+            (Chapter05, "05"),
+            (Chapter06, "06"),
+            (Chapter07, "07"),
+            (Chapter08, "08"),
+            (Chapter09, "09"),
+            (Chapter10, "10"),
+            (Chapter11, "11"),
+            (Chapter12, "12"),
+            (Chapter13, "13"),
+            (Chapter14, "14"),
+            (Chapter15, "15"),
+            (Chapter16, "16"),
+            (Chapter17, "17"),
+            (Chapter18, "18"),
+            (Chapter19, "19"),
+            (Chapter20, "20"),
+            (Chapter21, "21"),
+            (Chapter22, "22"),
+            (Chapter23, "23"),
+            (Chapter24, "24"),
+            (Chapter25, "25"),
+            (Chapter26, "26"),
+            (ChapterV, "V"),
+            (ChapterX, "X"),
+        ];
+        for (chapter, label) in cases {
+            assert_eq!(
+                Icd11Chapter::from_leading_char(chapter.leading_char()),
+                Some(chapter)
+            );
+            assert_eq!(chapter.as_str(), label);
+            assert_eq!(chapter.as_ref(), label);
+            assert_eq!(chapter.to_string(), label);
+        }
+    }
+
+    #[test]
+    fn cluster_owned_into_iter_yields_groups_in_order() {
+        let cluster = Cluster::from_str("NA07.1/8B20&XK9J").unwrap();
+        let groups: Vec<String> = cluster.into_iter().map(|g| g.to_string()).collect();
+        assert_eq!(groups, vec!["NA07.1", "8B20&XK9J"]);
     }
 
     #[test]

@@ -132,4 +132,20 @@ proptest! {
             }
         }
     }
+
+    #[test]
+    fn ancestors_terminate_at_chapter_in_strictly_descending_levels(s in valid_icf_code_string()) {
+        let code = IcfCode::from_str(&s).unwrap();
+        let ancestors: Vec<IcfCode> = code.ancestors().collect();
+        for ancestor in &ancestors {
+            prop_assert!(ancestor.is_ancestor_of(&code));
+            prop_assert!(code.is_descendant_of(ancestor));
+            prop_assert!(ancestor.level() < code.level());
+        }
+        if let Some(last) = ancestors.last() {
+            prop_assert_eq!(last, &code.chapter());
+        } else {
+            prop_assert_eq!(code.parent(), None);
+        }
+    }
 }

@@ -22,7 +22,7 @@ use crate::axis::Target;
 /// assert_ne!(Section::Environment, Section::BodySystemsAndFunctions);
 /// ```
 #[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Section {
     /// Chapters 1–12.
@@ -72,5 +72,12 @@ mod tests {
             Section::Environment
         );
         assert_ne!(Section::BodySystemsAndFunctions, Section::Environment);
+    }
+
+    #[test]
+    fn section_ordering_matches_chapter_range_order() {
+        assert!(Section::BodySystemsAndFunctions < Section::ActivitiesAndParticipationDomains);
+        assert!(Section::ActivitiesAndParticipationDomains < Section::Environment);
+        assert!(Section::Environment < Section::HealthRelatedBehaviours);
     }
 }

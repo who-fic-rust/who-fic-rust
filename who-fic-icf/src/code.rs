@@ -125,6 +125,27 @@ impl IcfCode {
         })
     }
 
+    /// Strict ancestors of this code from immediate [`parent`](IcfCode::parent)
+    /// up to [`chapter`](IcfCode::chapter).
+    ///
+    /// Empty when `self` is already at [`Level::Chapter`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use std::str::FromStr;
+    /// use who_fic_icf::IcfCode;
+    ///
+    /// let code = IcfCode::from_str("b28010").unwrap();
+    /// let ancestors: Vec<String> = code.ancestors().map(|c| c.to_string()).collect();
+    /// assert_eq!(ancestors, vec!["b2801", "b280", "b2"]);
+    ///
+    /// assert_eq!(IcfCode::from_str("b2").unwrap().ancestors().count(), 0);
+    /// ```
+    pub fn ancestors(&self) -> impl Iterator<Item = IcfCode> {
+        std::iter::successors(self.parent(), Self::parent)
+    }
+
     /// The chapter (level 1) ancestor of this code, truncating straight to
     /// the first digit.
     ///
@@ -377,6 +398,28 @@ mod tests {
         let chapter = second.parent().unwrap();
         assert_eq!(chapter.as_str(), "b2");
         assert_eq!(chapter.parent(), None);
+    }
+
+    #[test]
+    fn ancestors_walks_from_parent_to_chapter() {
+        let fourth = IcfCode::from_str("b28010").unwrap();
+        let third = IcfCode::from_str("b2801").unwrap();
+        let second = IcfCode::from_str("b280").unwrap();
+        let chapter = IcfCode::from_str("b2").unwrap();
+
+        assert_eq!(
+            fourth.ancestors().collect::<Vec<_>>(),
+            vec![third.clone(), second.clone(), chapter.clone()]
+        );
+        assert_eq!(
+            third.ancestors().collect::<Vec<_>>(),
+            vec![second.clone(), chapter.clone()]
+        );
+        assert_eq!(
+            second.ancestors().collect::<Vec<_>>(),
+            vec![chapter.clone()]
+        );
+        assert!(chapter.ancestors().collect::<Vec<_>>().is_empty());
     }
 
     #[test]

@@ -397,6 +397,15 @@ impl<'a> IntoIterator for &'a IchiLinearizationIndex {
     }
 }
 
+impl IntoIterator for IchiLinearizationIndex {
+    type Item = IchiClassEntry;
+    type IntoIter = std::collections::btree_map::IntoValues<IchiCode, IchiClassEntry>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.entries.into_values()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -505,10 +514,15 @@ mod tests {
             .into_iter()
             .map(|entry| entry.code().to_string())
             .collect();
+        let owned_codes: Vec<String> = build_index()
+            .into_iter()
+            .map(|entry| entry.code().to_string())
+            .collect();
         assert_eq!(
             codes,
             vec!["IAA.BA.BB".to_string(), "IAA.BA.BC".to_string()]
         );
+        assert_eq!(owned_codes, codes);
     }
 
     #[test]
