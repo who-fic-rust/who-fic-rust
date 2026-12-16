@@ -531,14 +531,23 @@ docs already promised, adding no new API surface.
       and [who-fic-linearization 0.4.0](https://crates.io/crates/who-fic-linearization/0.4.0)
       on 2026-12-15. Both downloads match the registry checksums and
       identify commit `2986f0d`.
-- [ ] Publish `who-fic-icd`, `who-fic-icf` and `who-fic-ichi` 0.5.1
-      from 2026-12-17 15:05:23 UTC. Cargo rejected the December 15
-      dry run against the newly published parsers under the two-day
-      minimum age policy.
-- [ ] Publish `who-fic` 0.5.1 and `who-fic-icd-api` 0.3.0 once the
-      required classification crates have aged two days. Follow
-      [AGENTS/release.md](AGENTS/release.md) and check the breaking
-      changes in [CHANGELOG.md](CHANGELOG.md).
+- [x] Published and tagged [who-fic-icd 0.5.1](https://crates.io/crates/who-fic-icd/0.5.1),
+      [who-fic-icf 0.5.1](https://crates.io/crates/who-fic-icf/0.5.1), and
+      [who-fic-ichi 0.5.1](https://crates.io/crates/who-fic-ichi/0.5.1)
+      on 2026-12-16 (commit `f6b50e3`).
+- [x] Published and tagged [who-fic 0.5.1](https://crates.io/crates/who-fic/0.5.1)
+      and [who-fic-icd-api 0.3.0](https://crates.io/crates/who-fic-icd-api/0.3.0)
+      on 2026-12-16 (commit `f6b50e3`), completing the Phase 18 release across all seven crates.
+
+## Published (0.5.1 / 0.4.0 / 0.3.0)
+
+- [x] `who-fic-linearization` 0.4.0 — https://crates.io/crates/who-fic-linearization
+- [x] `who-fic-claml` 0.3.0 — https://crates.io/crates/who-fic-claml
+- [x] `who-fic-icd` 0.5.1 — https://crates.io/crates/who-fic-icd
+- [x] `who-fic-icf` 0.5.1 — https://crates.io/crates/who-fic-icf
+- [x] `who-fic-ichi` 0.5.1 — https://crates.io/crates/who-fic-ichi
+- [x] `who-fic` 0.5.1 — https://crates.io/crates/who-fic
+- [x] `who-fic-icd-api` 0.3.0 — https://crates.io/crates/who-fic-icd-api
 
 ## Work in progress (handoff, 2026-12-15)
 

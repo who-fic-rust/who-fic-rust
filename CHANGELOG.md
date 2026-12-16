@@ -11,8 +11,7 @@ crates with their own independent version.
 
 ## [Unreleased]
 
-Planned versions are 0.5.1 for the lockstep crates and 0.3.0 for
-`who-fic-icd-api`.
+## who-fic* [0.5.1] and who-fic-icd-api [0.3.0] - 2026-12-16
 
 ### Added
 

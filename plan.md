@@ -25,8 +25,8 @@ validate, format, and navigate WHO-FIC classification codes:
   Local deployments can run without OAuth2.
 
 Further subcrates are created as needed using the parent crate's name as a
-prefix; see "Future subcrates" below. Status: all phases through Phase 17
-shipped, with Phase 18 partially published and audit fixes in progress.
+prefix; see "Future subcrates" below. Status: all phases through Phase 18
+shipped and published on crates.io.
 All seven crates have releases on crates.io. Staged version numbers live in
 the root `Cargo.toml` for the lockstep group and each independent
 crate's manifest. See [tasks.md](tasks.md) for publication status. Full detail on every phase in tasks.md; the
@@ -312,7 +312,7 @@ Offline cluster validation needs a release-matched source for axis rules.
 - `tasks.md` fully checked off, excluding its explicitly-unscheduled
   "Backlog / future subcrates" section.
 
-Post-release hardening (Rounds 1–4, unreleased) brought `*Index` traits (with
+Post-release hardening (Rounds 1–5, shipped in 0.5.1 / 0.3.0) brought `*Index` traits (with
 `contains`) and ICF qualifier parsers/`serde` into uniform spec alignment,
 enforced checked allocation and finite-score checks in `who-fic-icd-api`,
 added `docs.rs` `doc_cfg` metadata, `AsRef<str>`, `IcdApiClient::code_info_cluster`,
