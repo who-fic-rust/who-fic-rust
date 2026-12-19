@@ -1,0 +1,308 @@
+#!/bin/sh
+# Classify changed files into CI domains and the reverse-dependent workspace crate closure.
+set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+MODE="working"
+BASE_REF=""
+FORMAT="env"
+
+usage() {
+  cat <<'EOF'
+Usage: bin/ci-changes [--stdin | --base REF] [--format=env|human]
+
+Classify changed files into CI scopes:
+  rust     true|false (whether workspace Rust checks are needed)
+  crates   all | -p <crate>... | "" (reverse-dependent workspace closure)
+  fuzz     true|false
+  docs     true|false
+  scripts  true|false
+  ci       true|false
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --stdin)
+      MODE="stdin"
+      shift
+      ;;
+    --base)
+      [ "$#" -ge 2 ] || { echo "ci-changes: --base requires a ref" >&2; exit 2; }
+      MODE="base"
+      BASE_REF="$2"
+      shift 2
+      ;;
+    --base=*)
+      MODE="base"
+      BASE_REF="${1#--base=}"
+      shift
+      ;;
+    --format=*)
+      FORMAT="${1#--format=}"
+      shift
+      ;;
+    --format)
+      [ "$#" -ge 2 ] || { echo "ci-changes: --format requires env or human" >&2; exit 2; }
+      FORMAT="$2"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ci-changes: unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+case "$FORMAT" in
+  env|human) ;;
+  *)
+    echo "ci-changes: invalid --format '$FORMAT' (expected env or human)" >&2
+    exit 2
+    ;;
+esac
+
+collect_files() {
+  case "$MODE" in
+    stdin)
+      cat
+      ;;
+    base)
+      case "$BASE_REF" in
+        *..*)
+          git -C "$ROOT" diff --name-only "$BASE_REF"
+          ;;
+        *)
+          git -C "$ROOT" diff --name-only "$BASE_REF"
+          git -C "$ROOT" ls-files --others --exclude-standard
+          ;;
+      esac
+      ;;
+    working)
+      git -C "$ROOT" diff --name-only
+      git -C "$ROOT" diff --cached --name-only
+      git -C "$ROOT" ls-files --others --exclude-standard
+      ;;
+  esac
+}
+
+FILES="$(collect_files | sed 's|^\./||' | awk 'NF && !seen[$0]++')"
+
+rust=false
+all_crates=false
+fuzz=false
+docs=false
+scripts=false
+ci=false
+touched_crates=""
+
+add_touched_crate() {
+  c="$1"
+  rust=true
+  case " $touched_crates " in
+    *" $c "*) ;;
+    *) touched_crates="${touched_crates:+$touched_crates }$c" ;;
+  esac
+}
+
+OLD_IFS="$IFS"
+IFS='
+'
+for path in $FILES; do
+  [ -n "$path" ] || continue
+  case "$path" in
+    fuzz|fuzz/*)
+      fuzz=true
+      ;;
+    .github|.github/*|deny.toml)
+      ci=true
+      ;;
+    bin|bin/*|.githooks|.githooks/*|Makefile)
+      scripts=true
+      ;;
+    Cargo.toml|Cargo.lock|clippy.toml|rust-toolchain.toml|.config/nextest.toml|.cargo|.cargo/*)
+      rust=true
+      all_crates=true
+      ;;
+    *.md|LICENSE|LICENSE-*|LICENSE.*|LICENSES/*|docs/*|spec/*|specs/*|AGENTS/*|skills/*|llms.txt|llms.json|.claude/*|.vibe/*)
+      docs=true
+      ;;
+    who-fic-icd-api/LICENSE*|who-fic-icd/LICENSE*|who-fic-icf/LICENSE*|who-fic-ichi/LICENSE*|who-fic-claml/LICENSE*|who-fic-linearization/LICENSE*|who-fic/LICENSE*)
+      docs=true
+      ;;
+    who-fic-icd-api/*)
+      add_touched_crate "who-fic-icd-api"
+      ;;
+    who-fic-icd/*)
+      add_touched_crate "who-fic-icd"
+      ;;
+    who-fic-icf/*)
+      add_touched_crate "who-fic-icf"
+      ;;
+    who-fic-ichi/*)
+      add_touched_crate "who-fic-ichi"
+      ;;
+    who-fic-claml/*)
+      add_touched_crate "who-fic-claml"
+      ;;
+    who-fic-linearization/*)
+      add_touched_crate "who-fic-linearization"
+      ;;
+    who-fic/*)
+      add_touched_crate "who-fic"
+      ;;
+    .gitignore|.gitattributes|.editorconfig)
+      ;;
+    *)
+      # Unknown non-doc file: conservatively treat as workspace-wide Rust change.
+      rust=true
+      all_crates=true
+      ;;
+  esac
+done
+IFS="$OLD_IFS"
+
+compute_closure() {
+  seeds="$1"
+  if [ -z "$seeds" ]; then
+    return 0
+  fi
+
+  # Prefer `cargo metadata --no-deps --format-version=1` when available in a Cargo workspace.
+  if [ -f "$ROOT/Cargo.toml" ] && command -v cargo >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+    if metadata_json="$(cd "$ROOT" && cargo metadata --no-deps --format-version=1 2>/dev/null)"; then
+      printf '%s' "$metadata_json" | python3 -c '
+import json, sys
+
+seeds = sys.argv[1].split()
+data = json.load(sys.stdin)
+members = {p["name"]: p for p in data.get("packages", [])}
+if not members:
+    sys.exit(1)
+
+rdeps = {name: set() for name in members}
+for name, pkg in members.items():
+    for dep in pkg.get("dependencies", []):
+        dep_name = dep.get("name")
+        if dep_name in members:
+            rdeps[dep_name].add(name)
+
+closure = set(s for s in seeds if s in members)
+queue = list(closure)
+while queue:
+    cur = queue.pop()
+    for nxt in rdeps.get(cur, ()):
+        if nxt not in closure:
+            closure.add(nxt)
+            queue.append(nxt)
+
+if len(closure) == len(members):
+    print("all")
+else:
+    ordered = [p["name"] for p in data["packages"] if p["name"] in closure]
+    print(" ".join(f"-p {c}" for c in ordered))
+' "$seeds" 2>/dev/null && return 0
+    fi
+  fi
+
+  # Static exact workspace dependency graph fallback across all 7 crates:
+  #   who-fic -> who-fic-icd, who-fic-icf, who-fic-ichi, (dev) who-fic-claml, (dev) who-fic-linearization
+  #   who-fic-icd -> who-fic-claml, who-fic-linearization
+  #   who-fic-icf -> who-fic-linearization
+  #   who-fic-ichi -> who-fic-linearization
+  #   who-fic-icd-api -> who-fic-icd
+  closure=""
+  add_c() {
+    case " $closure " in
+      *" $1 "*) ;;
+      *) closure="${closure:+$closure }$1" ;;
+    esac
+  }
+
+  for seed in $seeds; do
+    case "$seed" in
+      who-fic)
+        add_c "who-fic"
+        ;;
+      who-fic-icd-api)
+        add_c "who-fic-icd-api"
+        ;;
+      who-fic-icf)
+        add_c "who-fic-icf"
+        add_c "who-fic"
+        ;;
+      who-fic-ichi)
+        add_c "who-fic-ichi"
+        add_c "who-fic"
+        ;;
+      who-fic-icd)
+        add_c "who-fic-icd"
+        add_c "who-fic-icd-api"
+        add_c "who-fic"
+        ;;
+      who-fic-claml)
+        add_c "who-fic-claml"
+        add_c "who-fic-icd"
+        add_c "who-fic-icd-api"
+        add_c "who-fic"
+        ;;
+      who-fic-linearization)
+        add_c "who-fic-linearization"
+        add_c "who-fic-icd"
+        add_c "who-fic-icf"
+        add_c "who-fic-ichi"
+        add_c "who-fic-icd-api"
+        add_c "who-fic"
+        ;;
+    esac
+  done
+
+  count=0
+  ordered=""
+  for c in who-fic who-fic-claml who-fic-icd who-fic-icd-api who-fic-icf who-fic-ichi who-fic-linearization; do
+    case " $closure " in
+      *" $c "*)
+        count=$((count + 1))
+        ordered="${ordered:+$ordered }-p $c"
+        ;;
+    esac
+  done
+
+  if [ "$count" -eq 7 ]; then
+    echo "all"
+  else
+    echo "$ordered"
+  fi
+}
+
+crates=""
+if [ "$rust" = "true" ]; then
+  if [ "$all_crates" = "true" ]; then
+    crates="all"
+  else
+    crates="$(compute_closure "$touched_crates")"
+  fi
+fi
+
+if [ "$FORMAT" = "env" ]; then
+  printf "rust=%s\n" "$rust"
+  printf "crates='%s'\n" "$crates"
+  printf "fuzz=%s\n" "$fuzz"
+  printf "docs=%s\n" "$docs"
+  printf "scripts=%s\n" "$scripts"
+  printf "ci=%s\n" "$ci"
+else
+  printf "rust: %s\n" "$rust"
+  printf "crates: %s\n" "${crates:-<none>}"
+  printf "fuzz: %s\n" "$fuzz"
+  printf "docs: %s\n" "$docs"
+  printf "scripts: %s\n" "$scripts"
+  printf "ci: %s\n" "$ci"
+fi

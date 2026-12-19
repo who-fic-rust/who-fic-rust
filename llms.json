@@ -61,6 +61,8 @@
     "tutorial": "TUTORIAL.md",
     "faq": "FAQ.md",
     "specs": "specs/index.md",
+    "policy_specs": "spec/index.md",
+    "ci_optimizations_spec": "spec/tests/optimizations/index.md",
     "changelog": "CHANGELOG.md",
     "security": "SECURITY.md"
   },

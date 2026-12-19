@@ -1,0 +1,256 @@
+#!/bin/sh
+# Self-tests for bin/ci-changes, bin/ci-local, and .githooks/pre-push.
+set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+PASS=0
+FAIL=0
+
+TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-ci-local-test.XXXXXX")"
+cleanup() {
+  rm -rf "$TMP_ROOT"
+}
+trap cleanup EXIT INT TERM
+
+fail() {
+  echo "FAIL: $1" >&2
+  FAIL=$((FAIL + 1))
+}
+
+pass() {
+  PASS=$((PASS + 1))
+}
+
+assert_eq() {
+  actual="$1"
+  expected="$2"
+  msg="$3"
+  if [ "$actual" = "$expected" ]; then
+    pass
+  else
+    fail "$msg (expected '$expected', got '$actual')"
+  fi
+}
+
+assert_contains() {
+  haystack="$1"
+  needle="$2"
+  msg="$3"
+  case "$haystack" in
+    *"$needle"*) pass ;;
+    *) fail "$msg (missing '$needle' in '$haystack')" ;;
+  esac
+}
+
+assert_not_contains() {
+  haystack="$1"
+  needle="$2"
+  msg="$3"
+  case "$haystack" in
+    *"$needle"*) fail "$msg (unexpected '$needle' in '$haystack')" ;;
+    *) pass ;;
+  esac
+}
+
+echo "1. Testing bin/ci-changes classification and reverse-dependent closure..."
+
+# Leaf crate: who-fic-icd-api
+eval "$(printf 'who-fic-icd-api/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "true" "icd-api sets rust=true"
+assert_eq "$crates" "-p who-fic-icd-api" "icd-api leaf closure"
+assert_eq "$fuzz" "false" "icd-api fuzz=false"
+assert_eq "$docs" "false" "icd-api docs=false"
+
+# Leaf crate: who-fic
+eval "$(printf 'who-fic/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "true" "who-fic sets rust=true"
+assert_eq "$crates" "-p who-fic" "who-fic leaf closure"
+
+# Mid crate: who-fic-icd -> who-fic, who-fic-icd, who-fic-icd-api
+eval "$(printf 'who-fic-icd/src/icd11.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "true" "icd sets rust=true"
+assert_contains "$crates" "-p who-fic-icd" "icd closure includes self"
+assert_contains "$crates" "-p who-fic-icd-api" "icd closure includes who-fic-icd-api"
+assert_contains "$crates" "-p who-fic" "icd closure includes who-fic"
+assert_not_contains "$crates" "who-fic-icf" "icd closure excludes who-fic-icf"
+assert_not_contains "$crates" "who-fic-claml" "icd closure excludes who-fic-claml"
+
+# Core crate: who-fic-linearization -> 6 crates (all except who-fic-claml)
+eval "$(printf 'who-fic-linearization/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "true" "linearization sets rust=true"
+assert_contains "$crates" "-p who-fic-linearization" "linearization closure includes self"
+assert_contains "$crates" "-p who-fic-icd" "linearization closure includes who-fic-icd"
+assert_contains "$crates" "-p who-fic-icf" "linearization closure includes who-fic-icf"
+assert_contains "$crates" "-p who-fic-ichi" "linearization closure includes who-fic-ichi"
+assert_contains "$crates" "-p who-fic-icd-api" "linearization closure includes who-fic-icd-api"
+assert_contains "$crates" "-p who-fic" "linearization closure includes who-fic"
+assert_not_contains "$crates" "who-fic-claml" "linearization closure excludes who-fic-claml"
+
+# Core crate: who-fic-claml -> who-fic-claml, who-fic-icd, who-fic-icd-api, who-fic
+eval "$(printf 'who-fic-claml/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "true" "claml sets rust=true"
+assert_contains "$crates" "-p who-fic-claml" "claml closure includes self"
+assert_contains "$crates" "-p who-fic-icd" "claml closure includes who-fic-icd"
+assert_contains "$crates" "-p who-fic-icd-api" "claml closure includes who-fic-icd-api"
+assert_contains "$crates" "-p who-fic" "claml closure includes who-fic"
+assert_not_contains "$crates" "who-fic-icf" "claml closure excludes who-fic-icf"
+
+# Docs-only -> rust=false
+eval "$(printf 'README.md\nspec/tests/optimizations/index.md\nwho-fic-icd/README.md\nllms.txt\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "false" "docs-only sets rust=false"
+assert_eq "$crates" "" "docs-only sets empty crates"
+assert_eq "$docs" "true" "docs-only sets docs=true"
+assert_eq "$fuzz" "false" "docs-only sets fuzz=false"
+
+# Fuzz-only -> rust=false, fuzz=true
+eval "$(printf 'fuzz/fuzz_targets/icd10.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "false" "fuzz-only sets rust=false"
+assert_eq "$fuzz" "true" "fuzz-only sets fuzz=true"
+
+# Workspace Cargo.toml -> crates=all
+eval "$(printf 'Cargo.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "true" "Cargo.toml sets rust=true"
+assert_eq "$crates" "all" "Cargo.toml sets crates=all"
+
+# Human format sanity
+human_out="$(printf 'README.md\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=human)"
+assert_contains "$human_out" "rust: false" "human output reports rust: false"
+
+echo "2. Testing bin/ci-local --list and CARGO_NEXTEST=0 fallback..."
+
+smoke_list="$("$SCRIPT_DIR/ci-local" --smoke --list)"
+assert_contains "$smoke_list" "cargo fmt --all -- --check" "smoke list includes cargo fmt"
+assert_contains "$smoke_list" "cargo clippy --workspace --all-targets -- -D warnings" "smoke list includes single-pass clippy"
+if command -v cargo-nextest >/dev/null 2>&1; then
+  assert_contains "$smoke_list" "cargo nextest run --profile smoke --workspace --lib" "smoke list uses nextest profile smoke"
+fi
+
+smoke_fallback_list="$(CARGO_NEXTEST=0 "$SCRIPT_DIR/ci-local" --smoke --list)"
+assert_contains "$smoke_fallback_list" "cargo test --workspace --lib" "CARGO_NEXTEST=0 falls back to cargo test --lib"
+assert_not_contains "$smoke_fallback_list" "cargo nextest" "CARGO_NEXTEST=0 omits cargo nextest"
+
+fast_list="$("$SCRIPT_DIR/ci-local" --fast --list)"
+assert_contains "$fast_list" "--all-features" "fast list includes --all-features"
+assert_contains "$fast_list" "--no-default-features" "fast list includes --no-default-features"
+assert_contains "$fast_list" "cargo doc --workspace --all-features --no-deps" "fast list includes cargo doc"
+
+full_list="$("$SCRIPT_DIR/ci-local" --full --list)"
+assert_contains "$full_list" "fuzz/Cargo.toml" "full list includes fuzz check"
+assert_contains "$full_list" "cargo bench --workspace --all-features -- --test" "full list includes bench smoke test"
+
+echo "3. Testing docs-only zero-Cargo skip in isolated repo..."
+
+DOCS_REPO="$TMP_ROOT/docs-repo"
+FAKE_BIN="$TMP_ROOT/fake-bin"
+mkdir -p "$DOCS_REPO/bin" "$FAKE_BIN"
+cp "$SCRIPT_DIR/ci-changes" "$DOCS_REPO/bin/ci-changes"
+cp "$SCRIPT_DIR/ci-local" "$DOCS_REPO/bin/ci-local"
+chmod +x "$DOCS_REPO/bin/ci-changes" "$DOCS_REPO/bin/ci-local"
+
+cat > "$FAKE_BIN/cargo" <<EOF
+#!/bin/sh
+echo "cargo was invoked unexpectedly: \$*" > "$TMP_ROOT/cargo-invoked"
+exit 99
+EOF
+chmod +x "$FAKE_BIN/cargo"
+
+git -C "$DOCS_REPO" init -q -b main
+git -C "$DOCS_REPO" config user.email "ci-test@example.invalid"
+git -C "$DOCS_REPO" config user.name "CI Test"
+printf '# Test\n' > "$DOCS_REPO/README.md"
+git -C "$DOCS_REPO" add README.md bin/ci-changes bin/ci-local
+git -C "$DOCS_REPO" commit -q -m "initial"
+
+printf '\nUpdated doc line.\n' >> "$DOCS_REPO/README.md"
+docs_out="$(CI_SKIP_SELF_TEST=1 PATH="$FAKE_BIN:$PATH" "$DOCS_REPO/bin/ci-local" --changed)"
+assert_contains "$docs_out" "0 Cargo workspace invocations" "docs-only --changed skips Cargo"
+if [ ! -e "$TMP_ROOT/cargo-invoked" ]; then
+  pass
+else
+  fail "docs-only --changed invoked cargo ($(cat "$TMP_ROOT/cargo-invoked"))"
+fi
+
+echo "4. Testing 4-mirror .githooks/pre-push stamp deduplication..."
+
+MIRROR_DIR="$TMP_ROOT/mirrors"
+WORK_REPO="$TMP_ROOT/work"
+STUB_LOG="$TMP_ROOT/stub-ci-local.log"
+mkdir -p "$MIRROR_DIR" "$WORK_REPO/bin" "$WORK_REPO/.githooks"
+
+for i in 1 2 3 4; do
+  git init -q --bare "$MIRROR_DIR/m${i}.git"
+done
+
+git -C "$WORK_REPO" init -q -b main
+git -C "$WORK_REPO" config user.email "ci-test@example.invalid"
+git -C "$WORK_REPO" config user.name "CI Test"
+git -C "$WORK_REPO" config core.hooksPath .githooks
+
+cp "$ROOT/.githooks/pre-push" "$WORK_REPO/.githooks/pre-push"
+chmod +x "$WORK_REPO/.githooks/pre-push"
+
+cat > "$WORK_REPO/bin/ci-local" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >> "$STUB_LOG"
+exit 0
+EOF
+chmod +x "$WORK_REPO/bin/ci-local"
+
+git -C "$WORK_REPO" remote add origin "$MIRROR_DIR/m1.git"
+git -C "$WORK_REPO" remote set-url --add --push origin "$MIRROR_DIR/m1.git"
+git -C "$WORK_REPO" remote set-url --add --push origin "$MIRROR_DIR/m2.git"
+git -C "$WORK_REPO" remote set-url --add --push origin "$MIRROR_DIR/m3.git"
+git -C "$WORK_REPO" remote set-url --add --push origin "$MIRROR_DIR/m4.git"
+
+printf 'one\n' > "$WORK_REPO/note.md"
+git -C "$WORK_REPO" add note.md bin/ci-local .githooks/pre-push
+git -C "$WORK_REPO" commit -q -m "commit 1"
+
+git -C "$WORK_REPO" push -q origin main
+run_count="$(wc -l < "$STUB_LOG" | tr -d ' ')"
+assert_eq "$run_count" "1" "4-mirror push invokes ci-local exactly once"
+assert_eq "$(sed -n '1p' "$STUB_LOG")" "--smoke" "pre-push defaults to --smoke"
+
+if [ -f "$WORK_REPO/.git/ci-local-pre-push.stamp" ]; then
+  pass
+else
+  fail "stamp file was not created"
+fi
+
+for i in 1 2 3 4; do
+  if git --git-dir="$MIRROR_DIR/m${i}.git" rev-parse --verify refs/heads/main >/dev/null 2>&1; then
+    pass
+  else
+    fail "mirror m${i}.git did not receive main"
+  fi
+done
+
+# CI_PRE_PUSH_MODE=off skips hook
+printf 'two\n' >> "$WORK_REPO/note.md"
+git -C "$WORK_REPO" add note.md
+git -C "$WORK_REPO" commit -q -m "commit 2"
+CI_PRE_PUSH_MODE=off git -C "$WORK_REPO" push -q origin main
+run_count="$(wc -l < "$STUB_LOG" | tr -d ' ')"
+assert_eq "$run_count" "1" "CI_PRE_PUSH_MODE=off skips ci-local"
+
+# CI_PRE_PUSH_DRY_RUN=1 prints plan without executing stub
+printf 'three\n' >> "$WORK_REPO/note.md"
+git -C "$WORK_REPO" add note.md
+git -C "$WORK_REPO" commit -q -m "commit 3"
+dry_out="$(CI_PRE_PUSH_DRY_RUN=1 git -C "$WORK_REPO" push -q origin main 2>&1)"
+assert_contains "$dry_out" "DRY RUN" "CI_PRE_PUSH_DRY_RUN=1 prints DRY RUN"
+run_count="$(wc -l < "$STUB_LOG" | tr -d ' ')"
+assert_eq "$run_count" "1" "CI_PRE_PUSH_DRY_RUN=1 does not invoke ci-local"
+
+# CI_PRE_PUSH_NO_CACHE=1 bypasses stamp across all 4 mirrors
+printf 'four\n' >> "$WORK_REPO/note.md"
+git -C "$WORK_REPO" add note.md
+git -C "$WORK_REPO" commit -q -m "commit 4"
+CI_PRE_PUSH_NO_CACHE=1 git -C "$WORK_REPO" push -q origin main
+run_count="$(wc -l < "$STUB_LOG" | tr -d ' ')"
+assert_eq "$run_count" "5" "CI_PRE_PUSH_NO_CACHE=1 runs ci-local for each mirror"
+
+echo "Summary: $PASS passed, $FAIL failed"
+[ "$FAIL" -eq 0 ]

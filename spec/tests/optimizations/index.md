@@ -1,0 +1,101 @@
+# Test and local CI optimizations
+
+This specification defines the fast local verification loop, change classification, pre-push hook deduplication, and what stays deferred to GitHub Actions CI.
+
+## Goals
+
+1. Keep the default local check (`bin/ci-local --smoke` / `make smoke`) fast, cheap-first, and fail-fast without weakening any CI guard (`-D warnings`, `overflow-checks = true`, `retries = 0`, `arithmetic_side_effects = "deny"`, `missing_docs`, or `RCA-ENF-5`).
+2. Skip Cargo completely (`0` Cargo invocations) when only documentation or non-Rust files changed (`bin/ci-local --changed`).
+3. Deduplicate pre-push checks across the four configured `origin` push mirrors (`GitHub`, `GitLab`, `Codefloe`, `Codeberg`) using a local git-dir stamp.
+4. Keep clean-room local runs by unsetting `RUSTC_WRAPPER` and `kache` test-runner environment variables unless `CI_KEEP_CACHE=1` is explicitly set.
+
+## Components
+
+### Nextest profiles (`.config/nextest.toml`)
+
+- `[profile.default]`: explicitly sets `retries = 0`, `fail-fast = false`, `slow-timeout = { period = "60s" }`, `status-level = "pass"`, `final-status-level = "slow"`.
+- `[profile.ci]`: `retries = 0`, `fail-fast = false`, `slow-timeout = { period = "60s" }`.
+- `[profile.smoke]`: `retries = 0`, `fail-fast = true`, `slow-timeout = { period = "60s" }`, `status-level = "fail"`, `final-status-level = "slow"`.
+
+`retries = 0` is mandatory across every profile so flaky tests are never masked. Existing workspace compiler profiles in `Cargo.toml` (`debug = "line-tables-only"`, `[profile.release] overflow-checks = true`, `[profile.mutants]`, and `[workspace.lints.clippy]`) remain unchanged.
+
+### Change classifier (`bin/ci-changes`)
+
+POSIX `sh` script supporting `--stdin`, `--base REF`, working-tree + untracked discovery, and `--format=env|human`.
+
+- Reads `cargo metadata --no-deps --format-version=1` (with an exact static dependency-map fallback across all 7 workspace crates: `who-fic`, `who-fic-claml`, `who-fic-icd`, `who-fic-icd-api`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, plus `fuzz/`).
+- Outputs `rust`, `crates` (`all`, `-p <crate>...` reverse-dependent closure, or empty), `fuzz`, `docs`, `scripts`, and `ci`.
+- Docs-only changes (`*.md`, `spec/`, `specs/`, `docs/`, `AGENTS/`, `skills/`, `LICENSES/`, `LICENSE*`, `llms.txt`, `llms.json`) set `rust=false` and trigger zero Cargo invocations.
+- Reverse-dependent closures:
+  - Leaf crates (`who-fic`, `who-fic-icd-api`) scope only to themselves.
+  - `who-fic-icf` and `who-fic-ichi` include `who-fic`.
+  - `who-fic-icd` includes `who-fic-icd-api` and `who-fic`.
+  - `who-fic-claml` includes `who-fic-icd`, `who-fic-icd-api`, and `who-fic`.
+  - `who-fic-linearization` includes `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-icd-api`, and `who-fic`.
+
+### Local CI runner (`bin/ci-local`)
+
+POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fast`, `--full`), `--list`, `--keep-going`, `CARGO_NEXTEST=0` fallback, and clean-room `kache`/wrapper sanitization (unless `CI_KEEP_CACHE=1`).
+
+- **`--smoke`** (default, cheap-first fail-fast):
+  1. Fast doc/link checks (relative Markdown links, `llms.json` syntax, no literal dot-local hostnames, spec size guard).
+  2. `bin/test-ci-local` self-tests (skipped when `CI_SKIP_SELF_TEST=1` to avoid recursion).
+  3. Policy checks (`RCA-ENF-5` unchecked arithmetic grep and `#![warn(missing_docs)]` in every `who-fic*/src/lib.rs`).
+  4. `cargo fmt --all -- --check`.
+  5. Single-pass default-features `cargo clippy --workspace --all-targets -- -D warnings`.
+  6. `cargo nextest run --profile smoke --workspace --lib` (or `cargo test --workspace --lib` when `CARGO_NEXTEST=0` or `cargo-nextest` is absent).
+- **`--changed [BASE]`**: runs `bin/ci-changes` (falling back to `@{upstream}..HEAD` when working tree is clean and upstream exists) and scopes clippy + lib unit tests to the reverse-dependent closure (or runs 0 Cargo invocations when `rust=false`).
+- **`--fast`**: upgrades to `--all-features` clippy, all three CI test feature matrices (`--all-features`, `--no-default-features`, default) including integration tests and doctests, and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`.
+- **`--full`**: runs `--fast` plus `cargo hack check -p who-fic --feature-powerset --all-targets`, `cargo deny check`, `cargo audit --deny warnings --no-fetch` (when local advisory DB exists), `cargo check --manifest-path fuzz/Cargo.toml`, and `cargo bench --workspace --all-features -- --test`.
+
+### Git pre-push hook (`.githooks/pre-push` and `bin/install-hooks`)
+
+- `bin/install-hooks` sets `git config core.hooksPath .githooks` and ensures executable bits on all hook/CI scripts.
+- `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, pushed ref/SHA pairs, and working-tree signature so pushing `origin` across all four mirrors runs `bin/ci-local` once instead of four times.
+- Environment controls:
+  - `CI_PRE_PUSH_MODE=smoke|changed|fast|full|off` (default `smoke`)
+  - `CI_PRE_PUSH_NO_CACHE=1` (bypass stamp)
+  - `CI_PRE_PUSH_DRY_RUN=1` (print planned command without executing)
+
+### Self-tests (`bin/test-ci-local`)
+
+Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, and 4-mirror `.githooks/pre-push` stamp deduplication in an isolated multi-pushurl temp repository.
+
+## Measured before/after timings
+
+Measured on macOS (`aarch64-apple-darwin`), Rust `1.100.1`, `cargo-nextest 0.9.149`, clean-room environment (`RUSTC_WRAPPER` and `kache` runner unset) using `/usr/bin/time -p`:
+
+| Command | Real (s) | User (s) | Sys (s) | Notes |
+| --- | --- | --- | --- | --- |
+| `cargo fmt --all --check` (baseline) | 0.11 | 0.07 | 0.02 | Baseline formatting check |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` (baseline) | 1.92 | 2.76 | 1.09 | Warm workspace check |
+| `cargo test --workspace --all-features` (baseline, cold feature test build) | 7.30 | 13.31 | 7.30 | Includes unit, integration, 226 doctests |
+| `cargo test --workspace --all-features` (baseline, warm) | 4.25 | 3.52 | 1.12 | Warm rerun |
+| `cargo test --workspace --no-default-features` (baseline) | 5.99 | 9.77 | 5.36 | Includes unit, integration, doctests |
+| `cargo test --workspace` (baseline, default features) | 4.17 | 3.70 | 1.46 | Includes unit, integration, doctests |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps` (baseline) | 0.79 | 1.19 | 0.46 | Workspace rustdoc |
+| **Baseline CI-equivalent sum (fmt + clippy + 3 test matrices + doc)** | **20.28** | **30.80** | **15.72** | **17.23 s warm** |
+| `bin/test-ci-local` (58 assertions) | 2.24 | 0.97 | 1.07 | Shell + isolated temp git repos |
+| `bin/ci-local --smoke` (with `test-ci-local`) | 4.94 | 2.41 | 2.97 | 213 lib tests in 0.142 s nextest |
+| `CI_SKIP_SELF_TEST=1 bin/ci-local --smoke` | 2.83 | 1.82 | 2.22 | Pure Cargo + doc/policy smoke loop |
+| `bin/ci-local --fast` | 16.59 | 16.70 | 8.72 | Full 3-matrix nextest + doctests + doc |
+
+## Deferred CI matrix
+
+Items intentionally deferred from `--smoke` (default local loop) to `--fast`, `--full`, or GitHub Actions CI (`.github/workflows/ci.yml` and `.github/workflows/pages.yml`):
+
+| Check | `--smoke` | `--changed` | `--fast` | `--full` | GitHub Actions CI |
+| --- | --- | --- | --- | --- | --- |
+| Doc/link/JSON/policy checks + `bin/test-ci-local` | Yes | When docs/scripts/ci | Yes | Yes | `clippy` job runs `RCA-ENF-5` + `missing_docs` |
+| `cargo fmt --all -- --check` | Yes | When `rust=true` | Yes | Yes | `fmt` job |
+| `cargo clippy` default features `-D warnings` | Yes | Scoped (`$crates`) | Upgraded | Upgraded | — |
+| `cargo clippy --all-targets --all-features -- -D warnings` | Deferred | Deferred | Yes | Yes | `clippy` job |
+| Unit tests (`--lib` via `nextest --profile smoke`) | Yes | Scoped (`$crates`) | Upgraded | Upgraded | — |
+| All-features / no-default-features / default integration + doctests | Deferred | Deferred | Yes | Yes | `test` matrix job |
+| `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps` | Deferred | Deferred | Yes | Yes | `doc` + `pages.yml` |
+| `cargo hack check -p who-fic --feature-powerset --all-targets` | Deferred | Deferred | Deferred | Yes (if installed) | `feature-powerset` job |
+| `cargo deny check` + `cargo audit --deny warnings` | Deferred | Deferred | Deferred | Yes (`--no-fetch` if DB present) | `deny` + `audit` jobs |
+| `fuzz/` check & Criterion bench `--test` | Deferred | Fuzz on `fuzz=true` | Deferred | Yes | `fuzz/` on nightly (`cargo-fuzz`) |
+| `cargo +1.98 check --workspace --all-targets --all-features --locked` (MSRV) | Deferred | Deferred | Deferred | Manual (`make ci-minimum-supported-rust-version`) | `msrv` job |
+| `cargo semver-checks check-release --workspace --all-features` | Deferred | Deferred | Deferred | Manual | `semver` job (PRs) |
+| GitHub Pages build/deploy (`.github/workflows/pages.yml`) | Deferred | Deferred | Deferred | Deferred | `pages` workflow on `main` |

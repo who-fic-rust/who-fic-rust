@@ -92,7 +92,15 @@ Faster local runs with cargo-nextest (optional; `.config/nextest.toml`): run
 `cargo nextest run --workspace --all-features` (or without `--all-features`,
 or with `--no-default-features`), then `cargo test --workspace --doc` because
 nextest skips doctests. It does not replace the `cargo test` gate above.
-Retries are off so a flaky test is never hidden.
+Retries are off (`retries = 0`) across `[profile.default]`, `[profile.ci]`,
+and `[profile.smoke]` so a flaky test is never hidden.
+
+For fast local iteration, use `bin/ci-local` (`make smoke`, `make test-changed`,
+`make ci-fast`; spec in [`spec/tests/optimizations/index.md`](spec/tests/optimizations/index.md)):
+- `bin/ci-local --smoke` (default): doc/link checks, `bin/test-ci-local`, `RCA-ENF-5` + `missing_docs`, `cargo fmt --all -- --check`, single-pass default `cargo clippy`, and `cargo nextest run --profile smoke --workspace --lib` (`CARGO_NEXTEST=0` falls back to `cargo test --lib`).
+- `bin/ci-local --changed [BASE]`: classifies changed files via `bin/ci-changes` and scopes checks to the reverse-dependent workspace crate closure (0 Cargo invocations for docs-only changes).
+- `bin/ci-local --fast` / `--full`: upgrades to `--all-features` clippy, all 3 CI test feature matrices + doctests, `cargo doc`, and (under `--full`) `cargo-hack`, `cargo-deny`, `cargo-audit`, `fuzz/` check, and bench `--test`.
+- `bin/install-hooks`: installs `.githooks/pre-push` with 4-mirror stamp deduplication (`CI_PRE_PUSH_MODE=smoke|changed|fast|full|off`, `CI_PRE_PUSH_NO_CACHE=1`, `CI_PRE_PUSH_DRY_RUN=1`).
 
 **Gotcha, learned the hard way**: `cargo build -p <crate> --no-default-features`
 (lib only) is *not* the same check as `cargo test --workspace

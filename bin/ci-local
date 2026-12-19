@@ -1,0 +1,340 @@
+#!/bin/sh
+# Local CI runner: fast smoke checks by default, plus --changed, --fast, and --full.
+set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+MODE="smoke"
+BASE_REF=""
+LIST_ONLY=0
+KEEP_GOING=0
+FAILED=0
+
+usage() {
+  cat <<'EOF'
+Usage: bin/ci-local [--smoke | --changed [BASE] | --fast | --full] [--list] [--keep-going]
+
+Modes:
+  --smoke           Default. Fast doc/link checks, bin/test-ci-local, policy checks,
+                    cargo fmt --check, single-pass default clippy, and lib unit tests
+                    via cargo-nextest (--profile smoke) with cargo test fallback.
+  --changed [BASE]  Scope checks via bin/ci-changes (0 Cargo invocations for docs-only).
+  --fast            Adds --all-features clippy, all 3 CI test feature matrices
+                    (including integration tests and doctests), and cargo doc.
+  --full            Adds feature-powerset (cargo-hack), cargo-deny, cargo-audit
+                    (if local advisory DB exists), fuzz check, and bench smoke test.
+
+Options:
+  --list            Print planned commands without executing them.
+  --keep-going      Run all steps even if an earlier step fails.
+  -h, --help        Show this help text.
+
+Environment:
+  CARGO_NEXTEST=0   Force cargo test fallback instead of cargo-nextest.
+  CI_KEEP_CACHE=1   Keep RUSTC_WRAPPER / kache runner environment variables.
+EOF
+}
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --smoke)
+      MODE="smoke"
+      shift
+      ;;
+    --changed)
+      MODE="changed"
+      if [ "$#" -ge 2 ]; then
+        case "$2" in
+          -*) ;;
+          *)
+            BASE_REF="$2"
+            shift
+            ;;
+        esac
+      fi
+      shift
+      ;;
+    --changed=*)
+      MODE="changed"
+      BASE_REF="${1#--changed=}"
+      shift
+      ;;
+    --fast)
+      MODE="fast"
+      shift
+      ;;
+    --full)
+      MODE="full"
+      shift
+      ;;
+    --list)
+      LIST_ONLY=1
+      shift
+      ;;
+    --keep-going)
+      KEEP_GOING=1
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ci-local: unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+# Clean-room compiler/test-runner wrapper sanitization unless CI_KEEP_CACHE=1.
+if [ "${CI_KEEP_CACHE:-0}" != "1" ]; then
+  unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER || true
+  for runner_var in $(env | awk -F= '/^CARGO_TARGET_.*_RUNNER=.*kache/ { print $1 }'); do
+    unset "$runner_var" || true
+  done
+fi
+
+USE_NEXTEST=0
+if [ "${CARGO_NEXTEST:-1}" != "0" ] && command -v cargo-nextest >/dev/null 2>&1; then
+  USE_NEXTEST=1
+fi
+
+run_step() {
+  label="$1"
+  shift
+  if [ "$LIST_ONLY" = "1" ]; then
+    printf '%s: %s\n' "$label" "$*"
+    return 0
+  fi
+  printf '==> %s\n' "$label"
+  if (cd "$ROOT" && "$@"); then
+    return 0
+  else
+    status="$?"
+    echo "FAILED ($status): $label" >&2
+    FAILED=1
+    if [ "$KEEP_GOING" != "1" ]; then
+      exit "$status"
+    fi
+    return 0
+  fi
+}
+
+check_docs() {
+  if [ -f "$ROOT/llms.json" ] && command -v python3 >/dev/null 2>&1; then
+    python3 -m json.tool "$ROOT/llms.json" >/dev/null
+  fi
+
+  if [ -f "$ROOT/spec/tests/optimizations/index.md" ]; then
+    size_bytes="$(wc -c < "$ROOT/spec/tests/optimizations/index.md" | tr -d ' ')"
+    if [ "$size_bytes" -ge 40960 ]; then
+      echo "spec/tests/optimizations/index.md is ${size_bytes} bytes (limit < 40960)" >&2
+      return 1
+    fi
+  fi
+
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$ROOT" <<'PY'
+import pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1])
+link_re = re.compile(r'\[[^\]]*\]\(([^)]+)\)')
+local_host_re = re.compile(r'[A-Za-z0-9-]+\.local(?:[^A-Za-z0-9_.-]|$)')
+errors = []
+
+for md in sorted(root.rglob("*.md")):
+    if any(p in md.parts for p in ("target", ".git")):
+        continue
+    text = md.read_text(encoding="utf-8")
+    stripped = re.sub(r'```.*?```', '', text, flags=re.S)
+    for m in link_re.finditer(stripped):
+        target = m.group(1).strip()
+        if not target or target.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        target_path = target.split("#", 1)[0]
+        if not target_path:
+            continue
+        if not (md.parent / target_path).exists():
+            errors.append(f"{md.relative_to(root)}: broken relative link '{target}'")
+    for idx, line in enumerate(stripped.splitlines(), 1):
+        if local_host_re.search(line):
+            errors.append(f"{md.relative_to(root)}:{idx}: literal .local hostname forbidden")
+
+if errors:
+    for err in errors:
+        print(err, file=sys.stderr)
+    sys.exit(1)
+PY
+  fi
+}
+
+check_rust_policy() {
+  # Reject unchecked arithmetic helpers (RCA-ENF-5).
+  if git -C "$ROOT" grep -nE -w '((saturating|wrapping|overflowing)_[[:alnum:]_]+|unwrap_unchecked)' -- 'who-fic*/src/**' 'who-fic*/examples/**'; then
+    echo "Found forbidden unchecked arithmetic or unwrap_unchecked helper" >&2
+    return 1
+  else
+    rc="$?"
+    if [ "$rc" != "1" ]; then
+      return "$rc"
+    fi
+  fi
+
+  # Require missing_docs lint in every library crate.
+  for lib in "$ROOT"/who-fic*/src/lib.rs; do
+    [ -f "$lib" ] || continue
+    if ! grep -q '^#!\[warn(missing_docs)\]$' "$lib"; then
+      echo "missing #![warn(missing_docs)] in $lib" >&2
+      return 1
+    fi
+  done
+}
+
+run_self_tests() {
+  "$SCRIPT_DIR/test-ci-local"
+}
+
+run_lib_tests() {
+  # Usage: run_lib_tests <label_suffix> <pkg_args...>
+  suffix="$1"
+  shift
+  if [ "$USE_NEXTEST" = "1" ]; then
+    run_step "nextest smoke lib ($suffix)" cargo nextest run --profile smoke "$@" --lib
+  else
+    run_step "cargo test lib ($suffix)" cargo test "$@" --lib
+  fi
+}
+
+run_feature_matrix_tests() {
+  label="$1"
+  shift
+  if [ "$USE_NEXTEST" = "1" ]; then
+    run_step "nextest ci ($label)" cargo nextest run --profile ci --workspace "$@"
+    run_step "doctests ($label)" cargo test --workspace "$@" --doc
+  else
+    run_step "cargo test ($label)" cargo test --workspace "$@"
+  fi
+}
+
+run_smoke() {
+  run_step "doc/link checks" check_docs
+  if [ "${CI_SKIP_SELF_TEST:-0}" != "1" ] && [ -x "$SCRIPT_DIR/test-ci-local" ]; then
+    run_step "test-ci-local" run_self_tests
+  fi
+  run_step "rust policy checks (RCA-ENF-5 + missing_docs)" check_rust_policy
+  run_step "cargo fmt check" cargo fmt --all -- --check
+  run_step "cargo clippy (default features)" cargo clippy --workspace --all-targets -- -D warnings
+  run_lib_tests "workspace" --workspace
+}
+
+run_changed() {
+  effective_base="$BASE_REF"
+  if [ -z "$effective_base" ]; then
+    # If working tree is clean and upstream exists, compare against upstream..HEAD.
+    dirty="$(
+      {
+        git -C "$ROOT" diff --name-only
+        git -C "$ROOT" diff --cached --name-only
+        git -C "$ROOT" ls-files --others --exclude-standard
+      } | awk 'NF'
+    )"
+    if [ -z "$dirty" ] && git -C "$ROOT" rev-parse --verify '@{upstream}' >/dev/null 2>&1; then
+      effective_base="@{upstream}..HEAD"
+    fi
+  fi
+
+  if [ -n "$effective_base" ]; then
+    eval "$("$SCRIPT_DIR/ci-changes" --base "$effective_base" --format=env)"
+  else
+    eval "$("$SCRIPT_DIR/ci-changes" --format=env)"
+  fi
+
+  if [ "$docs" = "true" ] || [ "$scripts" = "true" ] || [ "$ci" = "true" ] || [ "$rust" = "true" ]; then
+    run_step "doc/link checks" check_docs
+  fi
+
+  if [ "$scripts" = "true" ] || [ "$ci" = "true" ]; then
+    if [ "${CI_SKIP_SELF_TEST:-0}" != "1" ] && [ -x "$SCRIPT_DIR/test-ci-local" ]; then
+      run_step "test-ci-local" run_self_tests
+    fi
+  fi
+
+  if [ "$fuzz" = "true" ] && [ -f "$ROOT/fuzz/Cargo.toml" ]; then
+    run_step "fuzz Cargo check" cargo check --manifest-path fuzz/Cargo.toml
+  fi
+
+  if [ "$rust" != "true" ]; then
+    if [ "$LIST_ONLY" = "1" ]; then
+      echo "cargo: skipped (rust=false)"
+    else
+      echo "==> no Rust workspace changes detected; 0 Cargo workspace invocations"
+    fi
+    return 0
+  fi
+
+  run_step "rust policy checks (RCA-ENF-5 + missing_docs)" check_rust_policy
+  run_step "cargo fmt check" cargo fmt --all -- --check
+
+  if [ "$crates" = "all" ]; then
+    run_step "cargo clippy (workspace default features)" cargo clippy --workspace --all-targets -- -D warnings
+    run_lib_tests "workspace" --workspace
+  else
+    # Word-split `-p <crate>` tokens safely without eval.
+    set -- $crates
+    run_step "cargo clippy ($crates)" cargo clippy "$@" --all-targets -- -D warnings
+    run_lib_tests "$crates" "$@"
+  fi
+}
+
+run_fast() {
+  run_step "doc/link checks" check_docs
+  if [ "${CI_SKIP_SELF_TEST:-0}" != "1" ] && [ -x "$SCRIPT_DIR/test-ci-local" ]; then
+    run_step "test-ci-local" run_self_tests
+  fi
+  run_step "rust policy checks (RCA-ENF-5 + missing_docs)" check_rust_policy
+  run_step "cargo fmt check" cargo fmt --all -- --check
+  run_step "cargo clippy (--all-features)" cargo clippy --workspace --all-targets --all-features -- -D warnings
+  run_feature_matrix_tests "--all-features" --all-features
+  run_feature_matrix_tests "--no-default-features" --no-default-features
+  run_feature_matrix_tests "default-features"
+  run_step "cargo doc" env RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
+}
+
+run_full() {
+  run_fast
+
+  if command -v cargo-hack >/dev/null 2>&1; then
+    run_step "cargo hack feature powerset (who-fic)" cargo hack check -p who-fic --feature-powerset --all-targets
+  else
+    echo "==> skip: cargo-hack not installed"
+  fi
+
+  if command -v cargo-deny >/dev/null 2>&1; then
+    run_step "cargo deny check" cargo deny check
+  else
+    echo "==> skip: cargo-deny not installed"
+  fi
+
+  if command -v cargo-audit >/dev/null 2>&1 && [ -d "${CARGO_HOME:-$HOME/.cargo}/advisory-db" ]; then
+    run_step "cargo audit (--no-fetch)" cargo audit --deny warnings --no-fetch
+  else
+    echo "==> skip: cargo-audit or local advisory-db unavailable"
+  fi
+
+  if [ -f "$ROOT/fuzz/Cargo.toml" ]; then
+    run_step "fuzz Cargo check" cargo check --manifest-path fuzz/Cargo.toml
+  fi
+
+  run_step "cargo bench smoke (--test)" cargo bench --workspace --all-features -- --test
+}
+
+case "$MODE" in
+  smoke) run_smoke ;;
+  changed) run_changed ;;
+  fast) run_fast ;;
+  full) run_full ;;
+esac
+
+exit "$FAILED"

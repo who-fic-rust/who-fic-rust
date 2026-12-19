@@ -1,0 +1,27 @@
+#!/bin/sh
+# Configure git to use .githooks/ for repository hooks.
+set -eu
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+chmod +x "$ROOT/.githooks/pre-push" \
+  "$ROOT/bin/ci-changes" \
+  "$ROOT/bin/ci-local" \
+  "$ROOT/bin/test-ci-local" \
+  "$ROOT/bin/install-hooks"
+
+if [ "${1:-}" = "--check" ]; then
+  current="$(git -C "$ROOT" config --get core.hooksPath || true)"
+  if [ "$current" = ".githooks" ]; then
+    echo "core.hooksPath is .githooks"
+    exit 0
+  fi
+  echo "core.hooksPath is '${current:-<unset>}' (expected .githooks)" >&2
+  exit 1
+fi
+
+git -C "$ROOT" config core.hooksPath .githooks
+echo "Installed git hooks: core.hooksPath=.githooks"
+echo "Pre-push defaults to CI_PRE_PUSH_MODE=smoke (options: smoke|changed|fast|full|off)."
+echo "Overrides: CI_PRE_PUSH_NO_CACHE=1 (bypass stamp), CI_PRE_PUSH_DRY_RUN=1 (dry run)."

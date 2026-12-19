@@ -11,6 +11,11 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+### Added
+
+- Local CI runner (`bin/ci-local` with `--smoke`, `--changed`, `--fast`, `--full`, `--list`, `--keep-going`, `CARGO_NEXTEST=0` fallback, and clean-room `kache`/wrapper sanitization unless `CI_KEEP_CACHE=1`), change classifier (`bin/ci-changes`), self-tests (`bin/test-ci-local`), 4-mirror `.githooks/pre-push` stamp deduplication with `bin/install-hooks`, `Makefile` targets (`smoke`, `test-changed`, `ci-fast`, `test-ci-local`, `install-hooks`), `[profile.smoke]` and explicit `retries = 0` in `.config/nextest.toml`, and specification in `spec/tests/optimizations/index.md`.
+- Not verified locally: `cargo +1.98` MSRV toolchain check (`make ci-minimum-supported-rust-version`), `cargo semver-checks`, nightly `cargo-fuzz` sanitizer runs, live WHO ICD-API network calls, and post-push GitHub Actions CI / GitHub Pages deployment (handled by remote CI after push).
+
 ## who-fic* [0.5.1] and who-fic-icd-api [0.3.0] - 2026-12-16
 
 ### Added
