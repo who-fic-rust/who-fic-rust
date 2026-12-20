@@ -258,8 +258,19 @@ lockstep 0.3.1 → 0.3.2, `who-fic-claml`/`who-fic-icd-api` 0.1.2 → 0.1.3
 
 Updated dependencies and TLS configuration, added benchmarks and verified
 the MSRV job. The parser crates were published after replacing classification
-content with synthetic fixtures. See [the release handoff](tasks.md#phase-18--update-pass-post-quantum-tls-release-2026-12-10)
-for the outstanding publishes.
+content with synthetic fixtures. All seven crates reached crates.io in the
+0.5.1 / 0.4.0 / 0.3.0 release.
+
+### Phase 19 — Local CI, dependency/PQC refresh, Schema.org FAQ, and 0.6.0 / 0.4.1 / 0.4.0
+
+Added fast local CI (`bin/ci-local`, `bin/ci-changes`, `.githooks/pre-push`,
+`spec/tests/optimizations/index.md`), upgraded `quick-xml` to `0.42.0`
+(cascading pre-1.0 minor bumps to `who-fic-claml 0.4.0`, lockstep
+`who-fic* 0.6.0`, and `who-fic-icd-api 0.4.0`; `who-fic-linearization 0.4.1`),
+refreshed dependencies and `actions/checkout@v7`, brought `docs.rs` `doc_cfg`
+metadata to both parser crates, strengthened `deny.toml` and installed-provider
+post-quantum TLS assertions, and added Schema.org JSON-LD entity/FAQ markup
+(validated by `bin/ci-local`) to `docs/index.html`.
 
 ## Audit and FerroTERM follow-ups
 

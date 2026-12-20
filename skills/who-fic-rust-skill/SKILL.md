@@ -13,20 +13,21 @@ are fine as examples. Maintaining the repo is the sibling `who-fic-rust-maintain
 | Crate | Purpose |
 | --- | --- |
 | `who-fic` | Umbrella: features `icd` `icf` `ichi` (default) plus `serde`, `claml`, `linearization`; shared `Classification`/`FicError` |
-| `who-fic-icd` | `icd10::Icd10Code`, `icd11::Icd11Code` (+ `ExtensionCode`) |
-| `who-fic-icf` | `IcfCode` |
+| `who-fic-icd` | `icd10::Icd10Code`, `icd11::Icd11Code` (+ `ExtensionCode`, `Cluster`) |
+| `who-fic-icf` | `IcfCode` (`ancestors()`), `QualifiedIcfCode` |
 | `who-fic-ichi` | `IchiCode`, `Target`/`Action`/`Means` |
 | `who-fic-linearization` | Parser for WHO's shared TSV export (ICD-11, ICF, ICHI) |
 | `who-fic-claml` | Parser for ClaML (ISO 13120) XML, used by ICD-10 |
 | `who-fic-icd-api` | Async client for hosted (OAuth2 client id and secret from <https://icd.who.int/icdapi>) or local WHO ICD-API deployments; the only crate that uses the network |
 
-Lockstep versions (`who-fic`, `-icd`, `-icf`, `-ichi`: 0.5.x); `-linearization`, `-claml`, `-icd-api` version independently
+Lockstep versions (`who-fic`, `-icd`, `-icf`, `-ichi`: 0.6.x); `-linearization`, `-claml`, `-icd-api` version independently (`0.4.x`)
 (check each `Cargo.toml`). MSRV 1.98, edition 2024.
 
 ```toml
 [dependencies]
-who-fic-icd = "0.5"        # or who-fic-icf / who-fic-ichi; or `who-fic = "0.5"` for all three
+who-fic-icd = "0.6"        # or who-fic-icf / who-fic-ichi; or `who-fic = "0.6"` for all three
 # optional features on the classification crates: serde, claml, linearization
+# independent crates: who-fic-linearization = "0.4", who-fic-claml = "0.4", who-fic-icd-api = "0.4"
 ```
 
 ## Core idiom: parse, don't construct
@@ -44,7 +45,7 @@ let err = Icd11Code::from_str("8I20");        // Err: 'I' never appears in ICD-1
 
 Every code type has `FromStr`, `Display`, `TryFrom`, `AsRef<str>`, `as_str`, and total ordering. Syntax validity is not existence:
 a well-formed code may not be assigned in a given edition. To check existence or get titles, load a WHO export you hold
-(feature-gated `*Index` types such as `Icd10ClamlIndex` and `Icd11LinearizationIndex`, behind `claml` / `linearization`: `BTreeMap`-backed with `contains`/`title`/`get` and ascending iteration) or ask the API (`code_info_typed` / `code_info_cluster`).
+(feature-gated `*Index` types such as `Icd10ClamlIndex` with `from_document_in_language` and `Icd11LinearizationIndex` with `from_rows_checked`, behind `claml` / `linearization`: `BTreeMap`-backed with `contains`/`title`/`get` and ascending iteration) or ask the API (`code_info_typed` / `code_info_cluster`).
 
 ## Live ICD-API
 
@@ -66,7 +67,7 @@ Hosted access needs your own credentials and respects WHO's terms and rate limit
 
 `README.md`, `TUTORIAL.md` (guided tour of all seven crates), `FAQ.md` ("does this validate a code exists?", async?, semver),
 `specs/<crate>.md` (authoritative per-crate behavior), `specs/architecture.md`, per-crate READMEs, `CHANGELOG.md`,
-<https://docs.rs/who-fic>. Note: a per-crate README install snippet can lag the workspace version; trust `Cargo.toml`.
+<https://who-fic-rust.github.io/who-fic-rust/> (GitHub Pages docs site), and <https://docs.rs/who-fic>. Note: a per-crate README install snippet can lag the workspace version; trust `Cargo.toml`.
 
 ## Troubleshooting
 

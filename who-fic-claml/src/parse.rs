@@ -21,7 +21,10 @@ pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
             Event::Empty(_) if doc.is_none() => doc = Some(ClamlDocument::default()),
             Event::Decl(_) | Event::DocType(_) if doc.is_none() => {}
             Event::Comment(_) | Event::PI(_) => {}
-            Event::Text(t) if t.iter().all(|b| matches!(b, b' ' | b'\n' | b'\r' | b'\t')) => {}
+            Event::Text(t)
+                if t.as_ref()
+                    .bytes()
+                    .all(|b| matches!(b, b' ' | b'\n' | b'\r' | b'\t')) => {}
             _ => return Err(ClamlError::OutsideRoot { position }),
         }
     }
@@ -45,9 +48,9 @@ fn attr_value(
     for result in element.attributes() {
         let attribute =
             result.map_err(|source| ClamlError::xml(source.into(), reader.buffer_position()))?;
-        if attribute.key.as_ref() == key.as_bytes() {
+        if attribute.key.as_ref() == key {
             let value = attribute
-                .decoded_and_normalized_value(XmlVersion::Implicit1_0, reader.decoder())
+                .normalized_value(XmlVersion::Implicit1_0)
                 .map_err(|source| ClamlError::xml(source, reader.buffer_position()))?;
             return Ok(Some(value.into_owned()));
         }
@@ -71,14 +74,12 @@ fn append_general_ref(
         text.push(ch);
         return Ok(());
     }
-    let name = reference
-        .decode()
-        .map_err(|source| ClamlError::xml(source.into(), reader.buffer_position()))?;
-    match quick_xml::escape::resolve_predefined_entity(&name) {
+    let name = reference.as_ref();
+    match quick_xml::escape::resolve_predefined_entity(name) {
         Some(resolved) => text.push_str(resolved),
         None => {
             text.push('&');
-            text.push_str(&name);
+            text.push_str(name);
             text.push(';');
         }
     }
@@ -137,18 +138,8 @@ fn read_flattened_text(
                 };
                 depth = inner;
             }
-            Event::Text(t) => {
-                let decoded = t
-                    .decode()
-                    .map_err(|source| ClamlError::xml(source.into(), reader.buffer_position()))?;
-                text.push_str(&decoded);
-            }
-            Event::CData(t) => {
-                let decoded = t
-                    .decode()
-                    .map_err(|source| ClamlError::xml(source.into(), reader.buffer_position()))?;
-                text.push_str(&decoded);
-            }
+            Event::Text(t) => text.push_str(t.as_ref()),
+            Event::CData(t) => text.push_str(t.as_ref()),
             Event::GeneralRef(r) => append_general_ref(&mut text, &r, reader)?,
             Event::Eof => {
                 return Err(ClamlError::unexpected_eof(
@@ -181,16 +172,16 @@ fn parse_root_children(reader: &mut Reader<&[u8]>) -> Result<ClamlDocument, Clam
                 ));
             }
             Event::Start(e) => match e.local_name().as_ref() {
-                b"Title" => title = Some(read_flattened_text(reader, "Title")?),
-                b"Class" => classes.push(parse_class(reader, &e)?),
-                b"Modifier" => modifiers.push(parse_modifier(reader, &e)?),
-                b"ModifierClass" => modifier_classes.push(parse_modifier_class(reader, &e)?),
+                "Title" => title = Some(read_flattened_text(reader, "Title")?),
+                "Class" => classes.push(parse_class(reader, &e)?),
+                "Modifier" => modifiers.push(parse_modifier(reader, &e)?),
+                "ModifierClass" => modifier_classes.push(parse_modifier_class(reader, &e)?),
                 _ => skip_element(reader)?,
             },
             Event::Empty(e) => match e.local_name().as_ref() {
-                b"Class" => classes.push(finish_class(reader, &e)?),
-                b"Modifier" => modifiers.push(finish_modifier(reader, &e)?),
-                b"ModifierClass" => modifier_classes.push(finish_modifier_class(reader, &e)?),
+                "Class" => classes.push(finish_class(reader, &e)?),
+                "Modifier" => modifiers.push(finish_modifier(reader, &e)?),
+                "ModifierClass" => modifier_classes.push(finish_modifier_class(reader, &e)?),
                 _ => {}
             },
             _ => {}
@@ -238,7 +229,7 @@ fn parse_class(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Cla
             }
             Event::Start(e) | Event::Empty(e) => {
                 match e.local_name().as_ref() {
-                    b"Rubric" => {
+                    "Rubric" => {
                         class.rubrics.push(if paired {
                             parse_rubric(reader, &e)?
                         } else {
@@ -246,9 +237,9 @@ fn parse_class(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Cla
                         });
                         continue;
                     }
-                    b"SuperClass" => class.super_classes.extend(attr_value(&e, "code", reader)?),
-                    b"SubClass" => class.sub_classes.extend(attr_value(&e, "code", reader)?),
-                    b"ModifiedBy" => {
+                    "SuperClass" => class.super_classes.extend(attr_value(&e, "code", reader)?),
+                    "SubClass" => class.sub_classes.extend(attr_value(&e, "code", reader)?),
+                    "ModifiedBy" => {
                         class
                             .modified_by
                             .push(attr_value(&e, "code", reader)?.ok_or_else(|| {
@@ -297,10 +288,10 @@ fn parse_rubric(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Ru
                 ));
             }
             Event::Start(e) => match e.local_name().as_ref() {
-                b"Label" => labels.push(parse_label(reader, &e)?),
+                "Label" => labels.push(parse_label(reader, &e)?),
                 _ => skip_element(reader)?,
             },
-            Event::Empty(e) if e.local_name().as_ref() == b"Label" => {
+            Event::Empty(e) if e.local_name().as_ref() == "Label" => {
                 labels.push(finish_label(reader, &e)?);
             }
             _ => {}
@@ -369,13 +360,13 @@ fn parse_modifier_class(
                 ));
             }
             Event::Start(e) => match e.local_name().as_ref() {
-                b"Rubric" => rubrics.push(parse_rubric(reader, &e)?),
-                b"Modifier" => modifiers.push(parse_modifier(reader, &e)?),
+                "Rubric" => rubrics.push(parse_rubric(reader, &e)?),
+                "Modifier" => modifiers.push(parse_modifier(reader, &e)?),
                 _ => skip_element(reader)?,
             },
             Event::Empty(e) => match e.local_name().as_ref() {
-                b"Rubric" => rubrics.push(finish_rubric(reader, &e)?),
-                b"Modifier" => modifiers.push(finish_modifier(reader, &e)?),
+                "Rubric" => rubrics.push(finish_rubric(reader, &e)?),
+                "Modifier" => modifiers.push(finish_modifier(reader, &e)?),
                 _ => {}
             },
             _ => {}
@@ -423,10 +414,10 @@ fn parse_modifier(
                 ));
             }
             Event::Start(e) => match e.local_name().as_ref() {
-                b"Rubric" => rubrics.push(parse_rubric(reader, &e)?),
+                "Rubric" => rubrics.push(parse_rubric(reader, &e)?),
                 _ => skip_element(reader)?,
             },
-            Event::Empty(e) if e.local_name().as_ref() == b"Rubric" => {
+            Event::Empty(e) if e.local_name().as_ref() == "Rubric" => {
                 rubrics.push(finish_rubric(reader, &e)?);
             }
             _ => {}

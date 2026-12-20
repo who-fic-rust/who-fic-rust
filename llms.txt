@@ -6,16 +6,17 @@ Licensed under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-o
 
 ## Crates
 
-- [who-fic](https://docs.rs/who-fic): Umbrella crate: ICD + ICF + ICHI behind features icd/icf/ichi (default), serde, claml, linearization. Install: `who-fic = "0.5"`
-- [who-fic-icd](https://docs.rs/who-fic-icd): ICD-10 and ICD-11 code types (modules icd10, icd11), clusters, optional data-loading indexes. Install: `who-fic-icd = "0.5"`
-- [who-fic-icf](https://docs.rs/who-fic-icf): ICF code types, components, qualifiers. Install: `who-fic-icf = "0.5"`
-- [who-fic-ichi](https://docs.rs/who-fic-ichi): ICHI code types: Target.Action.Means axes and section enum. Install: `who-fic-ichi = "0.5"`
+- [who-fic](https://docs.rs/who-fic): Umbrella crate: ICD + ICF + ICHI behind features icd/icf/ichi (default), serde, claml, linearization. Install: `who-fic = "0.6"`
+- [who-fic-icd](https://docs.rs/who-fic-icd): ICD-10 and ICD-11 code types (modules icd10, icd11), clusters, optional data-loading indexes. Install: `who-fic-icd = "0.6"`
+- [who-fic-icf](https://docs.rs/who-fic-icf): ICF code types, components, qualifiers. Install: `who-fic-icf = "0.6"`
+- [who-fic-ichi](https://docs.rs/who-fic-ichi): ICHI code types: Target.Action.Means axes and section enum. Install: `who-fic-ichi = "0.6"`
 - [who-fic-linearization](https://docs.rs/who-fic-linearization): Parser for WHO's tab-separated linearization export (ICD-11, ICF, ICHI). Install: `who-fic-linearization = "0.4"`
-- [who-fic-claml](https://docs.rs/who-fic-claml): Parser for ClaML XML (ICD-10). Install: `who-fic-claml = "0.3"`
-- [who-fic-icd-api](https://docs.rs/who-fic-icd-api): Async client for hosted (OAuth2) or local WHO ICD-API deployments (TLS via rustls + aws-lc-rs). Install: `who-fic-icd-api = "0.3"`
+- [who-fic-claml](https://docs.rs/who-fic-claml): Parser for ClaML XML (ICD-10). Install: `who-fic-claml = "0.4"`
+- [who-fic-icd-api](https://docs.rs/who-fic-icd-api): Async client for hosted (OAuth2) or local WHO ICD-API deployments (TLS via rustls + aws-lc-rs). Install: `who-fic-icd-api = "0.4"`
 
 ## Docs
 
+- [Documentation site (GitHub Pages)](https://who-fic-rust.github.io/who-fic-rust/): crate links, quick start, FAQ (with Schema.org JSON-LD), and workspace API rustdoc
 - [README](https://github.com/who-fic-rust/who-fic-rust/blob/main/README.md): overview and crate table
 - [TUTORIAL](https://github.com/who-fic-rust/who-fic-rust/blob/main/TUTORIAL.md): step-by-step usage
 - [FAQ](https://github.com/who-fic-rust/who-fic-rust/blob/main/FAQ.md): which crate to use, licensing, sync vs async
@@ -33,3 +34,4 @@ Licensed under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-o
 
 - [SECURITY](https://github.com/who-fic-rust/who-fic-rust/blob/main/SECURITY.md): private vulnerability reporting
 - [CONTRIBUTING](https://github.com/who-fic-rust/who-fic-rust/blob/main/CONTRIBUTING.md)
+- [LICENSE](https://github.com/who-fic-rust/who-fic-rust/blob/main/LICENSE.md)

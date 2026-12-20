@@ -5,6 +5,147 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>WHO-FIC-Rust Documentation</title>
+  <meta name="description" content="Strongly-typed Rust crates for the WHO Family of International Classifications (ICD-10, ICD-11, ICF, and ICHI): code syntax validation, Simplified Linearization Output TSV and ISO 13120 ClaML XML parsers, and async WHO ICD-API client.">
+  <link rel="canonical" href="https://who-fic-rust.github.io/who-fic-rust/">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "SoftwareSourceCode",
+          "@id": "https://who-fic-rust.github.io/who-fic-rust/#software",
+          "name": "WHO-FIC-Rust",
+          "description": "Strongly-typed Rust crates for the WHO Family of International Classifications (ICD-10, ICD-11, ICF, and ICHI): code syntax validation, Simplified Linearization Output TSV and ISO 13120 ClaML XML parsers, and async WHO ICD-API client. No WHO classification content is embedded.",
+          "url": "https://who-fic-rust.github.io/who-fic-rust/",
+          "codeRepository": "https://github.com/who-fic-rust/who-fic-rust",
+          "programmingLanguage": {
+            "@type": "ComputerLanguage",
+            "name": "Rust",
+            "url": "https://www.rust-lang.org/"
+          },
+          "runtimePlatform": "Rust 2024 Edition (MSRV 1.98)",
+          "author": {
+            "@type": "Person",
+            "name": "Joel Parker Henderson"
+          },
+          "license": [
+            "https://spdx.org/licenses/MIT.html",
+            "https://spdx.org/licenses/Apache-2.0.html",
+            "https://spdx.org/licenses/BSD-3-Clause.html",
+            "https://spdx.org/licenses/GPL-2.0-only.html",
+            "https://spdx.org/licenses/GPL-3.0-only.html",
+            "https://spdx.org/licenses/OGL-UK-3.0.html",
+            "https://spdx.org/licenses/CC-BY-SA-4.0.html"
+          ],
+          "hasPart": [
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic",
+              "version": "0.6.0",
+              "url": "https://crates.io/crates/who-fic",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic"
+            },
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic-icd",
+              "version": "0.6.0",
+              "url": "https://crates.io/crates/who-fic-icd",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-icd"
+            },
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic-icf",
+              "version": "0.6.0",
+              "url": "https://crates.io/crates/who-fic-icf",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-icf"
+            },
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic-ichi",
+              "version": "0.6.0",
+              "url": "https://crates.io/crates/who-fic-ichi",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-ichi"
+            },
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic-linearization",
+              "version": "0.4.1",
+              "url": "https://crates.io/crates/who-fic-linearization",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-linearization"
+            },
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic-claml",
+              "version": "0.4.0",
+              "url": "https://crates.io/crates/who-fic-claml",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-claml"
+            },
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic-icd-api",
+              "version": "0.4.0",
+              "url": "https://crates.io/crates/who-fic-icd-api",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-icd-api"
+            }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://who-fic-rust.github.io/who-fic-rust/#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "Which crate should I depend on?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Depend on who-fic-icd, who-fic-icf, or who-fic-ichi when you need only one classification. Depend on who-fic when you need multiple classifications or the shared Classification and FicError types. Add the claml or linearization features (or depend on who-fic-icd-api) when you need code titles or existence lookups from WHO data you supply."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Why do these crates not bundle WHO classification titles or code lists?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "WHO owns the copyright on classification content (titles, definitions, inclusion and exclusion notes, and complete tabular lists). WHO-FIC-Rust implements code syntax, structure, and format parsers only; users supply their own WHO-obtained export files or ICD-API credentials."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Does parsing a code prove that WHO currently assigns it?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. The code types validate syntactic structure only (allowed characters, lengths, qualifiers, axes, and chapter ranges), not existence. To check whether a code is assigned, load a user-supplied WHO export into an *Index adapter or query the WHO ICD-API via who-fic-icd-api."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Is WHO-FIC-Rust certified for clinical, billing, or regulatory coding?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. Treat these crates as syntax and structure libraries, not certified clinical, billing, or regulatory coding tools. Verify authoritative code validity against WHO's current official publications or services."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Which crates are synchronous vs asynchronous, and how is TLS configured?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Six of the seven crates are synchronous and do not depend on tokio. Only who-fic-icd-api is async; it uses reqwest with rustls and the aws-lc-rs provider (with prefer-post-quantum so TLS 1.3 prefers X25519MLKEM768 while retaining classical fallback groups)."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What is the Minimum Supported Rust Version (MSRV) and SemVer policy?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "The workspace targets Rust 2024 edition with MSRV 1.98 (N-2 policy), pinned in the root Cargo.toml and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example who-fic = \"0.6\")."
+              }
+            }
+          ]
+        }
+      ]
+    }
+  </script>
   <style>
     :root {
       --bg: #ffffff;
@@ -207,7 +348,7 @@
       <h2 id="quickstart-heading">Quick Start</h2>
       <p>Add the umbrella crate or pick an individual classification crate:</p>
       <pre><code>[dependencies]
-who-fic = "0.5"</code></pre>
+who-fic = "0.6"</code></pre>
       <pre><code>use std::str::FromStr;
 use who_fic::icd::icd10::Icd10Code;
 use who_fic::icd::icd11::Icd11Code;
@@ -227,6 +368,34 @@ let ichi = IchiCode::from_str("KAB.DB.AD")?;</code></pre>
       </div>
       <p>
         <strong>Not for clinical, billing, or regulatory use without authoritative verification:</strong> these crates validate syntactic structure, not whether WHO currently assigns or recommends a code in production coding workflows.
+      </p>
+    </section>
+
+    <section aria-labelledby="faq-heading">
+      <h2 id="faq-heading">Frequently Asked Questions</h2>
+      <h3>Which crate should I depend on?</h3>
+      <p>
+        Depend on <code>who-fic-icd</code>, <code>who-fic-icf</code>, or <code>who-fic-ichi</code> when you need only one classification. Depend on <code>who-fic</code> when you need multiple classifications or the shared <code>Classification</code> and <code>FicError</code> types. Add the <code>claml</code> or <code>linearization</code> features (or depend on <code>who-fic-icd-api</code>) when you need code titles or existence lookups from WHO data you supply.
+      </p>
+      <h3>Why do these crates not bundle WHO classification titles or code lists?</h3>
+      <p>
+        WHO owns the copyright on classification content (titles, definitions, inclusion and exclusion notes, and complete tabular lists). WHO-FIC-Rust implements code syntax, structure, and format parsers only; users supply their own WHO-obtained export files or ICD-API credentials.
+      </p>
+      <h3>Does parsing a code prove that WHO currently assigns it?</h3>
+      <p>
+        No. The code types validate syntactic structure only (allowed characters, lengths, qualifiers, axes, and chapter ranges), not existence. To check whether a code is assigned, load a user-supplied WHO export into an <code>*Index</code> adapter or query the WHO ICD-API via <code>who-fic-icd-api</code>.
+      </p>
+      <h3>Is WHO-FIC-Rust certified for clinical, billing, or regulatory coding?</h3>
+      <p>
+        No. Treat these crates as syntax and structure libraries, not certified clinical, billing, or regulatory coding tools. Verify authoritative code validity against WHO's current official publications or services.
+      </p>
+      <h3>Which crates are synchronous vs asynchronous, and how is TLS configured?</h3>
+      <p>
+        Six of the seven crates are synchronous and do not depend on <code>tokio</code>. Only <code>who-fic-icd-api</code> is async; it uses <code>reqwest</code> with <code>rustls</code> and the <code>aws-lc-rs</code> provider (with <code>prefer-post-quantum</code> so TLS 1.3 prefers <code>X25519MLKEM768</code> while retaining classical fallback groups).
+      </p>
+      <h3>What is the Minimum Supported Rust Version (MSRV) and SemVer policy?</h3>
+      <p>
+        The workspace targets Rust 2024 edition with MSRV <code>1.98</code> (N-2 policy), pinned in the root <code>Cargo.toml</code> and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example <code>who-fic = "0.6"</code>).
       </p>
     </section>
   </main>

@@ -133,7 +133,7 @@ and checked by CI's `msrv` job on every push.
 
 All seven crates are pre-1.0 (`0.x.y`). Per Rust's semver convention for
 pre-1.0 crates, a breaking change bumps the *minor* version (`0.2.0` →
-`0.3.0`), not the patch version — so pin with `"0.5"` (meaning `^0.5.0`,
+`0.3.0`), not the patch version — so pin with `"0.6"` (meaning `^0.6.0`,
 i.e. accept patch-level updates only) if you want protection from
 breaking changes, not just `"0"`. This has already happened (see
 `CHANGELOG.md`'s `0.3.0` and `0.5.0` entries) when cross-crate API

@@ -12,7 +12,7 @@ If you only need one classification, depend on its crate directly:
 
 ```toml
 [dependencies]
-who-fic-icd = "0.5"   # or who-fic-icf, who-fic-ichi
+who-fic-icd = "0.6"   # or who-fic-icf, who-fic-ichi
 ```
 
 If you need more than one, or want the shared `Classification`/`FicError`
@@ -21,7 +21,7 @@ through its re-exports:
 
 ```toml
 [dependencies]
-who-fic = "0.5"   # icd + icf + ichi all enabled by default
+who-fic = "0.6"   # icd + icf + ichi all enabled by default
 ```
 
 ```rust
@@ -73,6 +73,10 @@ assert_eq!(code.component(), Component::BodyFunctions);
 assert_eq!(code.parent().unwrap().as_str(), "b2801");  // third level
 assert_eq!(code.chapter().as_str(), "b2");             // straight to chapter
 assert!(code.chapter().is_ancestor_of(&code));
+assert_eq!(
+    code.ancestors().map(|c| c.as_str().to_owned()).collect::<Vec<_>>(),
+    vec!["b2801", "b280", "b2"]
+);
 ```
 
 ICD-10 and ICD-11 codes carry chapter membership too, though the mapping
@@ -154,7 +158,7 @@ precisely as the download-area steps above.
 
 ```toml
 [dependencies]
-who-fic-icd = { version = "0.5", features = ["linearization"] }
+who-fic-icd = { version = "0.6", features = ["linearization"] }
 who-fic-linearization = "0.4"
 ```
 
@@ -168,6 +172,7 @@ use who_fic_linearization::LinearizationReader;
 let file = File::open("LinearizationMiniOutput-MMS-en.txt").unwrap();
 let reader = LinearizationReader::from_reader(file);
 let index = Icd11LinearizationIndex::from_rows(reader).unwrap();
+// Or use `from_rows_checked(reader, |issue, row| { ... })` to inspect skipped/duplicate rows.
 
 let code = "1A00".parse().unwrap();
 println!("{:?}", index.title(&code));   // Some("Example category")

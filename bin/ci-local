@@ -127,6 +127,31 @@ check_docs() {
     python3 -m json.tool "$ROOT/llms.json" >/dev/null
   fi
 
+  if [ -f "$ROOT/docs/index.html" ] && command -v python3 >/dev/null 2>&1; then
+    python3 - "$ROOT/docs/index.html" <<'PY'
+import json, pathlib, re, sys
+
+html = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+blocks = re.findall(
+    r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
+    html,
+    flags=re.I | re.S,
+)
+if not blocks:
+    print("docs/index.html: missing Schema.org JSON-LD script block", file=sys.stderr)
+    sys.exit(1)
+for idx, raw in enumerate(blocks, 1):
+    data = json.loads(raw)
+    if data.get("@context") != "https://schema.org":
+        print(f"docs/index.html: JSON-LD block {idx} has unexpected @context {data.get('@context')!r}", file=sys.stderr)
+        sys.exit(1)
+    graph = data.get("@graph")
+    if not isinstance(graph, list) or not graph:
+        print(f"docs/index.html: JSON-LD block {idx} must contain a non-empty @graph list", file=sys.stderr)
+        sys.exit(1)
+PY
+  fi
+
   if [ -f "$ROOT/spec/tests/optimizations/index.md" ]; then
     size_bytes="$(wc -c < "$ROOT/spec/tests/optimizations/index.md" | tr -d ' ')"
     if [ "$size_bytes" -ge 40960 ]; then

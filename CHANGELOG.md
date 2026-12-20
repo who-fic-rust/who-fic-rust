@@ -11,10 +11,25 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+## who-fic* [0.6.0], who-fic-linearization [0.4.1], who-fic-claml [0.4.0], and who-fic-icd-api [0.4.0] - 2026-12-20
+
 ### Added
 
 - Local CI runner (`bin/ci-local` with `--smoke`, `--changed`, `--fast`, `--full`, `--list`, `--keep-going`, `CARGO_NEXTEST=0` fallback, and clean-room `kache`/wrapper sanitization unless `CI_KEEP_CACHE=1`), change classifier (`bin/ci-changes`), self-tests (`bin/test-ci-local`), 4-mirror `.githooks/pre-push` stamp deduplication with `bin/install-hooks`, `Makefile` targets (`smoke`, `test-changed`, `ci-fast`, `test-ci-local`, `install-hooks`), `[profile.smoke]` and explicit `retries = 0` in `.config/nextest.toml`, and specification in `spec/tests/optimizations/index.md`.
-- Not verified locally: `cargo +1.98` MSRV toolchain check (`make ci-minimum-supported-rust-version`), `cargo semver-checks`, nightly `cargo-fuzz` sanitizer runs, live WHO ICD-API network calls, and post-push GitHub Actions CI / GitHub Pages deployment (handled by remote CI after push).
+- Schema.org JSON-LD `SoftwareSourceCode` and `FAQPage` markup plus matching visible FAQ section, meta description, and canonical URL in `docs/index.html`, validated automatically by `bin/ci-local`'s doc check.
+- `[package.metadata.docs.rs]` (`all-features = true`, `rustdoc-args = ["--cfg", "docsrs"]`) and `#![cfg_attr(docsrs, feature(doc_cfg))]` on `who-fic-linearization` and `who-fic-claml`, matching the other crates with optional features.
+- Strengthened post-quantum TLS policy enforcement: `deny.toml` now also bans `native-tls`, `rustls-post-quantum`, `oqs`, `oqs-sys`, `ml-kem`, and `ml-dsa`, and `who-fic-icd-api` tests verify the installed process-wide `CryptoProvider` prefers `X25519MLKEM768` first while retaining classical `X25519` and `secp256r1` fallback groups.
+
+### Changed (breaking)
+
+- `who-fic-claml` bumped `quick-xml` from `0.41.0` to `0.42.0`. Because `quick_xml::Error` is exposed publicly via `ClamlError::Xml`, this is a pre-1.0 breaking bump (`who-fic-claml` `0.3.0` → `0.4.0`), cascading to the lockstep group (`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi` `0.5.1` → `0.6.0`) and `who-fic-icd-api` (`0.3.0` → `0.4.0`).
+
+### Changed
+
+- Refreshed dependencies under the two-day minimum publish age: `serde` `1.0.230`, `serde_json` `1.0.157`, `rustls` `0.23.49` (with `aws-lc-rs` `1.20.0`), `tokio` `1.54.2`, plus lockfile refreshes in root and `fuzz/`.
+- Upgraded `actions/checkout` from `@v5` to `@v7` in `.github/workflows/ci.yml` and `.github/workflows/pages.yml`.
+- Updated `README.md` install snippets, `TUTORIAL.md`, `FAQ.md`, `specs/architecture.md`, `specs/who-fic-linearization.md` (fixed `tests/main/proptest.rs` path), `CONTRIBUTING.md`, `AGENTS/testing.md`, `AGENTS/release.md`, `llms.txt`, `llms.json`, `skills/*/SKILL.md`, and `.github/` templates to match the new versions and workflows.
+- Added `/mutants.out` and `/mutants.out.old` to `.gitignore`.
 
 ## who-fic* [0.5.1] and who-fic-icd-api [0.3.0] - 2026-12-16
 

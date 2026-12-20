@@ -65,14 +65,12 @@ picking the bump correctly by hand first.
 ## The chicken-and-egg publish ordering
 
 Before publishing any crates, run `cargo publish --workspace --dry-run --locked`
-to verify the complete set of packages together. Cargo 1.100.1 can verify
-siblings included in the same dry run. This does not verify that a later
-round can resolve those siblings from crates.io.
-
-When publishing separate rounds, Cargo resolves siblings outside the
-selected packages against the registry. Each must be published and meet
-the minimum age below. Repeat the dry run with the exact package selection
-for each round.
+to verify the complete set of packages together. Cargo 1.100.1 packages and
+verifies all workspace crates together in dependency order when published
+with `cargo publish --workspace --locked`, whereas separate single-`-p`
+rounds resolve sibling crates outside the selection against crates.io and
+are subject to the minimum publish age below. Repeat the dry run with the
+exact package selection for each round when publishing separately.
 
 Concretely, this means publishing happens in dependency order, waiting
 for each publish to actually land before starting the next:
@@ -133,7 +131,11 @@ requirements to dodge it; stop and ask the maintainer.
    ```
 
 2. Commit any final `tasks.md`/`CHANGELOG.md` updates recording what was
-   published.
+   published, and keep every install-version snippet in sync across
+   `who-fic*/README.md`, `TUTORIAL.md`, `FAQ.md`, `docs/index.html`
+   (including its Schema.org JSON-LD block), `llms.txt`, `llms.json`,
+   `skills/who-fic-rust-skill/SKILL.md`, and
+   `.github/ISSUE_TEMPLATE/bug_report.md`.
 
 3. Push to **all four** git remotes (this repo's `origin` is configured
    to push to GitHub, GitLab, Codeberg, and Codefloe in one `git push`):

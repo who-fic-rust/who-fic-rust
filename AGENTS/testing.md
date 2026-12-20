@@ -92,7 +92,13 @@ item's doctest should be a real, executing example (e.g. deserializing a
 small hand-written fixture JSON string with `serde_json::from_str` needs
 no network and should be a normal runnable doctest).
 
-## Cross-cutting: full workspace verification
+## Cross-cutting: integration test layout and full workspace verification
+
+Every crate that has integration tests folds them into a single
+`tests/main.rs` binary (with submodules under `tests/main/`) to keep
+compile and link times fast. For fast local iteration use `bin/ci-local`
+(`--smoke`, `--changed`, `--fast`, `--full`; see
+[`spec/tests/optimizations/index.md`](../spec/tests/optimizations/index.md)).
 
 Before considering any change done, run the exact commands in
 `AGENTS.md`'s "Build, test, lint" section against the *whole workspace*,

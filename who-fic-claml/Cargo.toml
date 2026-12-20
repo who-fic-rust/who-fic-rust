@@ -3,7 +3,7 @@ name = "who-fic-claml"
 description = "Parser for ClaML (ISO 13120), the XML format WHO distributes ICD-10 in"
 keywords = ["who", "icd10", "claml", "xml", "health"]
 categories = ["science", "parser-implementations"]
-version = "0.3.0"
+version = "0.4.0"
 readme = "README.md"
 edition.workspace = true
 rust-version.workspace = true
@@ -12,8 +12,8 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
-quick-xml = "0.41.0"
-serde = { version = "1.0.228", features = ["derive"], optional = true }
+quick-xml = "0.42.0"
+serde = { version = "1.0.230", features = ["derive"], optional = true }
 
 [features]
 serde = ["dep:serde"]
@@ -23,7 +23,11 @@ name = "who-fic-claml-readme"
 path = "examples/readme.rs"
 
 [dev-dependencies]
-serde_json = "1.0"
+serde_json = "1.0.157"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
 
 [lints]
 workspace = true

@@ -43,6 +43,7 @@
 //! assert_eq!(class.preferred_label("en"), Some("Example category"));
 //! ```
 
+#![cfg_attr(docsrs, feature(doc_cfg))]
 #![warn(missing_docs)]
 
 mod parse;

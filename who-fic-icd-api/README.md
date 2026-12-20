@@ -28,8 +28,8 @@ WHO's own OpenAPI spec (`https://id.who.int/swagger/v2/swagger.json`); see
 
 ```toml
 [dependencies]
-who-fic-icd-api = "0.3"
-who-fic-icd = "0.5"   # for typed codes, e.g. Icd11Code
+who-fic-icd-api = "0.4"
+who-fic-icd = "0.6"   # for typed codes, e.g. Icd11Code
 ```
 
 ## Example

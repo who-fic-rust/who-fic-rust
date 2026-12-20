@@ -265,14 +265,17 @@ The workspace implements no cryptography of its own. Inventory (rule 11 —
 
 Rules this workspace enforces:
 
-- **`ring`, `openssl`, and `openssl-sys` are banned** in `deny.toml` (audited
+- **`ring`, `openssl`, `openssl-sys`, `native-tls`, `rustls-post-quantum`, `oqs`, `oqs-sys`, `ml-kem`, and `ml-dsa` are banned** in `deny.toml` (audited
   with `all-features = true`, and unknown registries/git sources denied):
   `ring` has no post-quantum group, and TLS across this workspace uses
-  `rustls` with `aws-lc-rs` rather than OpenSSL.
+  `rustls` with `aws-lc-rs` rather than OpenSSL or `native-tls`, and avoids
+  obsolete or unaudited post-quantum crates.
 - `who-fic-icd-api` enables `rustls`'s `aws_lc_rs` + `prefer-post-quantum`
   features and installs the `aws-lc-rs` provider in
   `IcdApiClientBuilder::build` (an existing process-wide provider wins). A
-  test asserts the provider's first key-exchange group is `X25519MLKEM768`.
+  test asserts the installed process-wide provider's first key-exchange
+  group is `X25519MLKEM768` while retaining classical fallback groups
+  (`X25519` and `secp256r1`).
 - No group or curve list is pinned in code. A caller who supplies their own
   `reqwest::Client` via `IcdApiClientBuilder::http_client` owns its TLS
   configuration.
@@ -329,7 +332,7 @@ Reduce any panic to a synthetic regression test in the appropriate crate
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) on push/PR, one job per
+GitHub Actions (`.github/workflows/ci.yml`, using `actions/checkout@v7`) on push/PR, one job per
 concern: `fmt` (`cargo fmt --all --check`), `clippy` (`cargo clippy
 --workspace --all-targets --all-features -- -D warnings`), `test` (matrix
 over `--all-features` / `--no-default-features` / default features),
@@ -339,7 +342,9 @@ over `--all-features` / `--no-default-features` / default features),
 `RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo +1.98 check --workspace
 --all-targets --all-features --locked`), `audit`
 (`cargo audit --deny warnings`), `deny` (`EmbarkStudios/cargo-deny-action`
-against `deny.toml`).
+against `deny.toml`). For fast local verification, use `bin/ci-local`
+(`--smoke`, `--changed`, `--fast`, `--full`; see
+[`spec/tests/optimizations/index.md`](../spec/tests/optimizations/index.md)).
 
 `.github/workflows/pages.yml` builds `docs/` together with
 `cargo doc --workspace --all-features --no-deps` (under `docs/api/`) and

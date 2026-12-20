@@ -9,28 +9,28 @@
     {
       "name": "who-fic",
       "description": "Umbrella crate: ICD + ICF + ICHI behind features icd/icf/ichi (default), serde, claml, linearization",
-      "version_requirement": "0.5",
+      "version_requirement": "0.6",
       "docs": "https://docs.rs/who-fic",
       "crates_io": "https://crates.io/crates/who-fic"
     },
     {
       "name": "who-fic-icd",
       "description": "ICD-10 and ICD-11 code types (modules icd10, icd11), clusters, optional data-loading indexes",
-      "version_requirement": "0.5",
+      "version_requirement": "0.6",
       "docs": "https://docs.rs/who-fic-icd",
       "crates_io": "https://crates.io/crates/who-fic-icd"
     },
     {
       "name": "who-fic-icf",
       "description": "ICF code types, components, qualifiers",
-      "version_requirement": "0.5",
+      "version_requirement": "0.6",
       "docs": "https://docs.rs/who-fic-icf",
       "crates_io": "https://crates.io/crates/who-fic-icf"
     },
     {
       "name": "who-fic-ichi",
       "description": "ICHI code types: Target.Action.Means axes and section enum",
-      "version_requirement": "0.5",
+      "version_requirement": "0.6",
       "docs": "https://docs.rs/who-fic-ichi",
       "crates_io": "https://crates.io/crates/who-fic-ichi"
     },
@@ -44,19 +44,20 @@
     {
       "name": "who-fic-claml",
       "description": "Parser for ClaML XML (ICD-10)",
-      "version_requirement": "0.3",
+      "version_requirement": "0.4",
       "docs": "https://docs.rs/who-fic-claml",
       "crates_io": "https://crates.io/crates/who-fic-claml"
     },
     {
       "name": "who-fic-icd-api",
       "description": "Async client for hosted (OAuth2) or local WHO ICD-API deployments (TLS via rustls + aws-lc-rs)",
-      "version_requirement": "0.3",
+      "version_requirement": "0.4",
       "docs": "https://docs.rs/who-fic-icd-api",
       "crates_io": "https://crates.io/crates/who-fic-icd-api"
     }
   ],
   "docs": {
+    "site": "https://who-fic-rust.github.io/who-fic-rust/",
     "readme": "README.md",
     "tutorial": "TUTORIAL.md",
     "faq": "FAQ.md",
@@ -64,6 +65,8 @@
     "policy_specs": "spec/index.md",
     "ci_optimizations_spec": "spec/tests/optimizations/index.md",
     "changelog": "CHANGELOG.md",
+    "contributing": "CONTRIBUTING.md",
+    "license": "LICENSE.md",
     "security": "SECURITY.md"
   },
   "agents": {

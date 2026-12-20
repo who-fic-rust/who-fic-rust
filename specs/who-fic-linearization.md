@@ -182,6 +182,6 @@ export files. Cover: a `chapter` row, a `block` row, a `category` row, a
 residual (`.Y`/`.Z`) row with empty `Foundation URI`, a short line missing
 trailing columns, an MMS-style row with `Grouping` columns present, an
 ICF/ICHI-style row without them, a malformed line (wrong quoting) — with
-the expected `LinearizationError` and line number. `tests/proptest.rs`
+the expected `LinearizationError` and line number. `tests/main/proptest.rs`
 adds property tests (parser never panics on arbitrary input, among
 others).

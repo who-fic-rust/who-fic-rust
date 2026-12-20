@@ -17,15 +17,15 @@ in `specs/architecture.md`.
 ## Spec-driven
 
 Two spec locations: `specs/` (`index.md`, `architecture.md`, one file per crate such as `who-fic-icd.md`) is the authoritative behavior spec;
-`spec/` (`index.md`, `licenses/`, `rust-checked-arithmetic/`, `post-quantum-cryptography/`, `lessons/`) is repository policy. Check the spec before implementing; update it with the code; after
+`spec/` (`index.md`, `licenses/`, `rust-checked-arithmetic/`, `post-quantum-cryptography/`, `lessons/`, `tests/optimizations/`) is repository policy. Check the spec before implementing; update it with the code; after
 implementing, verify signatures, error variants, feature names and examples still match. A new crate gets `specs/<crate>.md` first and an entry in
 `specs/index.md`. `plan.md` (goals, phases) and `tasks.md` (shipped and queued, "Published" sections) are updated alongside.
 
 ## Layout
 
 Virtual workspace (`Cargo.toml`, resolver 3, edition 2024, `rust-version` 1.98, toolchain pinned 1.100.1 in `rust-toolchain.toml`), crates are top-level dirs:
-`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, `who-fic-claml`, `who-fic-icd-api`. Also `fuzz/` (unpublished nightly fuzz workspace), `bin/`
-(`test-benchmarks`, `test-coverage`, `make-ci-minimum-supported-rust-version`), `Makefile` (same three targets), `deny.toml`, `clippy.toml`,
+`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, `who-fic-claml`, `who-fic-icd-api`. Also `fuzz/` (unpublished nightly fuzz workspace), `docs/` + `.github/workflows/pages.yml` (GitHub Pages docs site with Schema.org JSON-LD), `bin/`
+(`ci-local`, `ci-changes`, `test-ci-local`, `install-hooks`, `test-benchmarks`, `test-coverage`, `make-ci-minimum-supported-rust-version`), `Makefile` (targets: `smoke`, `test-changed`, `ci-fast`, `test-ci-local`, `install-hooks`, `ci-minimum-supported-rust-version`, `test-benchmarks`, `test-coverage`), `.cargo/mutants.toml`, `deny.toml`, `clippy.toml`,
 `.config/nextest.toml`, `.github/workflows/ci.yml`. Lockstep version = `[workspace.package].version` (who-fic, -icd, -icf, -ichi; see `Cargo.toml`, with matching
 `[workspace.dependencies]` constraints); the other three crates carry their own `version`.
 

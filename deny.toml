@@ -183,6 +183,12 @@ deny = [
     { crate = "ring", reason = "no post-quantum key exchange; use aws-lc-rs" },
     { crate = "openssl", reason = "TLS uses rustls with aws-lc-rs; no OpenSSL" },
     { crate = "openssl-sys", reason = "TLS uses rustls with aws-lc-rs; no OpenSSL" },
+    { crate = "native-tls", reason = "TLS uses rustls with aws-lc-rs" },
+    { crate = "rustls-post-quantum", reason = "obsolete; rustls + aws-lc-rs prefers X25519MLKEM768 directly" },
+    { crate = "oqs", reason = "liboqs is not for production; use aws-lc-rs" },
+    { crate = "oqs-sys", reason = "liboqs is not for production; use aws-lc-rs" },
+    { crate = "ml-kem", reason = "unaudited pure-Rust KEM; use aws-lc-rs" },
+    { crate = "ml-dsa", reason = "unaudited pure-Rust signature crate; use aws-lc-rs" },
     #"ansi_term@0.11.0",
     #{ crate = "ansi_term@0.11.0", reason = "you can specify a reason it is banned" },
     # Wrapper crates can optionally be specified to allow the crate when it

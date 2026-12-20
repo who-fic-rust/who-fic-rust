@@ -549,6 +549,28 @@ docs already promised, adding no new API surface.
 - [x] `who-fic` 0.5.1 — https://crates.io/crates/who-fic
 - [x] `who-fic-icd-api` 0.3.0 — https://crates.io/crates/who-fic-icd-api
 
+## Phase 19 — Local CI, dependency/PQC refresh, Schema.org FAQ, and release prep (2026-12-20)
+
+- [x] Fast local CI runner (`bin/ci-local`, `bin/ci-changes`, `bin/test-ci-local`,
+      `.githooks/pre-push`, `bin/install-hooks`, `[profile.smoke]`, and
+      `spec/tests/optimizations/index.md`)
+- [x] Upgraded `quick-xml` to `0.42.0`, `serde` to `1.0.230`, `serde_json`
+      to `1.0.157`, `rustls` to `0.23.49` (`aws-lc-rs` `1.20.0`), `tokio` to
+      `1.54.2`, refreshed root & `fuzz/` lockfiles, and upgraded
+      `actions/checkout@v5` → `@v7` in `ci.yml` and `pages.yml`
+- [x] Added `[package.metadata.docs.rs]` + `#![cfg_attr(docsrs, feature(doc_cfg))]`
+      to `who-fic-linearization` and `who-fic-claml`
+- [x] Expanded `deny.toml` crypto/TLS bans (`native-tls`, `rustls-post-quantum`,
+      `oqs`, `oqs-sys`, `ml-kem`, `ml-dsa`) and strengthened installed-provider
+      `X25519MLKEM768` + classical fallback assertions in `who-fic-icd-api/tests/main.rs`
+- [x] Added Schema.org JSON-LD (`SoftwareSourceCode` + `FAQPage`) and matching
+      visible FAQ section to `docs/index.html`, validated in `bin/ci-local`
+- [x] Added `/mutants.out` and `/mutants.out.old` to `.gitignore`
+- [x] Bumped versions (`who-fic*` `0.6.0`, `who-fic-linearization` `0.4.1`,
+      `who-fic-claml` `0.4.0`, `who-fic-icd-api` `0.4.0`) and harmonized all
+      specs, READMEs, `TUTORIAL.md`, `FAQ.md`, `CONTRIBUTING.md`, `AGENTS/*`,
+      `llms.*`, `skills/*`, and `.github/` templates
+
 ## Work in progress (handoff, 2026-12-15)
 
 - Review found more classification titles in ICF and ICHI adapter tests

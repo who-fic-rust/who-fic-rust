@@ -360,11 +360,25 @@ fn tls_provider_prefers_post_quantum_hybrid() {
     assert_eq!(first, rustls::NamedGroup::X25519MLKEM768);
 }
 
-/// Building the default client must not panic (it installs the TLS provider).
+/// Building the default client must not panic (it installs the TLS provider),
+/// and the installed process-wide provider must prefer X25519MLKEM768 while
+/// retaining classical fallback groups for older peers.
 #[test]
 fn default_client_builds_with_aws_lc_rs() {
     let _client = IcdApiClient::builder("id", "secret").build();
-    assert!(rustls::crypto::CryptoProvider::get_default().is_some());
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .expect("default rustls CryptoProvider must be installed");
+    let groups: Vec<rustls::NamedGroup> = provider
+        .kx_groups
+        .iter()
+        .map(|group| group.name())
+        .collect();
+    assert_eq!(
+        groups.first().copied(),
+        Some(rustls::NamedGroup::X25519MLKEM768)
+    );
+    assert!(groups.contains(&rustls::NamedGroup::X25519));
+    assert!(groups.contains(&rustls::NamedGroup::secp256r1));
 }
 
 #[tokio::test]

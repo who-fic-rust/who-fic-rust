@@ -9,6 +9,8 @@
 - [ ] `cargo test --workspace --all-features`, `--no-default-features`, and default features
 - [ ] `cargo hack check -p who-fic --feature-powerset --all-targets`
 - [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`
+- [ ] `cargo audit --deny warnings`
+- [ ] `cargo deny check`
 - [ ] Rustdoc examples added/updated for new or changed public items
 - [ ] Matching `specs/*.md` file updated, if this changes documented
       behavior
