@@ -570,6 +570,20 @@ docs already promised, adding no new API surface.
       `who-fic-claml` `0.4.0`, `who-fic-icd-api` `0.4.0`) and harmonized all
       specs, READMEs, `TUTORIAL.md`, `FAQ.md`, `CONTRIBUTING.md`, `AGENTS/*`,
       `llms.*`, `skills/*`, and `.github/` templates
+- [x] Published all seven crates (`cargo publish --workspace --locked`, commit
+      `222e386`) after green local gates, MSRV `1.98`/`1.99` tests, SemVer
+      checks, `make test-benchmarks`, `make test-coverage` (99.08% lines), and
+      GitHub Actions `CI`/`Pages`
+
+## Published (0.6.0 / 0.4.1 / 0.4.0)
+
+- [x] `who-fic-linearization` 0.4.1 — https://crates.io/crates/who-fic-linearization
+- [x] `who-fic-claml` 0.4.0 — https://crates.io/crates/who-fic-claml
+- [x] `who-fic-icd` 0.6.0 — https://crates.io/crates/who-fic-icd
+- [x] `who-fic-icf` 0.6.0 — https://crates.io/crates/who-fic-icf
+- [x] `who-fic-ichi` 0.6.0 — https://crates.io/crates/who-fic-ichi
+- [x] `who-fic` 0.6.0 — https://crates.io/crates/who-fic
+- [x] `who-fic-icd-api` 0.4.0 — https://crates.io/crates/who-fic-icd-api
 
 ## Work in progress (handoff, 2026-12-15)
 
