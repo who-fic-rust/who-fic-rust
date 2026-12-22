@@ -633,12 +633,14 @@ docs already promised, adding no new API surface.
 - [x] `who-fic-fake` (specs/who-fic-fake.md)
 - [x] `who-fic-cli` with `who-fic fake` (specs/who-fic-cli.md)
 - [x] Homebrew formula (`Formula/who-fic.rb`)
-- [ ] Push tag `who-fic-cli-v0.1.0` so `brew install who-fic` works, then run
-      `brew install` and `brew test` (not yet run: maintainer's go-ahead)
-- [ ] Debian package and APT repository: parked on the local `apt-package`
-      branch (skipped for now by the maintainer, 2026-12-22)
-- [ ] Release `who-fic-fake`, `who-fic-cli` and the `who-fic-claml` fix
-      (maintainer's go-ahead)
+- [x] Push tag `who-fic-cli-v0.1.0`, publish the website, publish
+      `who-fic-claml` 0.4.1
+- [ ] Run `brew install who-fic` and `brew test who-fic` (not yet run: needs
+      the account that owns Homebrew)
+- [ ] Publish round 2, from 2026-12-22 15:38 UTC: `who-fic-icd`/`-icf`/`-ichi`
+      0.6.1, `who-fic-core` 0.6.1, `who-fic-fake` 0.1.0
+- [ ] Publish round 3, two days after round 2: `who-fic-cli` 0.1.0
+- [ ] Publish round 4, two days after round 3: `who-fic` 0.6.1
 
 - [x] Move the shared logic to `who-fic-core`; make `who-fic` a thin wrapper
       over every crate (specs/who-fic.md, specs/who-fic-core.md)
