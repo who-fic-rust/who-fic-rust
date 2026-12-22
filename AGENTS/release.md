@@ -119,6 +119,11 @@ takes three rounds: `who-fic-linearization`/`who-fic-claml`; two days later
 (`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`) or lower sibling
 requirements to dodge it; stop and ask the maintainer.
 
+`who-fic-core`, `who-fic-fake` and `who-fic-cli` have not been released.
+`who-fic-core` and `who-fic-fake` publish after `who-fic-icd`/`-icf`/`-ichi`;
+`who-fic-cli` after `who-fic-fake`; and `who-fic` last, since it depends on
+all the others.
+
 ## After publishing
 
 1. Verify each crate is actually live (dry-run success and even the
@@ -154,6 +159,19 @@ requirements to dodge it; stop and ask the maintainer.
    # or wait for it:
    gh run watch <run-id> --repo who-fic-rust/who-fic-rust
    ```
+
+## Homebrew formula
+
+`Formula/who-fic.rb` builds from a git tag (`specs/who-fic-cli.md`). To
+release the command: tag the commit `who-fic-cli-v<VERSION>`, set that tag in
+the formula, and push the tag and the branch. Push the tag first when both
+change, so the formula on `main` never names a missing tag.
+
+```sh
+git push origin who-fic-cli-v<VERSION>
+git push origin main
+brew update && brew upgrade who-fic && brew test who-fic
+```
 
 ## Licenses in the package
 

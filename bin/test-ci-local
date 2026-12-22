@@ -59,7 +59,7 @@ echo "1. Testing bin/ci-changes classification and reverse-dependent closure..."
 # Leaf crate: who-fic-icd-api
 eval "$(printf 'who-fic-icd-api/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
 assert_eq "$rust" "true" "icd-api sets rust=true"
-assert_eq "$crates" "-p who-fic-icd-api" "icd-api leaf closure"
+assert_eq "$crates" "-p who-fic -p who-fic-icd-api" "icd-api closure"
 assert_eq "$fuzz" "false" "icd-api fuzz=false"
 assert_eq "$docs" "false" "icd-api docs=false"
 
@@ -67,6 +67,10 @@ assert_eq "$docs" "false" "icd-api docs=false"
 eval "$(printf 'who-fic/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
 assert_eq "$rust" "true" "who-fic sets rust=true"
 assert_eq "$crates" "-p who-fic" "who-fic leaf closure"
+
+# Shared logic: only who-fic depends on who-fic-core
+eval "$(printf 'who-fic-core/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$crates" "-p who-fic -p who-fic-core" "core closure"
 
 # Mid crate: who-fic-icd -> who-fic, who-fic-icd, who-fic-icd-api
 eval "$(printf 'who-fic-icd/src/icd11.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
@@ -96,6 +100,19 @@ assert_contains "$crates" "-p who-fic-icd" "claml closure includes who-fic-icd"
 assert_contains "$crates" "-p who-fic-icd-api" "claml closure includes who-fic-icd-api"
 assert_contains "$crates" "-p who-fic" "claml closure includes who-fic"
 assert_not_contains "$crates" "who-fic-icf" "claml closure excludes who-fic-icf"
+
+# Fake data and the CLI that prints it
+eval "$(printf 'who-fic-fake/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_contains "$crates" "-p who-fic-fake" "fake closure includes self"
+assert_contains "$crates" "-p who-fic-cli" "fake closure includes who-fic-cli"
+assert_not_contains "$crates" "who-fic-icd" "fake closure excludes its dependencies"
+eval "$(printf 'who-fic-cli/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$crates" "-p who-fic -p who-fic-cli" "cli closure"
+
+# Homebrew formula -> no Cargo work
+eval "$(printf 'Formula/who-fic.rb\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "false" "formula-only sets rust=false"
+assert_eq "$ci" "true" "formula-only sets ci=true"
 
 # Docs-only -> rust=false
 eval "$(printf 'README.md\nspec/tests/optimizations/index.md\nwho-fic-icd/README.md\nllms.txt\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
@@ -171,6 +188,22 @@ if [ ! -e "$TMP_ROOT/cargo-invoked" ]; then
 else
   fail "docs-only --changed invoked cargo ($(cat "$TMP_ROOT/cargo-invoked"))"
 fi
+
+# A base ref that does not resolve must fail, not report "nothing changed".
+if CI_SKIP_SELF_TEST=1 PATH="$FAKE_BIN:$PATH" "$DOCS_REPO/bin/ci-local" --changed no-such-ref >/dev/null 2>&1; then
+  fail "--changed with an unknown base ref exited 0"
+else
+  pass
+fi
+
+# A rename out of a crate still scopes that crate.
+mkdir -p "$DOCS_REPO/who-fic-icd/src" "$DOCS_REPO/docs"
+printf 'pub fn moved() {}\n' > "$DOCS_REPO/who-fic-icd/src/moved.rs"
+git -C "$DOCS_REPO" add who-fic-icd
+git -C "$DOCS_REPO" commit -q -m "add source"
+git -C "$DOCS_REPO" mv who-fic-icd/src/moved.rs docs/moved.txt
+rename_out="$("$DOCS_REPO/bin/ci-changes" --base HEAD --format=human)"
+assert_contains "$rename_out" "rust: true" "rename out of a crate sets rust=true"
 
 echo "4. Testing 4-mirror .githooks/pre-push stamp deduplication..."
 
@@ -251,6 +284,23 @@ git -C "$WORK_REPO" commit -q -m "commit 4"
 CI_PRE_PUSH_NO_CACHE=1 git -C "$WORK_REPO" push -q origin main
 run_count="$(wc -l < "$STUB_LOG" | tr -d ' ')"
 assert_eq "$run_count" "5" "CI_PRE_PUSH_NO_CACHE=1 runs ci-local for each mirror"
+
+# Changed mode scopes by range only for a single update with a known remote commit.
+zero=0000000000000000000000000000000000000000
+unknown=1111111111111111111111111111111111111111
+head_sha="$(git -C "$WORK_REPO" rev-parse HEAD)"
+base_sha="$(git -C "$WORK_REPO" rev-parse HEAD~1)"
+dry_hook() {
+  (cd "$WORK_REPO" && CI_PRE_PUSH_MODE=changed CI_PRE_PUSH_DRY_RUN=1 CI_PRE_PUSH_NO_CACHE=1 \
+    .githooks/pre-push origin url)
+}
+out="$(printf 'refs/heads/main %s refs/heads/main %s\n' "$head_sha" "$base_sha" | dry_hook)"
+assert_contains "$out" "--changed $base_sha..$head_sha" "known remote commit scopes by range"
+out="$(printf 'refs/heads/main %s refs/heads/main %s\n' "$head_sha" "$unknown" | dry_hook)"
+assert_contains "$out" "bin/ci-local --smoke" "unknown remote commit falls back to --smoke"
+out="$(printf 'refs/heads/main %s refs/heads/main %s\nrefs/heads/new %s refs/heads/new %s\n' \
+  "$head_sha" "$base_sha" "$head_sha" "$zero" | dry_hook)"
+assert_contains "$out" "bin/ci-local --smoke" "several updated refs fall back to --smoke"
 
 echo "Summary: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

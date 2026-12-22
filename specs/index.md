@@ -18,8 +18,10 @@ contributor? Start with [TUTORIAL.md](../TUTORIAL.md) instead.
 
 - [architecture.md](architecture.md) — workspace layout, crate conventions,
   features, errors, testing, CI, licensing constraints
-- [who-fic.md](who-fic.md) — umbrella crate: shared types and feature-gated
-  re-exports
+- [who-fic.md](who-fic.md) — umbrella crate: thin wrapper: feature-gated
+  re-exports of every crate
+- [who-fic-core.md](who-fic-core.md) — shared logic: `Classification`,
+  `FicError`
 - [who-fic-icd.md](who-fic-icd.md) — International Classification of
   Diseases (ICD-10 and ICD-11)
 - [who-fic-icf.md](who-fic-icf.md) — International Classification of
@@ -33,6 +35,8 @@ contributor? Start with [TUTORIAL.md](../TUTORIAL.md) instead.
   XML format WHO distributes ICD-10 in
 - [who-fic-icd-api.md](who-fic-icd-api.md) — async client for the live WHO
   ICD-API (`id.who.int`)
+- [who-fic-fake.md](who-fic-fake.md) — fake codes and titles for tests and demos
+- [who-fic-cli.md](who-fic-cli.md) — the `who-fic` command-line interface
 
 ## Relationship to the seed specs
 

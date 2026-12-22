@@ -138,8 +138,10 @@ fn read_flattened_text(
                 };
                 depth = inner;
             }
-            Event::Text(t) => text.push_str(t.as_ref()),
-            Event::CData(t) => text.push_str(t.as_ref()),
+            // XML 1.0 §2.11: `\r\n` and a lone `\r` read as `\n`. A `&#13;`
+            // reference arrives as `GeneralRef` and stays a carriage return.
+            Event::Text(t) => text.push_str(&t.xml10_content()),
+            Event::CData(t) => text.push_str(&t.xml10_content()),
             Event::GeneralRef(r) => append_general_ref(&mut text, &r, reader)?,
             Event::Eof => {
                 return Err(ClamlError::unexpected_eof(
@@ -470,6 +472,17 @@ mod tests {
         }
         assert!(matches!(parse("<ClaML/><!--"), Err(ClamlError::Xml { .. })));
         assert!(parse("<ClaML/> \n<!-- ok --><?after ok?>").is_ok());
+    }
+
+    #[test]
+    fn normalizes_line_endings_in_text() {
+        let doc = parse(
+            "<ClaML><Title>a\r\nb\rc&#13;d</Title><Class code=\"X\"><Rubric kind=\"preferred\">\
+             <Label><![CDATA[e\r\nf]]></Label></Rubric></Class></ClaML>",
+        )
+        .unwrap();
+        assert_eq!(doc.title(), Some("a\nb\nc\rd"));
+        assert_eq!(doc.classes()[0].preferred_label("en"), Some("e\nf"));
     }
 
     #[test]

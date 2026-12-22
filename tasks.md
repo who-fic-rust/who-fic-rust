@@ -624,6 +624,31 @@ docs already promised, adding no new API surface.
 - Optional: yank `who-fic-linearization` 0.3.1 and `who-fic-claml` 0.2.1
   (they contain WHO titles); maintainer's decision.
 
+## Phase 20 — Review, fake data and command line (2026-12-21)
+
+- [x] Fix `bin/ci-local --changed` and the `changed` pre-push mode passing
+      with no checks when the base commit does not resolve; scope renames on
+      both sides
+- [x] Normalize line endings in ClaML titles and labels
+- [x] `who-fic-fake` (specs/who-fic-fake.md)
+- [x] `who-fic-cli` with `who-fic fake` (specs/who-fic-cli.md)
+- [x] Homebrew formula (`Formula/who-fic.rb`)
+- [ ] Push tag `who-fic-cli-v0.1.0` so `brew install who-fic` works, then run
+      `brew install` and `brew test` (not yet run: maintainer's go-ahead)
+- [ ] Debian package and APT repository: parked on the local `apt-package`
+      branch (skipped for now by the maintainer, 2026-12-22)
+- [ ] Release `who-fic-fake`, `who-fic-cli` and the `who-fic-claml` fix
+      (maintainer's go-ahead)
+
+- [x] Move the shared logic to `who-fic-core`; make `who-fic` a thin wrapper
+      over every crate (specs/who-fic.md, specs/who-fic-core.md)
+
+Open items for the maintainer (checked 2026-12-21):
+
+- The Codeberg mirror still reports `Cannot find repository`, so
+  `git push origin` fails there.
+- No git tags exist for the 0.6.0 / 0.4.1 / 0.4.0 release (commit `222e386`).
+
 ## Audit follow-ups (2026-12-10)
 
 Assessed from two external audits, then removed from `docs/audits/`:

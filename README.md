@@ -14,13 +14,16 @@ International Classifications (FIC):
 
 | Crate | | Description |
 |---|---|---|
-| [`who-fic`](who-fic) | [![crates.io](https://img.shields.io/crates/v/who-fic.svg)](https://crates.io/crates/who-fic) | Umbrella crate: ICD + ICF + ICHI in one dependency |
+| [`who-fic`](who-fic) | [![crates.io](https://img.shields.io/crates/v/who-fic.svg)](https://crates.io/crates/who-fic) | Thin wrapper: every crate behind a feature (ICD, ICF, ICHI by default) |
+| [`who-fic-core`](who-fic-core) | not yet released | Shared logic: `Classification`, `FicError` |
 | [`who-fic-icd`](who-fic-icd) | [![crates.io](https://img.shields.io/crates/v/who-fic-icd.svg)](https://crates.io/crates/who-fic-icd) | ICD-10 and ICD-11 code types |
 | [`who-fic-icf`](who-fic-icf) | [![crates.io](https://img.shields.io/crates/v/who-fic-icf.svg)](https://crates.io/crates/who-fic-icf) | ICF code types |
 | [`who-fic-ichi`](who-fic-ichi) | [![crates.io](https://img.shields.io/crates/v/who-fic-ichi.svg)](https://crates.io/crates/who-fic-ichi) | ICHI code types |
 | [`who-fic-linearization`](who-fic-linearization) | [![crates.io](https://img.shields.io/crates/v/who-fic-linearization.svg)](https://crates.io/crates/who-fic-linearization) | Parser for WHO's shared TSV export format (ICD-11/ICF/ICHI) |
 | [`who-fic-claml`](who-fic-claml) | [![crates.io](https://img.shields.io/crates/v/who-fic-claml.svg)](https://crates.io/crates/who-fic-claml) | Parser for ClaML (ISO 13120) XML, used by ICD-10 |
 | [`who-fic-icd-api`](who-fic-icd-api) | [![crates.io](https://img.shields.io/crates/v/who-fic-icd-api.svg)](https://crates.io/crates/who-fic-icd-api) | Async client for hosted or local WHO ICD-API deployments |
+| [`who-fic-fake`](who-fic-fake) | not yet released | Fake codes and invented titles for tests and demos |
+| [`who-fic-cli`](who-fic-cli) | not yet released | The `who-fic` command: `who-fic fake` |
 
 Each crate implements code **syntax, structure, and validation** — parsing,
 formatting, hierarchy navigation, and (where applicable) an optional loader
@@ -28,6 +31,22 @@ for a WHO export file you supply yourself. WHO's classification *content*
 (titles, definitions, the full tabular lists) is copyrighted by WHO and
 never vendored by these crates — see
 [specs/architecture.md](specs/architecture.md) for the full rationale.
+
+## Command line
+
+With Homebrew:
+
+```sh
+brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
+brew install who-fic
+```
+
+Or from a checkout:
+
+```sh
+cargo install --path who-fic-cli
+who-fic fake --kind icd11 --count 3 --seed 42
+```
 
 ## Documentation
 

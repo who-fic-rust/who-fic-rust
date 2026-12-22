@@ -56,7 +56,9 @@ If you touched `who-fic`'s feature flags, also check the feature
 powerset (`cargo install cargo-hack` if you don't have it):
 
 ```sh
-cargo hack check -p who-fic --feature-powerset --all-targets
+cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets
+cargo hack check -p who-fic --each-feature --all-targets
+cargo hack check -p who-fic-core --feature-powerset --all-targets
 ```
 
 ## Conventions

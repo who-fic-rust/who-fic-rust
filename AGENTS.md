@@ -17,7 +17,8 @@ they disagree, the specs win and this file should be corrected to match.
 ## What this is
 
 A Cargo workspace implementing the WHO Family of International
-Classifications (FIC) for Rust: seven published crates covering ICD-10,
+Classifications (FIC) for Rust: seven published crates (plus the unreleased
+`who-fic-core`, `who-fic-fake` and `who-fic-cli`) covering ICD-10,
 ICD-11, ICF, and ICHI code parsing/validation, two shared parsers for
 WHO's export formats, and an async client for WHO's live ICD-API. Full
 context: [plan.md](plan.md) (goals, design principles, phase history),
@@ -78,12 +79,14 @@ cargo test --workspace --all-features
 cargo test --workspace --no-default-features
 cargo test --workspace                              # default features
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
-cargo hack check -p who-fic --feature-powerset --all-targets # cargo install cargo-hack if missing
+cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets # cargo install cargo-hack if missing
+cargo hack check -p who-fic --each-feature --all-targets
+cargo hack check -p who-fic-core --feature-powerset --all-targets
 cargo audit                                          # cargo install cargo-audit if missing
 cargo deny check                                     # cargo install cargo-deny if missing
 ```
 
-Pull requests additionally run
+Pull requests additionally run (excluding any crate the base commit lacks)
 `cargo semver-checks check-release --workspace --all-features --baseline-rev <base-sha>`
 against the PR base commit. Use `HEAD` when checking uncommitted changes
 against the current checkout.
@@ -117,19 +120,22 @@ MSRV is 1.98 (N-2 of the current stable), pinned in the root `Cargo.toml`'s
 
 ```
 who-fic-rust/ (virtual workspace)
-├── who-fic              umbrella crate (icd/icf/ichi/serde/claml/linearization features)
+├── who-fic              thin wrapper: re-exports every crate behind features (`full`)
+├── who-fic-core         shared logic: Classification, FicError
 ├── who-fic-icd          ICD-10 + ICD-11 code types (modules: icd10, icd11)
 ├── who-fic-icf          ICF code types
 ├── who-fic-ichi         ICHI code types
 ├── who-fic-linearization  parser: WHO's shared TSV export format (ICD-11/ICF/ICHI)
 ├── who-fic-claml        parser: ClaML XML (ICD-10)
-└── who-fic-icd-api      async client for the live WHO ICD-API
+├── who-fic-icd-api      async client for the live WHO ICD-API
+├── who-fic-fake         fake codes and titles (no WHO content)
+└── who-fic-cli          the `who-fic` command (clap)
 ```
 
-- `who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi` version together
+- `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi` version together
   (lockstep — see `[workspace.package].version` in the root `Cargo.toml`
   for the current number). `who-fic-linearization`, `who-fic-claml`,
-  `who-fic-icd-api` version independently (see each crate's own
+  `who-fic-icd-api`, `who-fic-fake`, `who-fic-cli` version independently (see each crate's own
   `Cargo.toml`).
 - `who-fic-icd`/`who-fic-icf`/`who-fic-ichi` optionally depend on
   `who-fic-linearization`/`who-fic-claml` (feature-gated: `claml`,

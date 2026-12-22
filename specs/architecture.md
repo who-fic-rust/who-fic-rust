@@ -10,8 +10,9 @@ The repository root is a virtual Cargo workspace (no root package):
 [workspace]
 resolver = "3"
 members = [
-    "who-fic", "who-fic-icd", "who-fic-icf", "who-fic-ichi",
+    "who-fic", "who-fic-core", "who-fic-icd", "who-fic-icf", "who-fic-ichi",
     "who-fic-linearization", "who-fic-claml", "who-fic-icd-api",
+    "who-fic-fake", "who-fic-cli",
 ]
 ```
 
@@ -23,7 +24,7 @@ resolve on crates.io) and referenced with `workspace = true`.
 
 Two version tracks:
 
-- **Lockstep**: `who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`
+- **Lockstep**: `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`
   version together — they shipped together in Phase 0-1, gained new
   features together in Phase 7, and took a breaking change together in
   Phase 11/12, so they bump together. The current value is
@@ -36,6 +37,11 @@ Two version tracks:
   are in each crate's own `Cargo.toml` (mirrored in the root
   `[workspace.dependencies]` pins for the two that other workspace crates
   depend on).
+
+`who-fic-fake` and `who-fic-cli` also version independently.
+
+`who-fic` holds no logic: it re-exports `who-fic-core` and, behind
+features, every other crate. Shared logic goes in `who-fic-core`.
 
 - Edition: 2024
 - License: `MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0` (code only; see "Licensing" below)
@@ -247,6 +253,11 @@ Umbrella crate `who-fic`:
     one crate in the workspace whose job is making real HTTP calls to
     WHO's live API. No other crate needs, or should reach for, these
     dependencies.
+- Two tool crates take dependencies their jobs require:
+  - `who-fic-fake` depends on `rand`, because the checked-arithmetic policy
+    requires a vetted random generator (RCA-EXC-3, RCA-ENF-6).
+  - `who-fic-cli` depends on `clap` for argument parsing and `serde_json` for
+    JSON output.
 - Dependency versions are checked to be current (`cargo update
   --dry-run`) and audited (`cargo audit`, `cargo deny check` against
   `deny.toml`) — see "CI" below.
@@ -283,7 +294,10 @@ Rules this workspace enforces:
   group with WHO's live servers has not been measured from this workspace
   (no credentials); `openssl s_client -connect id.who.int:443 -tls1_3
   -groups X25519MLKEM768` checks the server side.
-- The other six crates do no networking and no cryptography.
+- The other crates do no networking and no cryptography (`who-fic` does only
+  by re-exporting `who-fic-icd-api` under its `icd-api` feature).
+  `who-fic-fake` uses a ChaCha generator for repeatable fake data, not for
+  any security purpose.
 
 ## Testing
 
@@ -297,9 +311,8 @@ Rules this workspace enforces:
   access, so it's marked `no_run` rather than executed.
 - `who-fic-icd-api`'s test suite runs entirely against a local `wiremock`
   mock server — no live WHO credentials or network access required.
-- Umbrella crate: build/test under the feature power set (`cargo hack
-  check -p who-fic --feature-powerset --all-targets` in CI, or an
-  explicit matrix).
+- Umbrella crate and core: build under the feature power set (`cargo hack`,
+  see "CI").
 - `#![warn(missing_docs)]` is set in every crate's `lib.rs` (verified across
   all `who-fic*/src/lib.rs` by CI's `clippy` job); combined with clippy's
   `-D warnings` in CI, an undocumented public item fails the build.
@@ -336,8 +349,7 @@ GitHub Actions (`.github/workflows/ci.yml`, using `actions/checkout@v7`) on push
 concern: `fmt` (`cargo fmt --all --check`), `clippy` (`cargo clippy
 --workspace --all-targets --all-features -- -D warnings`), `test` (matrix
 over `--all-features` / `--no-default-features` / default features),
-`feature-powerset` (`cargo hack check -p who-fic --feature-powerset
---all-targets`),
+`feature-powerset` (the three commands below),
 `doc` (`cargo doc --workspace --all-features --no-deps` with
 `RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo +1.98 check --workspace
 --all-targets --all-features --locked`), `audit`
@@ -345,6 +357,12 @@ over `--all-features` / `--no-default-features` / default features),
 against `deny.toml`). For fast local verification, use `bin/ci-local`
 (`--smoke`, `--changed`, `--fast`, `--full`; see
 [`spec/tests/optimizations/index.md`](../spec/tests/optimizations/index.md)).
+
+```sh
+cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets
+cargo hack check -p who-fic --each-feature --all-targets
+cargo hack check -p who-fic-core --feature-powerset --all-targets
+```
 
 `.github/workflows/pages.yml` builds `docs/` together with
 `cargo doc --workspace --all-features --no-deps` (under `docs/api/`) and

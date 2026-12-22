@@ -1,0 +1,56 @@
+# who-fic-cli
+
+[![crates.io](https://img.shields.io/crates/v/who-fic-cli.svg)](https://crates.io/crates/who-fic-cli)
+[![docs.rs](https://img.shields.io/docsrs/who-fic-cli)](https://docs.rs/who-fic-cli)
+[![CI](https://github.com/who-fic-rust/who-fic-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/who-fic-rust/who-fic-rust/actions/workflows/ci.yml)
+[![license](https://img.shields.io/crates/l/who-fic-cli.svg)](#license)
+
+Command-line interface for the WHO Family of International Classifications
+(FIC). The package is `who-fic-cli`; the command is `who-fic`.
+
+## Install
+
+With Homebrew:
+
+```sh
+brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
+brew install who-fic
+```
+
+Not yet released on crates.io. From a checkout:
+
+```sh
+cargo install --path who-fic-cli
+```
+
+## `who-fic fake`
+
+Prints syntactically valid codes with invented titles. No WHO content is
+included.
+
+```sh
+who-fic fake                                # 10 of each classification, TSV
+who-fic fake --kind icd11 --count 3         # one classification
+who-fic fake --seed 42 --format json        # reproducible JSON
+```
+
+See `who-fic fake --help` and
+[the specification](https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-cli.md).
+
+## Library example
+
+```rust
+use clap::Parser;
+use who_fic_cli::{Cli, CliError, run};
+
+fn main() -> Result<(), CliError> {
+    let cli = Cli::parse_from([
+        "who-fic", "fake", "--kind", "icd11", "--count", "3", "--seed", "42",
+    ]);
+    run(&cli, &mut std::io::stdout(), &mut std::io::stderr())
+}
+```
+
+## License
+
+Licensed under any one of the following, at your option: `MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0`. See [LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE), and the [repository LICENSE.md](https://github.com/who-fic-rust/who-fic-rust/blob/main/LICENSE.md).

@@ -95,7 +95,8 @@ may precede the root.
   ClaML labels can contain simple inline markup in real files (e.g. `<Para>`
   paragraphs, cross-reference elements); this crate extracts the
   concatenated text content (trimmed; unknown named entities are passed
-  through verbatim as `&name;`) and does not preserve markup structure —
+  through verbatim as `&name;`; line endings read as `\n`, per XML 1.0
+  §2.11) and does not preserve markup structure —
   a deliberate, documented simplification.
 - `ModifierClass` / `Modifier` — both expose `code()` and `rubrics()`.
   `ModifierClass::modifier() -> Option<&str>` returns the link.

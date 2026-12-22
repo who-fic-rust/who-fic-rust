@@ -8,7 +8,7 @@
   "crates": [
     {
       "name": "who-fic",
-      "description": "Umbrella crate: ICD + ICF + ICHI behind features icd/icf/ichi (default), serde, claml, linearization",
+      "description": "Thin wrapper re-exporting every crate behind features icd/icf/ichi (default), serde, claml, linearization, icd-api, fake, cli, full",
       "version_requirement": "0.6",
       "docs": "https://docs.rs/who-fic",
       "crates_io": "https://crates.io/crates/who-fic"
@@ -54,6 +54,24 @@
       "version_requirement": "0.4",
       "docs": "https://docs.rs/who-fic-icd-api",
       "crates_io": "https://crates.io/crates/who-fic-icd-api"
+    },
+    {
+      "name": "who-fic-core",
+      "description": "Shared logic: Classification and FicError",
+      "released_on_crates_io": false,
+      "source": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-core"
+    },
+    {
+      "name": "who-fic-fake",
+      "description": "Fake codes with invented titles",
+      "released_on_crates_io": false,
+      "source": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-fake"
+    },
+    {
+      "name": "who-fic-cli",
+      "description": "The who-fic command (who-fic fake)",
+      "released_on_crates_io": false,
+      "source": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-cli"
     }
   ],
   "docs": {

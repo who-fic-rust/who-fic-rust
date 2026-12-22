@@ -13,17 +13,39 @@ authors.workspace = true
 
 [features]
 default = ["icd", "icf", "ichi"]
-icd = ["dep:who-fic-icd"]
-icf = ["dep:who-fic-icf"]
-ichi = ["dep:who-fic-ichi"]
-serde = ["who-fic-icd?/serde", "who-fic-icf?/serde", "who-fic-ichi?/serde"]
-claml = ["who-fic-icd?/claml"]
-linearization = ["who-fic-icd?/linearization", "who-fic-icf?/linearization", "who-fic-ichi?/linearization"]
+icd = ["dep:who-fic-icd", "who-fic-core/icd"]
+icf = ["dep:who-fic-icf", "who-fic-core/icf"]
+ichi = ["dep:who-fic-ichi", "who-fic-core/ichi"]
+serde = [
+    "who-fic-icd?/serde",
+    "who-fic-icf?/serde",
+    "who-fic-ichi?/serde",
+    "who-fic-claml?/serde",
+    "who-fic-linearization?/serde",
+    "who-fic-fake?/serde",
+]
+claml = ["dep:who-fic-claml", "who-fic-icd?/claml"]
+linearization = [
+    "dep:who-fic-linearization",
+    "who-fic-icd?/linearization",
+    "who-fic-icf?/linearization",
+    "who-fic-ichi?/linearization",
+]
+icd-api = ["dep:who-fic-icd-api"]
+fake = ["dep:who-fic-fake"]
+cli = ["dep:who-fic-cli"]
+full = ["icd", "icf", "ichi", "serde", "claml", "linearization", "icd-api", "fake", "cli"]
 
 [dependencies]
+who-fic-core = { workspace = true }
 who-fic-icd = { workspace = true, optional = true }
 who-fic-icf = { workspace = true, optional = true }
 who-fic-ichi = { workspace = true, optional = true }
+who-fic-claml = { workspace = true, optional = true }
+who-fic-linearization = { workspace = true, optional = true }
+who-fic-icd-api = { workspace = true, optional = true }
+who-fic-fake = { workspace = true, optional = true }
+who-fic-cli = { workspace = true, optional = true }
 
 [[example]]
 name = "who-fic-readme"
@@ -39,8 +61,7 @@ required-features = ["icd", "icf", "ichi"]
 criterion = { version = "0.8.2", default-features = false, features = ["cargo_bench_support"] }
 serde_json = "1.0.157"
 # For the serde feature-forwarding regression tests (tests/main/serde_forwarding.rs):
-# the same crate instances the `linearization`/`claml` features activate, so
-# the tests can name the parser types the umbrella doesn't re-export.
+# the same crate instances the `linearization`/`claml` features activate.
 who-fic-linearization = { workspace = true }
 who-fic-claml = { workspace = true }
 

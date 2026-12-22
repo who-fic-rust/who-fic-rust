@@ -23,15 +23,17 @@ This specification defines the fast local verification loop, change classificati
 
 POSIX `sh` script supporting `--stdin`, `--base REF`, working-tree + untracked discovery, and `--format=env|human`.
 
-- Reads `cargo metadata --no-deps --format-version=1` (with an exact static dependency-map fallback across all 7 workspace crates: `who-fic`, `who-fic-claml`, `who-fic-icd`, `who-fic-icd-api`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, plus `fuzz/`).
+- Reads `cargo metadata --no-deps --format-version=1` (with an exact static dependency-map fallback across all 10 workspace crates: `who-fic`, `who-fic-core`, `who-fic-cli`, `who-fic-fake`, `who-fic-claml`, `who-fic-icd`, `who-fic-icd-api`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, plus `fuzz/`).
 - Outputs `rust`, `crates` (`all`, `-p <crate>...` reverse-dependent closure, or empty), `fuzz`, `docs`, `scripts`, and `ci`.
+- A failed `git` command (for example a base ref that does not resolve) exits 2; it is never read as "no changes". Renames are listed as a removal and an addition, so both sides are scoped.
 - Docs-only changes (`*.md`, `spec/`, `specs/`, `docs/`, `AGENTS/`, `skills/`, `LICENSES/`, `LICENSE*`, `llms.txt`, `llms.json`) set `rust=false` and trigger zero Cargo invocations.
-- Reverse-dependent closures:
-  - Leaf crates (`who-fic`, `who-fic-icd-api`) scope only to themselves.
-  - `who-fic-icf` and `who-fic-ichi` include `who-fic`.
-  - `who-fic-icd` includes `who-fic-icd-api` and `who-fic`.
-  - `who-fic-claml` includes `who-fic-icd`, `who-fic-icd-api`, and `who-fic`.
-  - `who-fic-linearization` includes `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-icd-api`, and `who-fic`.
+- Reverse-dependent closures (every one includes `who-fic`, which depends on every crate):
+  - `who-fic` scopes only to itself; `who-fic-core`, `who-fic-cli` and `who-fic-icd-api` add nothing else but `who-fic`.
+  - `who-fic-fake` adds `who-fic-cli`.
+  - `who-fic-icf` and `who-fic-ichi` add `who-fic-core`, `who-fic-fake` and `who-fic-cli`.
+  - `who-fic-icd` adds those three and `who-fic-icd-api`.
+  - `who-fic-claml` adds `who-fic-icd` and its set.
+  - `who-fic-linearization` adds `who-fic-icd`, `who-fic-icf`, `who-fic-ichi` and their sets.
 
 ### Local CI runner (`bin/ci-local`)
 
@@ -44,14 +46,15 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
   4. `cargo fmt --all -- --check`.
   5. Single-pass default-features `cargo clippy --workspace --all-targets -- -D warnings`.
   6. `cargo nextest run --profile smoke --workspace --lib` (or `cargo test --workspace --lib` when `CARGO_NEXTEST=0` or `cargo-nextest` is absent).
-- **`--changed [BASE]`**: runs `bin/ci-changes` (falling back to `@{upstream}..HEAD` when working tree is clean and upstream exists) and scopes clippy + lib unit tests to the reverse-dependent closure (or runs 0 Cargo invocations when `rust=false`).
+- **`--changed [BASE]`**: runs `bin/ci-changes` (falling back to `@{upstream}..HEAD` when working tree is clean and upstream exists) and scopes clippy + lib unit tests to the reverse-dependent closure (or runs 0 Cargo invocations when `rust=false`). If `bin/ci-changes` fails, so does the run.
 - **`--fast`**: upgrades to `--all-features` clippy, all three CI test feature matrices (`--all-features`, `--no-default-features`, default) including integration tests and doctests, and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`.
-- **`--full`**: runs `--fast` plus `cargo hack check -p who-fic --feature-powerset --all-targets`, `cargo deny check`, `cargo audit --deny warnings --no-fetch` (when local advisory DB exists), `cargo check --manifest-path fuzz/Cargo.toml`, and `cargo bench --workspace --all-features -- --test`.
+- **`--full`**: runs `--fast` plus the `cargo hack` feature checks (`specs/architecture.md`, "CI"), `cargo deny check`, `cargo audit --deny warnings --no-fetch` (when local advisory DB exists), `cargo check --manifest-path fuzz/Cargo.toml`, and `cargo bench --workspace --all-features -- --test`.
 
 ### Git pre-push hook (`.githooks/pre-push` and `bin/install-hooks`)
 
 - `bin/install-hooks` sets `git config core.hooksPath .githooks` and ensures executable bits on all hook/CI scripts.
 - `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, pushed ref/SHA pairs, and working-tree signature so pushing `origin` across all four mirrors runs `bin/ci-local` once instead of four times.
+- In `changed` mode the hook passes the pushed range only when exactly one ref is updated and the clone has the remote's commit; a new branch, several refs or an unknown remote commit run `--smoke`.
 - Environment controls:
   - `CI_PRE_PUSH_MODE=smoke|changed|fast|full|off` (default `smoke`)
   - `CI_PRE_PUSH_NO_CACHE=1` (bypass stamp)
@@ -59,7 +62,7 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
 
 ### Self-tests (`bin/test-ci-local`)
 
-Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, and 4-mirror `.githooks/pre-push` stamp deduplication in an isolated multi-pushurl temp repository.
+Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, rejection of an unknown base ref, scoping of renames, the hook's range fallback, and 4-mirror `.githooks/pre-push` stamp deduplication in an isolated multi-pushurl temp repository.
 
 ## Measured before/after timings
 
@@ -75,7 +78,7 @@ Measured on macOS (`aarch64-apple-darwin`), Rust `1.100.1`, `cargo-nextest 0.9.1
 | `cargo test --workspace` (baseline, default features) | 4.17 | 3.70 | 1.46 | Includes unit, integration, doctests |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps` (baseline) | 0.79 | 1.19 | 0.46 | Workspace rustdoc |
 | **Baseline CI-equivalent sum (fmt + clippy + 3 test matrices + doc)** | **20.28** | **30.80** | **15.72** | **17.23 s warm** |
-| `bin/test-ci-local` (58 assertions) | 2.24 | 0.97 | 1.07 | Shell + isolated temp git repos |
+| `bin/test-ci-local` (58 assertions when measured) | 2.24 | 0.97 | 1.07 | Shell + isolated temp git repos |
 | `bin/ci-local --smoke` (with `test-ci-local`) | 4.94 | 2.41 | 2.97 | 213 lib tests in 0.142 s nextest |
 | `CI_SKIP_SELF_TEST=1 bin/ci-local --smoke` | 2.83 | 1.82 | 2.22 | Pure Cargo + doc/policy smoke loop |
 | `bin/ci-local --fast` | 16.59 | 16.70 | 8.72 | Full 3-matrix nextest + doctests + doc |
@@ -93,7 +96,7 @@ Items intentionally deferred from `--smoke` (default local loop) to `--fast`, `-
 | Unit tests (`--lib` via `nextest --profile smoke`) | Yes | Scoped (`$crates`) | Upgraded | Upgraded | — |
 | All-features / no-default-features / default integration + doctests | Deferred | Deferred | Yes | Yes | `test` matrix job |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps` | Deferred | Deferred | Yes | Yes | `doc` + `pages.yml` |
-| `cargo hack check -p who-fic --feature-powerset --all-targets` | Deferred | Deferred | Deferred | Yes (if installed) | `feature-powerset` job |
+| `cargo hack` feature checks | Deferred | Deferred | Deferred | Yes (if installed) | `feature-powerset` job |
 | `cargo deny check` + `cargo audit --deny warnings` | Deferred | Deferred | Deferred | Yes (`--no-fetch` if DB present) | `deny` + `audit` jobs |
 | `fuzz/` check & Criterion bench `--test` | Deferred | Fuzz on `fuzz=true` | Deferred | Yes | `fuzz/` on nightly (`cargo-fuzz`) |
 | `cargo +1.98 check --workspace --all-targets --all-features --locked` (MSRV) | Deferred | Deferred | Deferred | Manual (`make ci-minimum-supported-rust-version`) | `msrv` job |

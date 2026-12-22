@@ -45,6 +45,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let code = who_fic::ichi::IchiCode::from_str("KAB.DB.AD")?;
     assert_eq!(code.target().as_str(), "KAB");
+
+    // Shared types, available with any feature set.
+    let classification: who_fic::Classification = "icd-11".parse()?;
+    assert_eq!(classification.as_str(), "ICD-11");
     Ok(())
 }
 ```
@@ -59,6 +63,10 @@ navigation — not existence checks against WHO's official data. See
 
 ## Features
 
+The crate is a thin wrapper: shared types come from
+[`who-fic-core`](https://crates.io/crates/who-fic-core) and each feature
+re-exports one crate. `full` enables everything.
+
 - `icd`, `icf`, `ichi` — pull in and re-export the matching subcrate
   (all default).
 - `serde` — forwards to each enabled subcrate's `serde` feature.
@@ -68,6 +76,11 @@ navigation — not existence checks against WHO's official data. See
 - `linearization` — forwards to `who-fic-icd`/`who-fic-icf`/`who-fic-ichi`'s
   `linearization` feature (ICD-11/ICF/ICHI data loading from a
   user-supplied [WHO linearization export](https://crates.io/crates/who-fic-linearization)).
+- `icd-api` — `who_fic::icd_api`, the async WHO ICD-API client (adds
+  networking and TLS dependencies).
+- `fake` — `who_fic::fake`, fake codes and titles.
+- `cli` — `who_fic::cli`, the command-line library. To install the command,
+  use `who-fic-cli`.
 
 ## License
 

@@ -1,6 +1,6 @@
 # Tutorial: WHO-FIC-Rust
 
-A guided walkthrough of all seven crates, in the order you'd actually
+A guided walkthrough of the library crates, in the order you'd actually
 reach for them. Each per-crate `README.md` has a terser "here's the API"
 snippet; this ties them together with the reasoning in between. For the
 authoritative details behind every example here, see the matching file in
@@ -16,8 +16,9 @@ who-fic-icd = "0.6"   # or who-fic-icf, who-fic-ichi
 ```
 
 If you need more than one, or want the shared `Classification`/`FicError`
-vocabulary, depend on the umbrella crate instead and reach the same types
-through its re-exports:
+vocabulary, depend on `who-fic` instead. It is a thin wrapper: each crate
+is re-exported behind a feature (`claml`, `linearization`, `icd-api`,
+`fake`, `cli`, or `full`), and the shared types come from `who-fic-core`:
 
 ```toml
 [dependencies]
@@ -236,3 +237,17 @@ WHO_ICD_API_BASE_URL=http://localhost:8080 \
   that don't fit a walkthrough.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — if you want to change one of these
   crates rather than just use it.
+
+## Command line and fake data
+
+The `who-fic` command prints fake records: valid code syntax with invented
+titles, never WHO content.
+
+```sh
+brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
+brew install who-fic
+who-fic fake --kind icd11 --count 3 --seed 42
+```
+
+The same generator is the `who-fic-fake` library
+([specification](specs/who-fic-fake.md)).

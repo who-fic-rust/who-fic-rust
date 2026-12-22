@@ -11,6 +11,31 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+Releasing to crates.io in rounds: `who-fic*` 0.6.1, `who-fic-core` 0.6.1, `who-fic-fake` 0.1.0 and `who-fic-cli` 0.1.0.
+
+### Changed
+
+- `who-fic` is now a thin wrapper. `Classification`, `FicError` and `ParseClassificationError` moved to `who-fic-core` and are re-exported, so `who_fic::` paths are unchanged.
+
+### Added
+
+- `who-fic-core`: the logic shared across classifications.
+- `who-fic` features `icd-api`, `fake`, `cli` and `full`; `claml` and `linearization` now also re-export the parser crates.
+- `who-fic-fake` 0.1.0: seeded fake data — syntactically valid ICD-10, ICD-11, ICF and ICHI codes with invented titles.
+- `who-fic-cli` 0.1.0: the `who-fic` command, built on `clap`, with `who-fic fake` (TSV or JSON).
+- `Formula/who-fic.rb`: Homebrew formula for the `who-fic` command; this repository is its own tap.
+
+### Fixed
+
+- `bin/ci-local --changed` and `bin/ci-changes` now fail when the base ref does not resolve, instead of reporting no changes and passing. Renames scope both the old and the new path.
+- The `changed` pre-push mode runs `--smoke` when the remote commit is unknown locally or several refs are pushed, instead of checking nothing or only the first ref.
+
+## who-fic-claml [0.4.1] - 2026-12-22
+
+### Fixed
+
+- `who-fic-claml` reads `\r\n` and lone `\r` in titles and labels as `\n`, as XML 1.0 requires. Earlier versions kept the carriage returns.
+
 ## who-fic* [0.6.0], who-fic-linearization [0.4.1], who-fic-claml [0.4.0], and who-fic-icd-api [0.4.0] - 2026-12-20
 
 ### Added

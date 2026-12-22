@@ -5,14 +5,17 @@ description: Help someone use who-fic-rust, Rust crates for the WHO Family of In
 
 # who-fic-rust-skill - using the WHO-FIC crates
 
-Seven crates in one workspace. They implement code **syntax, structure and validation** only. WHO owns the
+One workspace of crates. They implement code **syntax, structure and validation** only. WHO owns the
 copyright on classification content (titles, definitions, full tabular lists); these crates never bundle it. You
 supply your own WHO export file or ICD-API credentials. Small codes like `A00`, `8B20`, `b280`, `KAB.DB.AD`
 are fine as examples. Maintaining the repo is the sibling `who-fic-rust-maintainer-skill`.
 
 | Crate | Purpose |
 | --- | --- |
-| `who-fic` | Umbrella: features `icd` `icf` `ichi` (default) plus `serde`, `claml`, `linearization`; shared `Classification`/`FicError` |
+| `who-fic` | Thin wrapper: features `icd` `icf` `ichi` (default) plus `serde`, `claml`, `linearization`, `icd-api`, `fake`, `cli`, `full` |
+| `who-fic-core` | Shared `Classification`/`FicError` (re-exported by `who-fic`) |
+| `who-fic-fake` | Fake codes with invented titles |
+| `who-fic-cli` | The `who-fic` command: `who-fic fake` |
 | `who-fic-icd` | `icd10::Icd10Code`, `icd11::Icd11Code` (+ `ExtensionCode`, `Cluster`) |
 | `who-fic-icf` | `IcfCode` (`ancestors()`), `QualifiedIcfCode` |
 | `who-fic-ichi` | `IchiCode`, `Target`/`Action`/`Means` |
@@ -65,7 +68,7 @@ Hosted access needs your own credentials and respects WHO's terms and rate limit
 
 ## Where the docs are
 
-`README.md`, `TUTORIAL.md` (guided tour of all seven crates), `FAQ.md` ("does this validate a code exists?", async?, semver),
+`README.md`, `TUTORIAL.md` (guided tour of the library crates), `FAQ.md` ("does this validate a code exists?", async?, semver),
 `specs/<crate>.md` (authoritative per-crate behavior), `specs/architecture.md`, per-crate READMEs, `CHANGELOG.md`,
 <https://who-fic-rust.github.io/who-fic-rust/> (GitHub Pages docs site), and <https://docs.rs/who-fic>. Note: a per-crate README install snippet can lag the workspace version; trust `Cargo.toml`.
 

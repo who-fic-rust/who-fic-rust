@@ -1,0 +1,33 @@
+[package]
+name = "who-fic-core"
+description = "Shared logic for the WHO Family of International Classifications (FIC)"
+keywords = ["who", "icd", "icf", "ichi", "health"]
+categories = ["science"]
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[features]
+icd = ["dep:who-fic-icd"]
+icf = ["dep:who-fic-icf"]
+ichi = ["dep:who-fic-ichi"]
+
+[dependencies]
+who-fic-icd = { workspace = true, optional = true }
+who-fic-icf = { workspace = true, optional = true }
+who-fic-ichi = { workspace = true, optional = true }
+
+[[example]]
+name = "who-fic-core-readme"
+path = "examples/readme.rs"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

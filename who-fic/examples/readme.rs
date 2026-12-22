@@ -11,6 +11,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let code = who_fic::ichi::IchiCode::from_str("KAB.DB.AD")?;
     assert_eq!(code.target().as_str(), "KAB");
 
+    // Shared types, available with any feature set.
+    let classification: who_fic::Classification = "icd-11".parse()?;
+    assert_eq!(classification.as_str(), "ICD-11");
+
     println!("ok");
     Ok(())
 }

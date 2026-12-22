@@ -69,6 +69,9 @@ case "$FORMAT" in
     ;;
 esac
 
+# Every step is chained so a failing git command fails the whole function:
+# an unreadable diff must never look like "nothing changed".
+# --no-renames lists both sides of a rename, so the source crate is checked.
 collect_files() {
   case "$MODE" in
     stdin)
@@ -77,23 +80,27 @@ collect_files() {
     base)
       case "$BASE_REF" in
         *..*)
-          git -C "$ROOT" diff --name-only "$BASE_REF"
+          git -C "$ROOT" diff --name-only --no-renames "$BASE_REF" --
           ;;
         *)
-          git -C "$ROOT" diff --name-only "$BASE_REF"
+          git -C "$ROOT" diff --name-only --no-renames "$BASE_REF" -- &&
           git -C "$ROOT" ls-files --others --exclude-standard
           ;;
       esac
       ;;
     working)
-      git -C "$ROOT" diff --name-only
-      git -C "$ROOT" diff --cached --name-only
+      git -C "$ROOT" diff --name-only --no-renames &&
+      git -C "$ROOT" diff --cached --name-only --no-renames &&
       git -C "$ROOT" ls-files --others --exclude-standard
       ;;
   esac
 }
 
-FILES="$(collect_files | sed 's|^\./||' | awk 'NF && !seen[$0]++')"
+RAW_FILES="$(collect_files)" || {
+  echo "ci-changes: could not list changed files" >&2
+  exit 2
+}
+FILES="$(printf '%s\n' "$RAW_FILES" | sed 's|^\./||' | awk 'NF && !seen[$0]++')"
 
 rust=false
 all_crates=false
@@ -121,7 +128,7 @@ for path in $FILES; do
     fuzz|fuzz/*)
       fuzz=true
       ;;
-    .github|.github/*|deny.toml)
+    .github|.github/*|deny.toml|Formula/*)
       ci=true
       ;;
     bin|bin/*|.githooks|.githooks/*|Makefile)
@@ -134,7 +141,7 @@ for path in $FILES; do
     *.md|LICENSE|LICENSE-*|LICENSE.*|LICENSES/*|docs/*|spec/*|specs/*|AGENTS/*|skills/*|llms.txt|llms.json|.claude/*|.vibe/*)
       docs=true
       ;;
-    who-fic-icd-api/LICENSE*|who-fic-icd/LICENSE*|who-fic-icf/LICENSE*|who-fic-ichi/LICENSE*|who-fic-claml/LICENSE*|who-fic-linearization/LICENSE*|who-fic/LICENSE*)
+    who-fic-icd-api/LICENSE*|who-fic-icd/LICENSE*|who-fic-icf/LICENSE*|who-fic-ichi/LICENSE*|who-fic-claml/LICENSE*|who-fic-linearization/LICENSE*|who-fic/LICENSE*|who-fic-core/LICENSE*|who-fic-fake/LICENSE*|who-fic-cli/LICENSE*)
       docs=true
       ;;
     who-fic-icd-api/*)
@@ -155,8 +162,17 @@ for path in $FILES; do
     who-fic-linearization/*)
       add_touched_crate "who-fic-linearization"
       ;;
+    who-fic-core/*)
+      add_touched_crate "who-fic-core"
+      ;;
     who-fic/*)
       add_touched_crate "who-fic"
+      ;;
+    who-fic-fake/*)
+      add_touched_crate "who-fic-fake"
+      ;;
+    who-fic-cli/*)
+      add_touched_crate "who-fic-cli"
       ;;
     .gitignore|.gitattributes|.editorconfig)
       ;;
@@ -212,61 +228,50 @@ else:
     fi
   fi
 
-  # Static exact workspace dependency graph fallback across all 7 crates:
-  #   who-fic -> who-fic-icd, who-fic-icf, who-fic-ichi, (dev) who-fic-claml, (dev) who-fic-linearization
+  # Static exact workspace dependency graph fallback:
+  #   who-fic -> every other crate (all but who-fic-core behind features)
+  #   who-fic-core -> who-fic-icd, who-fic-icf, who-fic-ichi
   #   who-fic-icd -> who-fic-claml, who-fic-linearization
   #   who-fic-icf -> who-fic-linearization
   #   who-fic-ichi -> who-fic-linearization
   #   who-fic-icd-api -> who-fic-icd
+  #   who-fic-fake -> who-fic-icd, who-fic-icf, who-fic-ichi
+  #   who-fic-cli -> who-fic-fake
   closure=""
   add_c() {
-    case " $closure " in
-      *" $1 "*) ;;
-      *) closure="${closure:+$closure }$1" ;;
-    esac
+    for c in "$@"; do
+      case " $closure " in
+        *" $c "*) ;;
+        *) closure="${closure:+$closure }$c" ;;
+      esac
+    done
   }
 
   for seed in $seeds; do
+    # who-fic depends on every crate.
+    add_c "$seed" who-fic
     case "$seed" in
-      who-fic)
-        add_c "who-fic"
+      who-fic-fake)
+        add_c who-fic-cli
         ;;
-      who-fic-icd-api)
-        add_c "who-fic-icd-api"
-        ;;
-      who-fic-icf)
-        add_c "who-fic-icf"
-        add_c "who-fic"
-        ;;
-      who-fic-ichi)
-        add_c "who-fic-ichi"
-        add_c "who-fic"
+      who-fic-icf|who-fic-ichi)
+        add_c who-fic-core who-fic-fake who-fic-cli
         ;;
       who-fic-icd)
-        add_c "who-fic-icd"
-        add_c "who-fic-icd-api"
-        add_c "who-fic"
+        add_c who-fic-core who-fic-icd-api who-fic-fake who-fic-cli
         ;;
       who-fic-claml)
-        add_c "who-fic-claml"
-        add_c "who-fic-icd"
-        add_c "who-fic-icd-api"
-        add_c "who-fic"
+        add_c who-fic-icd who-fic-core who-fic-icd-api who-fic-fake who-fic-cli
         ;;
       who-fic-linearization)
-        add_c "who-fic-linearization"
-        add_c "who-fic-icd"
-        add_c "who-fic-icf"
-        add_c "who-fic-ichi"
-        add_c "who-fic-icd-api"
-        add_c "who-fic"
+        add_c who-fic-icd who-fic-icf who-fic-ichi who-fic-core who-fic-icd-api who-fic-fake who-fic-cli
         ;;
     esac
   done
 
   count=0
   ordered=""
-  for c in who-fic who-fic-claml who-fic-icd who-fic-icd-api who-fic-icf who-fic-ichi who-fic-linearization; do
+  for c in who-fic who-fic-claml who-fic-cli who-fic-core who-fic-fake who-fic-icd who-fic-icd-api who-fic-icf who-fic-ichi who-fic-linearization; do
     case " $closure " in
       *" $c "*)
         count=$((count + 1))
@@ -275,7 +280,7 @@ else:
     esac
   done
 
-  if [ "$count" -eq 7 ]; then
+  if [ "$count" -eq 10 ]; then
     echo "all"
   else
     echo "$ordered"

@@ -1,0 +1,36 @@
+[package]
+name = "who-fic-fake"
+description = "Fake data for WHO-FIC: syntactically valid codes with invented titles"
+keywords = ["who", "icd", "icf", "fake", "testing"]
+categories = ["development-tools::testing", "science"]
+version = "0.1.0"
+readme = "README.md"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[dependencies]
+rand = { version = "0.10.1", default-features = false, features = ["chacha", "std", "thread_rng"] }
+serde = { version = "1.0.230", features = ["derive"], optional = true }
+who-fic-icd = { workspace = true }
+who-fic-icf = { workspace = true }
+who-fic-ichi = { workspace = true }
+
+[features]
+serde = ["dep:serde"]
+
+[[example]]
+name = "who-fic-fake-readme"
+path = "examples/readme.rs"
+
+[dev-dependencies]
+serde_json = "1.0.157"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]
+
+[lints]
+workspace = true

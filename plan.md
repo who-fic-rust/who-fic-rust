@@ -25,9 +25,9 @@ validate, format, and navigate WHO-FIC classification codes:
   Local deployments can run without OAuth2.
 
 Further subcrates are created as needed using the parent crate's name as a
-prefix; see "Future subcrates" below. Status: all phases through Phase 18
-shipped and published on crates.io.
-All seven crates have releases on crates.io. Staged version numbers live in
+prefix; see "Future subcrates" below. Status: all phases through Phase 19
+shipped and published on crates.io; Phase 20 is not yet released.
+Seven crates have releases on crates.io. Staged version numbers live in
 the root `Cargo.toml` for the lockstep group and each independent
 crate's manifest. See [tasks.md](tasks.md) for publication status. Full detail on every phase in tasks.md; the
 summary below covers each phase's *what and why*, tasks.md covers *what's
@@ -80,22 +80,24 @@ who-fic-rust/                  (workspace root, virtual manifest)
 ├── Cargo.toml                 [workspace] members, shared package metadata
 ├── plan.md  tasks.md          this plan and its task breakdown
 ├── specs/                     detailed specifications (specs/index.md is the map)
-├── who-fic/                   umbrella crate
-│   └── src/lib.rs             common traits + feature-gated re-exports
+├── who-fic/                   thin wrapper: feature-gated re-exports only
+├── who-fic-core/              shared logic (Classification, FicError)
 ├── who-fic-icd/               ICD crate (modules: icd10, icd11)
 ├── who-fic-icf/               ICF crate (components b/s/d/e, qualifiers)
 ├── who-fic-ichi/              ICHI crate (Target–Action–Means axis codes)
 ├── who-fic-linearization/     WHO linearization TSV format parser
 ├── who-fic-claml/             ClaML XML format parser
-└── who-fic-icd-api/           async client for the live WHO ICD-API
+├── who-fic-icd-api/           async client for the live WHO ICD-API
+├── who-fic-fake/              fake data with invented titles
+└── who-fic-cli/               the `who-fic` command
 ```
 
 Dependency graph (arrows = "depends on"):
 
 ```
-who-fic ──(feature icd)──▶ who-fic-icd
-        ──(feature icf)──▶ who-fic-icf
-        ──(feature ichi)─▶ who-fic-ichi
+who-fic ──(always)───────▶ who-fic-core
+        ──(one feature each)▶ every other crate
+who-fic-core ──(features icd/icf/ichi)▶ who-fic-icd, who-fic-icf, who-fic-ichi
 
 who-fic-icd  ──(feature claml)──────▶ who-fic-claml           (icd10 module)
              ──(feature linearization)▶ who-fic-linearization (icd11 module)
@@ -103,6 +105,8 @@ who-fic-icf  ──(feature linearization)▶ who-fic-linearization
 who-fic-ichi ──(feature linearization)▶ who-fic-linearization
 
 who-fic-icd-api ──(non-optional)────▶ who-fic-icd   (typed-code convenience)
+who-fic-fake ──▶ who-fic-icd, who-fic-icf, who-fic-ichi
+who-fic-cli  ──▶ who-fic-fake
 ```
 
 With one exception — `who-fic-icd-api`'s direct dependency on
@@ -271,6 +275,13 @@ refreshed dependencies and `actions/checkout@v7`, brought `docs.rs` `doc_cfg`
 metadata to both parser crates, strengthened `deny.toml` and installed-provider
 post-quantum TLS assertions, and added Schema.org JSON-LD entity/FAQ markup
 (validated by `bin/ci-local`) to `docs/index.html`.
+
+### Phase 20 — Fake data and command line
+
+Added `who-fic-fake` (seeded fake codes with invented titles, no WHO content)
+and `who-fic-cli`, whose `who-fic` command uses `clap` and offers
+`who-fic fake`. Fixed local CI checks that passed without checking anything,
+and ClaML line-ending normalization. Not yet released.
 
 ## Audit and FerroTERM follow-ups
 

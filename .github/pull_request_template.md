@@ -7,7 +7,9 @@
 - [ ] `cargo fmt --all --check` (no diff)
 - [ ] `cargo clippy --workspace --all-targets --all-features -- -D warnings`
 - [ ] `cargo test --workspace --all-features`, `--no-default-features`, and default features
-- [ ] `cargo hack check -p who-fic --feature-powerset --all-targets`
+- [ ] `cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets`
+- [ ] `cargo hack check -p who-fic --each-feature --all-targets`
+- [ ] `cargo hack check -p who-fic-core --feature-powerset --all-targets`
 - [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`
 - [ ] `cargo audit --deny warnings`
 - [ ] `cargo deny check`

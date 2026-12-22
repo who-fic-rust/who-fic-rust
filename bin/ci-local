@@ -270,11 +270,13 @@ run_changed() {
     fi
   fi
 
+  # Assign before eval: `eval "$(cmd)"` would discard the exit status.
   if [ -n "$effective_base" ]; then
-    eval "$("$SCRIPT_DIR/ci-changes" --base "$effective_base" --format=env)"
+    scope="$("$SCRIPT_DIR/ci-changes" --base "$effective_base" --format=env)" || exit "$?"
   else
-    eval "$("$SCRIPT_DIR/ci-changes" --format=env)"
+    scope="$("$SCRIPT_DIR/ci-changes" --format=env)" || exit "$?"
   fi
+  eval "$scope"
 
   if [ "$docs" = "true" ] || [ "$scripts" = "true" ] || [ "$ci" = "true" ] || [ "$rust" = "true" ]; then
     run_step "doc/link checks" check_docs
@@ -331,7 +333,9 @@ run_full() {
   run_fast
 
   if command -v cargo-hack >/dev/null 2>&1; then
-    run_step "cargo hack feature powerset (who-fic)" cargo hack check -p who-fic --feature-powerset --all-targets
+    run_step "cargo hack feature powerset (who-fic)" cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets
+    run_step "cargo hack each feature (who-fic)" cargo hack check -p who-fic --each-feature --all-targets
+    run_step "cargo hack feature powerset (who-fic-core)" cargo hack check -p who-fic-core --feature-powerset --all-targets
   else
     echo "==> skip: cargo-hack not installed"
   fi

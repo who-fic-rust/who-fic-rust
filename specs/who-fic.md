@@ -1,44 +1,34 @@
 # Spec: `who-fic` (umbrella crate)
 
-The entry-point crate. Users who want "WHO-FIC support" depend on this one
-crate; users who want a single classification may depend on a subcrate
-directly. `who-fic` contains the small amount of genuinely shared vocabulary
-plus feature-gated re-exports.
+The entry-point crate: a thin wrapper with no logic of its own. It
+re-exports the shared types from
+[`who-fic-core`](who-fic-core.md) and every other crate behind a feature.
 
 ## Features
 
 | Feature | Default | Effect |
 |---|---|---|
-| `icd` | yes | depends on and re-exports `who-fic-icd` as `who_fic::icd` |
-| `icf` | yes | depends on and re-exports `who-fic-icf` as `who_fic::icf` |
-| `ichi` | yes | depends on and re-exports `who-fic-ichi` as `who_fic::ichi` |
-| `serde` | no | forwards to each enabled subcrate's `serde` feature, reaching the parser crates via the classification crates' weak forwarding (see below) |
-| `claml` | no | forwards to `who-fic-icd`'s `claml` feature (ICD-10 data loading) |
-| `linearization` | no | forwards to `who-fic-icd`/`who-fic-icf`/`who-fic-ichi`'s `linearization` feature (ICD-11/ICF/ICHI data loading) |
-
-```toml
-[features]
-default = ["icd", "icf", "ichi"]
-icd = ["dep:who-fic-icd"]
-icf = ["dep:who-fic-icf"]
-ichi = ["dep:who-fic-ichi"]
-serde = ["who-fic-icd?/serde", "who-fic-icf?/serde", "who-fic-ichi?/serde"]
-claml = ["who-fic-icd?/claml"]
-linearization = ["who-fic-icd?/linearization", "who-fic-icf?/linearization", "who-fic-ichi?/linearization"]
-```
+| `icd` | yes | `who_fic::icd` (`who-fic-icd`); enables `who-fic-core/icd` |
+| `icf` | yes | `who_fic::icf` (`who-fic-icf`); enables `who-fic-core/icf` |
+| `ichi` | yes | `who_fic::ichi` (`who-fic-ichi`); enables `who-fic-core/ichi` |
+| `serde` | no | forwards to the `serde` feature of each enabled classification, parser and fake crate |
+| `claml` | no | `who_fic::claml` (`who-fic-claml`), and ICD-10 data loading when `icd` is on |
+| `linearization` | no | `who_fic::linearization` (`who-fic-linearization`), and data loading in each enabled classification |
+| `icd-api` | no | `who_fic::icd_api` (`who-fic-icd-api`); adds networking and TLS, and pulls in `who-fic-icd` |
+| `fake` | no | `who_fic::fake` (`who-fic-fake`) |
+| `cli` | no | `who_fic::cli` (`who-fic-cli`'s library; the command is installed from `who-fic-cli`) |
+| `full` | no | all of the above |
 
 The crate must compile with `--no-default-features` (it is then just the
-common module).
+`who-fic-core` types). `Cargo.toml` is authoritative for the exact
+forwarding lists.
 
-`serde` + data loading compose: the umbrella's `serde` forwards to the
-classification crates, whose own `serde` features weakly forward onward
-(`who-fic-icd/serde = ["dep:serde", "who-fic-claml?/serde",
-"who-fic-linearization?/serde"]`, and likewise in icf/ichi) — so
-`["serde", "linearization"]` (or `"claml"`) makes the parser crates'
-types (`LinearizationRow`, `ClamlDocument`, …) serializable too. (This
-was a real gap through 0.3.1, fixed in 0.3.2; `tests/main/serde_forwarding.rs`
-is the regression test.) `who-fic`'s own `Classification` and `FicError`
-have no serde impls under any feature.
+`serde` + data loading compose: the classification crates' own `serde`
+features weakly forward to the parser crates, so `["serde",
+"linearization"]` (or `"claml"`) makes the parser crates' types
+serializable too. (This was a real gap through 0.3.1, fixed in 0.3.2;
+`tests/main/serde_forwarding.rs` is the regression test.)
+`Classification` and `FicError` have no serde impls under any feature.
 
 ## Re-export surface
 
@@ -49,77 +39,12 @@ pub use who_fic_icd as icd;
 pub use who_fic_icf as icf;
 #[cfg(feature = "ichi")]
 pub use who_fic_ichi as ichi;
+// likewise claml, linearization, icd_api, fake, cli
+pub use who_fic_core::{Classification, FicError, ParseClassificationError};
 ```
 
 Whole-crate re-exports (not item-by-item): the subcrates own their public
 API; `who-fic` does not curate or rename it.
-
-## Common module
-
-### `Classification`
-
-Identifies a member of the family, for use in APIs that handle codes from
-multiple classifications (routing, tagging, diagnostics):
-
-```rust
-#[non_exhaustive]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Classification {
-    Icd10,
-    Icd11,
-    Icf,
-    Ichi,
-}
-```
-
-- `as_str(&self) -> &'static str`, `AsRef<str>`, and `Display` print the
-  conventional short name: `"ICD-10"`, `"ICD-11"`, `"ICF"`, `"ICHI"`.
-- `FromStr` (and `TryFrom<&str>`, which delegates to `FromStr`) accepts
-  the short names case-insensitively and ignores *all*
-  hyphens, wherever they appear (`"icd11"`, `"ICD-11"`, and degenerate
-  forms like `"I-C-F"` all parse). Its error type is
-  `ParseClassificationError`, a single-field struct (`Debug + Clone +
-  PartialEq + Eq + Display + std::error::Error`; not `#[non_exhaustive]`,
-  and the offending input is reported via `Display`, not an accessor).
-- `#[non_exhaustive]` because WHO-FIC contains related and derived
-  classifications that may be added later.
-
-### `FicError`
-
-The shared parse-error shape:
-
-```rust
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FicError {
-    Empty,
-    InvalidLength { expected: &'static str, found: usize },
-    InvalidCharacter { position: usize, found: char },
-    InvalidStructure { reason: &'static str },
-}
-```
-
-Implements `Display` + `std::error::Error` (messages: `"empty input"`,
-`"invalid length: expected {expected}, found {found}"`, `"invalid
-character {found:?} at position {position}"`, `"invalid structure:
-{reason}"`). Subcrates define error types of their own with the same
-four-variant *shape* (to remain independent of the umbrella), but not
-field-for-field identical: the two ICD errors' `InvalidLength` has no
-`expected` field (the `From` impl synthesizes one), and every
-`IchiParseError` variant carries an extra `axis: Option<Axis>` (the
-`From` impl drops it). `who-fic` provides `From` conversions to
-`FicError` for the four *parse* errors — `Icd10ParseError`,
-`Icd11ParseError`, `IcfParseError`, `IchiParseError` — gated on the
-matching feature, so multi-classification callers can unify on one error
-type. The four data-loading `*Index` error types deliberately have no
-`From<…> for FicError`: they are I/O-ish loader errors, not code parse
-errors.
-
-### `AnyCode` (deliberately deferred)
-
-A `who_fic::AnyCode` enum wrapping any classification's code type is
-plausible but not part of the initial scope; add it only when a concrete
-consumer needs it. Recorded here so the decision is visible.
 
 ## Documentation
 
@@ -131,9 +56,8 @@ per classification here was planned but not done — the READMEs and
 
 ## Tests
 
-- Compile-and-use smoke test per feature: `who_fic::icd`, `who_fic::icf`,
-  `who_fic::ichi` paths resolve and a known-good code parses through each.
-- `Classification` `FromStr`/`Display` round trip.
-- `From<subcrate error> for FicError` conversions preserve variant meaning.
-- `tests/main/serde.rs`: serde round trips through the umbrella re-export paths.
-- Feature power set builds in CI (see architecture spec).
+- `tests/main/reexports.rs`: each feature's module resolves.
+- `tests/main/serde.rs`, `serde_forwarding.rs`: serde round trips through
+  the re-export paths.
+- CI checks the feature power set, with `icd-api`, `fake` and `cli` grouped
+  to keep it small, and then each feature on its own.

@@ -39,7 +39,15 @@ done
 REFS_KEY=""
 if [ -n "$PUSH_LINES" ]; then
   REFS_KEY="$(printf '%s\n' "$PUSH_LINES" | awk '{ print $1 "=" $2 }' | sort | tr '\n' ';')"
-  FIRST_RANGE="$(printf '%s\n' "$PUSH_LINES" | awk -v z="$ZERO_SHA" '$2 != z && $4 != z { print $4 ".." $2; exit }')"
+  # Scope by range only when exactly one ref is updated and this clone has the
+  # remote's commit. Otherwise FIRST_RANGE stays empty and --smoke runs.
+  UPDATES="$(printf '%s\n' "$PUSH_LINES" | awk -v z="$ZERO_SHA" '$2 != z { print $4, $2 }')"
+  if [ "$(printf '%s\n' "$UPDATES" | awk 'NF' | wc -l | tr -d ' ')" = "1" ]; then
+    REMOTE_SHA="${UPDATES%% *}"
+    if [ "$REMOTE_SHA" != "$ZERO_SHA" ] && git cat-file -e "$REMOTE_SHA^{commit}" 2>/dev/null; then
+      FIRST_RANGE="$REMOTE_SHA..${UPDATES#* }"
+    fi
+  fi
 else
   REFS_KEY="HEAD=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo none)"
 fi

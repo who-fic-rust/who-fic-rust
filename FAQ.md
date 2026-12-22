@@ -10,7 +10,7 @@ X" questions once you already know the shape of the workspace.
   directly (`who-fic-icd`, `who-fic-icf`, `who-fic-ichi`).
 - More than one, or you want the shared `Classification`/`FicError`
   types? Depend on [`who-fic`](https://crates.io/crates/who-fic) instead
-  — it re-exports the others behind features.
+  — a thin wrapper that re-exports every crate behind features.
 - Need a code's actual title, not just to validate its syntax? You also
   need that classification's data-loading feature (`claml` on
   `who-fic-icd` for ICD-10, `linearization` everywhere else) plus a WHO
@@ -131,7 +131,7 @@ and checked by CI's `msrv` job on every push.
 
 ## Will a future release break my code?
 
-All seven crates are pre-1.0 (`0.x.y`). Per Rust's semver convention for
+All crates are pre-1.0 (`0.x.y`). Per Rust's semver convention for
 pre-1.0 crates, a breaking change bumps the *minor* version (`0.2.0` →
 `0.3.0`), not the patch version — so pin with `"0.6"` (meaning `^0.6.0`,
 i.e. accept patch-level updates only) if you want protection from

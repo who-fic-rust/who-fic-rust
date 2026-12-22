@@ -76,7 +76,7 @@
             {
               "@type": "SoftwareSourceCode",
               "name": "who-fic-claml",
-              "version": "0.4.0",
+              "version": "0.4.1",
               "url": "https://crates.io/crates/who-fic-claml",
               "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-claml"
             },
@@ -98,7 +98,7 @@
               "name": "Which crate should I depend on?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Depend on who-fic-icd, who-fic-icf, or who-fic-ichi when you need only one classification. Depend on who-fic when you need multiple classifications or the shared Classification and FicError types. Add the claml or linearization features (or depend on who-fic-icd-api) when you need code titles or existence lookups from WHO data you supply."
+                "text": "Depend on who-fic-icd, who-fic-icf, or who-fic-ichi when you need only one classification. Depend on who-fic when you need multiple classifications or the shared Classification and FicError types; it re-exports every crate behind a feature flag. Add the claml or linearization features (or depend on who-fic-icd-api) when you need code titles or existence lookups from WHO data you supply."
               }
             },
             {
@@ -130,7 +130,7 @@
               "name": "Which crates are synchronous vs asynchronous, and how is TLS configured?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Six of the seven crates are synchronous and do not depend on tokio. Only who-fic-icd-api is async; it uses reqwest with rustls and the aws-lc-rs provider (with prefer-post-quantum so TLS 1.3 prefers X25519MLKEM768 while retaining classical fallback groups)."
+                "text": "Only who-fic-icd-api is async and depends on tokio; it uses reqwest with rustls and the aws-lc-rs provider (with prefer-post-quantum so TLS 1.3 prefers X25519MLKEM768 while retaining classical fallback groups)."
               }
             },
             {
@@ -271,7 +271,7 @@
           <tbody>
             <tr>
               <td><code>who-fic</code></td>
-              <td>Umbrella crate re-exporting ICD, ICF, and ICHI with shared <code>Classification</code> and <code>FicError</code></td>
+              <td>Thin wrapper: every crate behind a feature flag (ICD, ICF, ICHI by default; <code>full</code> for all)</td>
               <td>
                 <a href="https://crates.io/crates/who-fic">crates.io</a> ·
                 <a href="https://docs.rs/who-fic">docs.rs</a> ·
@@ -339,6 +339,33 @@
                 <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-icd-api.md">Spec</a>
               </td>
             </tr>
+            <tr>
+              <td><code>who-fic-core</code></td>
+              <td>Shared logic: <code>Classification</code> and <code>FicError</code></td>
+              <td>
+                <a href="https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-core">Source</a> ·
+                <a href="./api/who_fic_core/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-core.md">Spec</a> · crates.io release pending
+              </td>
+            </tr>
+            <tr>
+              <td><code>who-fic-fake</code></td>
+              <td>Fake codes with invented titles for tests and demos</td>
+              <td>
+                <a href="https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-fake">Source</a> ·
+                <a href="./api/who_fic_fake/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-fake.md">Spec</a> · crates.io release pending
+              </td>
+            </tr>
+            <tr>
+              <td><code>who-fic-cli</code></td>
+              <td>The <code>who-fic</code> command</td>
+              <td>
+                <a href="https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-cli">Source</a> ·
+                <a href="./api/who_fic_cli/index.html">API docs</a> ·
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-cli.md">Spec</a> · crates.io release pending
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -361,6 +388,15 @@ let icf = QualifiedIcfCode::from_str("b280.2")?;
 let ichi = IchiCode::from_str("KAB.DB.AD")?;</code></pre>
     </section>
 
+    <section aria-labelledby="cli-heading">
+      <h2 id="cli-heading">Command Line</h2>
+      <p>Install the <code>who-fic</code> command with Homebrew:</p>
+      <pre><code>brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
+brew install who-fic</code></pre>
+      <p>Print fake records (valid code syntax, invented titles, no WHO content):</p>
+      <pre><code>who-fic fake --kind icd11 --count 3 --seed 42</code></pre>
+    </section>
+
     <section aria-labelledby="scope-heading">
       <h2 id="scope-heading">Scope &amp; WHO Content Licensing</h2>
       <div class="callout">
@@ -375,7 +411,7 @@ let ichi = IchiCode::from_str("KAB.DB.AD")?;</code></pre>
       <h2 id="faq-heading">Frequently Asked Questions</h2>
       <h3>Which crate should I depend on?</h3>
       <p>
-        Depend on <code>who-fic-icd</code>, <code>who-fic-icf</code>, or <code>who-fic-ichi</code> when you need only one classification. Depend on <code>who-fic</code> when you need multiple classifications or the shared <code>Classification</code> and <code>FicError</code> types. Add the <code>claml</code> or <code>linearization</code> features (or depend on <code>who-fic-icd-api</code>) when you need code titles or existence lookups from WHO data you supply.
+        Depend on <code>who-fic-icd</code>, <code>who-fic-icf</code>, or <code>who-fic-ichi</code> when you need only one classification. Depend on <code>who-fic</code> when you need multiple classifications or the shared <code>Classification</code> and <code>FicError</code> types; it re-exports every crate behind a feature flag. Add the <code>claml</code> or <code>linearization</code> features (or depend on <code>who-fic-icd-api</code>) when you need code titles or existence lookups from WHO data you supply.
       </p>
       <h3>Why do these crates not bundle WHO classification titles or code lists?</h3>
       <p>
@@ -391,7 +427,7 @@ let ichi = IchiCode::from_str("KAB.DB.AD")?;</code></pre>
       </p>
       <h3>Which crates are synchronous vs asynchronous, and how is TLS configured?</h3>
       <p>
-        Six of the seven crates are synchronous and do not depend on <code>tokio</code>. Only <code>who-fic-icd-api</code> is async; it uses <code>reqwest</code> with <code>rustls</code> and the <code>aws-lc-rs</code> provider (with <code>prefer-post-quantum</code> so TLS 1.3 prefers <code>X25519MLKEM768</code> while retaining classical fallback groups).
+        Only <code>who-fic-icd-api</code> is async and depends on <code>tokio</code>; it uses <code>reqwest</code> with <code>rustls</code> and the <code>aws-lc-rs</code> provider (with <code>prefer-post-quantum</code> so TLS 1.3 prefers <code>X25519MLKEM768</code> while retaining classical fallback groups).
       </p>
       <h3>What is the Minimum Supported Rust Version (MSRV) and SemVer policy?</h3>
       <p>
