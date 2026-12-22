@@ -56,9 +56,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ env.TAG }}
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      # Run in the checkout, so the target goes to the toolchain that
+      # rust-toolchain.toml selects.
+      - run: rustup target add ${{ matrix.target }}
       - name: Check the tag matches the crate version
         shell: bash
         run: grep -qx "version = \"${TAG#who-fic-cli-v}\"" who-fic-cli/Cargo.toml
