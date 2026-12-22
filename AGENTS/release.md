@@ -162,16 +162,21 @@ all the others.
 
 ## Homebrew formula
 
-`Formula/who-fic.rb` builds from a git tag (`specs/who-fic-cli.md`). To
-release the command: tag the commit `who-fic-cli-v<VERSION>`, set that tag in
-the formula, and push the tag and the branch. Push the tag first when both
-change, so the formula on `main` never names a missing tag.
+To release the command (`specs/who-fic-cli.md`): tag the commit
+`who-fic-cli-v<VERSION>` and push the tag, wait for the "Release binaries"
+workflow, then point the formula at the new binaries.
 
 ```sh
 git push origin who-fic-cli-v<VERSION>
-git push origin main
+gh run watch --repo who-fic-rust/who-fic-rust   # pick "Release binaries"
+bin/update-formula <VERSION>
+git commit -am "Point the formula at who-fic <VERSION>" && git push origin main
 brew update && brew upgrade who-fic && brew test who-fic
 ```
+
+To rebuild an existing tag:
+`gh workflow run release.yml -f tag=who-fic-cli-v<VERSION>`. Rebuilt
+archives have new checksums, so run `bin/update-formula` again.
 
 ## Licenses in the package
 

@@ -23,7 +23,8 @@ Releasing to crates.io in rounds: `who-fic*` 0.6.1, `who-fic-core` 0.6.1, `who-f
 - `who-fic` features `icd-api`, `fake`, `cli` and `full`; `claml` and `linearization` now also re-export the parser crates.
 - `who-fic-fake` 0.1.0: seeded fake data — syntactically valid ICD-10, ICD-11, ICF and ICHI codes with invented titles.
 - `who-fic-cli` 0.1.0: the `who-fic` command, built on `clap`, with `who-fic fake` (TSV or JSON).
-- `Formula/who-fic.rb`: Homebrew formula for the `who-fic` command; this repository is its own tap.
+- `Formula/who-fic.rb`: Homebrew formula installing prebuilt `who-fic` binaries (macOS and Linux, arm64 and x86_64); this repository is its own tap.
+- Release workflow attaching those binaries to the GitHub release, and `bin/update-formula`.
 
 ### Fixed
 

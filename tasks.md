@@ -635,6 +635,7 @@ docs already promised, adding no new API surface.
 - [x] Homebrew formula (`Formula/who-fic.rb`)
 - [x] Push tag `who-fic-cli-v0.1.0`, publish the website, publish
       `who-fic-claml` 0.4.1
+- [x] Release build job; formula installs prebuilt binaries
 - [ ] Run `brew install who-fic` and `brew test who-fic` (not yet run: needs
       the account that owns Homebrew)
 - [ ] Publish round 2, from 2026-12-22 15:38 UTC: `who-fic-icd`/`-icf`/`-ichi`

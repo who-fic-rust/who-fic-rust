@@ -15,10 +15,16 @@ brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
 brew install who-fic
 ```
 
-The formula builds from the git tag `who-fic-cli-v<VERSION>` with
-`cargo install --locked`, using Homebrew's `rust`. It does not need the crates
-on crates.io. Its
-test runs `who-fic fake`.
+The formula installs a prebuilt binary from the GitHub release of the tag
+`who-fic-cli-v<VERSION>`, for macOS (arm64, x86_64) and Linux (arm64,
+x86_64, statically linked with musl), checked by SHA-256. No Rust toolchain is
+needed. `--HEAD` builds `main` from source instead. Its test runs
+`who-fic fake`.
+
+- `.github/workflows/release.yml` builds `who-fic-<VERSION>-<TARGET>.tar.gz`
+  and its `.sha256` from the tag and attaches both to the release. It runs on
+  the tag, or by hand for an existing tag.
+- `bin/update-formula <VERSION>` writes the formula from those checksums.
 
 ## `who-fic fake`
 
