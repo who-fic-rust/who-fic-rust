@@ -179,9 +179,27 @@ git commit -am "Point the formula at who-fic <VERSION>" && git push origin main
 brew update && brew upgrade who-fic && brew test who-fic
 ```
 
-To rebuild an existing tag:
-`gh workflow run release.yml -f tag=who-fic-cli-v<VERSION>`. Rebuilt
-archives have new checksums, so run `bin/update-formula` again.
+To build an existing tag again:
+`gh workflow run release.yml -f tag=who-fic-cli-v<VERSION>`. It adds the
+archives that the release lacks and keeps the others, because the formula and
+the winget manifests pin their checksums. To replace an archive, release a new
+version.
+
+## winget package
+
+After the "Release binaries" workflow has attached the Windows archives:
+
+```sh
+bin/winget-manifests <VERSION>   # prints the directory it wrote
+```
+
+Open a pull request that adds that directory, and nothing else, to
+`microsoft/winget-pkgs` under the same `manifests/w/...` path. On Windows, check
+it first with `winget validate --manifest <DIRECTORY>` and
+`winget install --manifest <DIRECTORY>`. Microsoft's bot validates the pull
+request and asks first-time contributors to accept a license agreement; only
+the maintainer can do that. Add `winget install who-fic-rust.who-fic` to the
+install instructions once the pull request is merged.
 
 ## Licenses in the package
 

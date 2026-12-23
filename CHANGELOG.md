@@ -38,6 +38,7 @@ The parser and API client changes below are not in those rounds. `who-fic-claml`
 - `who-fic-cli` 0.1.0: the `who-fic` command, built on `clap`, with `who-fic fake` (TSV or JSON).
 - `Formula/who-fic.rb`: Homebrew formula installing prebuilt `who-fic` binaries (macOS and Linux, arm64 and x86_64); this repository is its own tap.
 - Release workflow attaching those binaries to the GitHub release, and `bin/update-formula`.
+- Prebuilt Windows binaries (x64 and arm64) of `who-fic`, and `bin/winget-manifests` to write their winget manifests. The release workflow no longer replaces archives that are already attached.
 
 ### Fixed
 

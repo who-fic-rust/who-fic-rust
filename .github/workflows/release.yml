@@ -60,9 +60,17 @@ jobs:
             runner: ubuntu-latest
           - target: aarch64-unknown-linux-musl
             runner: ubuntu-24.04-arm
+          - target: x86_64-pc-windows-msvc
+            runner: windows-latest
+          - target: aarch64-pc-windows-msvc
+            runner: windows-11-arm
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: write
+    env:
+      # Link the C runtime statically, so Windows needs no redistributable.
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+      CARGO_TARGET_AARCH64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -72,17 +80,45 @@ jobs:
       - run: rustup target add ${{ matrix.target }}
       - name: Check the tag matches the crate version
         shell: bash
-        run: grep -qx "version = \"${TAG#who-fic-cli-v}\"" who-fic-cli/Cargo.toml
+        # Git may check out CRLF line endings on Windows.
+        run: tr -d '\r' < who-fic-cli/Cargo.toml | grep -Fx "version = \"${TAG#who-fic-cli-v}\""
       - run: cargo build --release --locked -p who-fic-cli --target ${{ matrix.target }}
+      # The test job runs on Linux only.
+      - name: Run the Windows binary
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          output="$("target/${{ matrix.target }}/release/who-fic.exe" fake --kind icd10 --count 2 --seed 1)"
+          test "$(echo "$output" | wc -l)" -eq 3
       - name: Package and attach to the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET: ${{ matrix.target }}
         run: |
-          name="who-fic-${TAG#who-fic-cli-v}-$TARGET.tar.gz"
+          base="who-fic-${TAG#who-fic-cli-v}-$TARGET"
+          case "$TARGET" in
+            *-windows-*) name="$base.zip" exe=who-fic.exe ;;
+            *) name="$base.tar.gz" exe=who-fic ;;
+          esac
+          # The Homebrew formula and the winget manifests pin the checksum of a
+          # published archive, so never replace one.
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fx "$name"; then
+            echo "Already attached; keeping it."
+            exit 0
+          fi
           mkdir package
-          cp "target/$TARGET/release/who-fic" LICENSE.md who-fic-cli/README.md package/
-          tar -C package -czf "$name" who-fic LICENSE.md README.md
-          shasum -a 256 "$name" > "$name.sha256"
-          gh release upload "$TAG" "$name" "$name.sha256" --clobber
+          cp "target/$TARGET/release/$exe" LICENSE.md who-fic-cli/README.md package/
+          case "$TARGET" in
+            *-windows-*)
+              (cd package && 7z a -tzip "../$name" "$exe" LICENSE.md README.md)
+              sha256sum "$name" > "$name.sha256"
+              ;;
+            *)
+              tar -C package -czf "$name" "$exe" LICENSE.md README.md
+              shasum -a 256 "$name" > "$name.sha256"
+              ;;
+          esac
+          # The checksum goes first: an archive that is attached always has one.
+          gh release upload "$TAG" "$name.sha256" --clobber
+          gh release upload "$TAG" "$name"

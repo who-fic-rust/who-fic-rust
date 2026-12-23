@@ -21,10 +21,29 @@ x86_64, statically linked with musl), checked by SHA-256. No Rust toolchain is
 needed. `--HEAD` builds `main` from source instead. Its test runs
 `who-fic fake`.
 
-- `.github/workflows/release.yml` builds `who-fic-<VERSION>-<TARGET>.tar.gz`
-  and its `.sha256` from the tag and attaches both to the release. It runs on
-  the tag, or by hand for an existing tag.
-- `bin/update-formula <VERSION>` writes the formula from those checksums.
+- `bin/update-formula <VERSION>` writes the formula from the checksums in the
+  release.
+
+## winget
+
+The Windows package is `who-fic-rust.who-fic` in the community repository
+`microsoft/winget-pkgs`. It installs the prebuilt `who-fic.exe` (x64, arm64)
+from the same GitHub release as a portable command, checked by SHA-256. The C
+runtime is linked statically, so no redistributable is needed.
+
+- `bin/winget-manifests <VERSION>` writes the version, installer and locale
+  manifests from the checksums in the release, to
+  `target/winget/manifests/w/who-fic-rust/who-fic/<VERSION>/`. It writes
+  nothing when a checksum is missing or malformed. The manifests are not
+  committed here; `microsoft/winget-pkgs` holds the published ones.
+
+## Release binaries
+
+`.github/workflows/release.yml` builds `who-fic-<VERSION>-<TARGET>.tar.gz`
+(`.zip` for Windows) and its `.sha256` from the tag and attaches both to the
+release. It runs on the tag, or by hand for an existing tag. The formula and
+the winget manifests pin the checksums, so it never replaces an archive that is
+already attached.
 
 ## `who-fic fake`
 

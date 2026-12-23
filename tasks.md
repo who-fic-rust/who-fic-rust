@@ -638,6 +638,9 @@ docs already promised, adding no new API surface.
 - [x] Release build job; formula installs prebuilt binaries
 - [ ] Run `brew install who-fic` and `brew test who-fic` (not yet run: needs
       the account that owns Homebrew)
+- [x] Windows binaries in the release workflow; `bin/winget-manifests`
+- [ ] Build the Windows binaries of `who-fic-cli-v0.1.0`, then submit
+      `who-fic-rust.who-fic` 0.1.0 to `microsoft/winget-pkgs`
 - [ ] Publish round 2, from 2026-12-22 15:38 UTC: `who-fic-icd`/`-icf`/`-ichi`
       0.6.1, `who-fic-core` 0.6.1, `who-fic-fake` 0.1.0
 - [ ] Publish round 3, two days after round 2: `who-fic-cli` 0.1.0
