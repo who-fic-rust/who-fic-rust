@@ -114,8 +114,8 @@ requirements to dodge it; stop and ask the maintainer.
    `skills/who-fic-rust-skill/SKILL.md`, and
    `.github/ISSUE_TEMPLATE/bug_report.md`.
 
-3. Push to **all four** git remotes (this repo's `origin` is configured
-   to push to GitHub, GitLab, Codeberg, and Codefloe in one `git push`):
+3. Push to **all three** git remotes (this repo's `origin` is configured
+   to push to GitHub, GitLab, and Codefloe in one `git push`):
 
    ```sh
    git push origin main

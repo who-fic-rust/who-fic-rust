@@ -1,5 +1,5 @@
 #!/bin/sh
-# Git pre-push hook with 4-mirror stamp deduplication.
+# Git pre-push hook with multi-mirror stamp deduplication.
 set -eu
 
 REMOTE_NAME="${1:-origin}"

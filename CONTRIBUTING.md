@@ -50,7 +50,7 @@ cargo semver-checks check-release --workspace --all-features --baseline-rev <bas
 For fast local iteration, use `bin/ci-local` (`make smoke`, `make test-changed`,
 `make ci-fast`; see [`spec/tests/optimizations/index.md`](spec/tests/optimizations/index.md)),
 and optionally run `bin/install-hooks` to install the pre-push hook with
-4-mirror stamp deduplication.
+multi-mirror stamp deduplication.
 
 If you touched `who-fic`'s feature flags, also check the feature
 powerset (`cargo install cargo-hack` if you don't have it):

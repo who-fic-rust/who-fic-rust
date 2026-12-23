@@ -6,7 +6,7 @@ This specification defines the fast local verification loop, change classificati
 
 1. Keep the default local check (`bin/ci-local --smoke` / `make smoke`) fast, cheap-first, and fail-fast without weakening any CI guard (`-D warnings`, `overflow-checks = true`, `retries = 0`, `arithmetic_side_effects = "deny"`, `missing_docs`, or `RCA-ENF-5`).
 2. Skip Cargo completely (`0` Cargo invocations) when only documentation or non-Rust files changed (`bin/ci-local --changed`).
-3. Deduplicate pre-push checks across the four configured `origin` push mirrors (`GitHub`, `GitLab`, `Codefloe`, `Codeberg`) using a local git-dir stamp.
+3. Deduplicate pre-push checks across the three configured `origin` push mirrors (`GitHub`, `GitLab`, `Codefloe`) using a local git-dir stamp.
 4. Keep clean-room local runs by unsetting `RUSTC_WRAPPER` and `kache` test-runner environment variables unless `CI_KEEP_CACHE=1` is explicitly set.
 
 ## Components
@@ -54,7 +54,7 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
 ### Git pre-push hook (`.githooks/pre-push` and `bin/install-hooks`)
 
 - `bin/install-hooks` sets `git config core.hooksPath .githooks` and ensures executable bits on all hook/CI scripts.
-- `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, pushed ref/SHA pairs, and working-tree signature so pushing `origin` across all four mirrors runs `bin/ci-local` once instead of four times.
+- `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, pushed ref/SHA pairs, and working-tree signature so pushing `origin` across all three mirrors runs `bin/ci-local` once instead of three times.
 - In `changed` mode the hook passes the pushed range only when exactly one ref is updated and the clone has the remote's commit; a new branch, several refs or an unknown remote commit run `--smoke`.
 - Environment controls:
   - `CI_PRE_PUSH_MODE=smoke|changed|fast|full|off` (default `smoke`)
@@ -63,7 +63,7 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
 
 ### Self-tests (`bin/test-ci-local`)
 
-Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, crates that `fuzz/` builds, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, rejection of an unknown base ref, scoping of renames, the hook's range fallback, and 4-mirror `.githooks/pre-push` stamp deduplication in an isolated multi-pushurl temp repository. The temporary repositories turn off commit signing, so a locked signing key cannot fail the tests.
+Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, crates that `fuzz/` builds, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, rejection of an unknown base ref, scoping of renames, the hook's range fallback, and multi-mirror `.githooks/pre-push` stamp deduplication in an isolated multi-pushurl temp repository. The temporary repositories turn off commit signing, so a locked signing key cannot fail the tests.
 
 ## Measured before/after timings
 

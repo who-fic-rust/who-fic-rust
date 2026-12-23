@@ -219,7 +219,7 @@ git -C "$DOCS_REPO" mv who-fic-icd/src/moved.rs docs/moved.txt
 rename_out="$("$DOCS_REPO/bin/ci-changes" --base HEAD --format=human)"
 assert_contains "$rename_out" "rust: true" "rename out of a crate sets rust=true"
 
-echo "4. Testing 4-mirror .githooks/pre-push stamp deduplication..."
+echo "4. Testing multi-mirror .githooks/pre-push stamp deduplication..."
 
 MIRROR_DIR="$TMP_ROOT/mirrors"
 WORK_REPO="$TMP_ROOT/work"
@@ -258,7 +258,7 @@ git -C "$WORK_REPO" commit -q -m "commit 1"
 
 git -C "$WORK_REPO" push -q origin main
 run_count="$(wc -l < "$STUB_LOG" | tr -d ' ')"
-assert_eq "$run_count" "1" "4-mirror push invokes ci-local exactly once"
+assert_eq "$run_count" "1" "multi-mirror push invokes ci-local exactly once"
 assert_eq "$(sed -n '1p' "$STUB_LOG")" "--smoke" "pre-push defaults to --smoke"
 
 if [ -f "$WORK_REPO/.git/ci-local-pre-push.stamp" ]; then
@@ -292,7 +292,7 @@ assert_contains "$dry_out" "DRY RUN" "CI_PRE_PUSH_DRY_RUN=1 prints DRY RUN"
 run_count="$(wc -l < "$STUB_LOG" | tr -d ' ')"
 assert_eq "$run_count" "1" "CI_PRE_PUSH_DRY_RUN=1 does not invoke ci-local"
 
-# CI_PRE_PUSH_NO_CACHE=1 bypasses stamp across all 4 mirrors
+# CI_PRE_PUSH_NO_CACHE=1 bypasses stamp across all mirrors
 printf 'four\n' >> "$WORK_REPO/note.md"
 git -C "$WORK_REPO" add note.md
 git -C "$WORK_REPO" commit -q -m "commit 4"

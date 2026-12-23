@@ -655,8 +655,8 @@ docs already promised, adding no new API surface.
 
 Open items for the maintainer (checked 2026-12-21):
 
-- The Codeberg mirror still reports `Cannot find repository`, so
-  `git push origin` fails there.
+- Codeberg removed from the `origin` push URLs on 2026-12-23; its repository
+  did not exist. Codefloe now uses its main address, `codefloe.com`.
 - No git tags exist for the 0.6.0 / 0.4.1 / 0.4.0 release (commit `222e386`).
 
 ## Phase 21 — Audit follow-ups (2026-12-22)

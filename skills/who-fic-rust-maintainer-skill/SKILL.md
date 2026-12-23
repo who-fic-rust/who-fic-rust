@@ -64,7 +64,7 @@ Prereqs: maintainer's `cargo login`, clean tree (never `--allow-dirty`), `gh aut
 `cargo semver-checks check-release -p <crate> --baseline-version <last>` first. Publish every crate with an unpublished version in one
 `cargo publish --locked -p ... -p ...` command (dry-run the same selection first): Cargo orders them, and the two-day minimum publish age then does not
 apply between siblings. Separate commands force a two-day wait. Afterwards confirm with `cargo info <crate>` run outside the workspace, record in
-`tasks.md`/`CHANGELOG.md`, `git push origin main` (origin pushes to GitHub, GitLab, Codeberg and Codefloe), then confirm CI green with `gh run list/view --repo who-fic-rust/who-fic-rust`.
+`tasks.md`/`CHANGELOG.md`, `git push origin main` (origin pushes to GitHub, GitLab and Codefloe), then confirm CI green with `gh run list/view --repo who-fic-rust/who-fic-rust`.
 
 ## Pitfalls
 

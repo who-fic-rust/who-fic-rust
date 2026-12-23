@@ -104,7 +104,7 @@ For fast local iteration, use `bin/ci-local` (`make smoke`, `make test-changed`,
 - `bin/ci-local --smoke` (default): doc/link checks, `bin/test-ci-local`, `RCA-ENF-5` + `missing_docs`, `cargo fmt --all -- --check`, single-pass default `cargo clippy`, and `cargo nextest run --profile smoke --workspace --lib` (`CARGO_NEXTEST=0` falls back to `cargo test --lib`).
 - `bin/ci-local --changed [BASE]`: classifies changed files via `bin/ci-changes` and scopes checks to the reverse-dependent workspace crate closure (0 Cargo invocations for docs-only changes).
 - `bin/ci-local --fast` / `--full`: upgrades to `--all-features` clippy, all 3 CI test feature matrices + doctests, `cargo doc`, and (under `--full`) `cargo-hack`, `cargo-deny`, `cargo-audit`, `fuzz/` check, and bench `--test`.
-- `bin/install-hooks`: installs `.githooks/pre-push` with 4-mirror stamp deduplication (`CI_PRE_PUSH_MODE=smoke|changed|fast|full|off`, `CI_PRE_PUSH_NO_CACHE=1`, `CI_PRE_PUSH_DRY_RUN=1`).
+- `bin/install-hooks`: installs `.githooks/pre-push` with multi-mirror stamp deduplication (`CI_PRE_PUSH_MODE=smoke|changed|fast|full|off`, `CI_PRE_PUSH_NO_CACHE=1`, `CI_PRE_PUSH_DRY_RUN=1`).
 
 **Gotcha, learned the hard way**: `cargo build -p <crate> --no-default-features`
 (lib only) is *not* the same check as `cargo test --workspace
@@ -179,7 +179,7 @@ who-fic-rust/ (virtual workspace)
 
 - **[AGENTS/release.md](AGENTS/release.md)** — the actual publish
   process: version bumping, dry-run, publishing every crate in
-  one command, pushing to four git remotes, verifying CI after.
+  one command, pushing to three git remotes, verifying CI after.
 - **[AGENTS/testing.md](AGENTS/testing.md)** — testing conventions per
   crate kind (pure parsers, format parsers, network clients), the
   `wiremock` pattern for `who-fic-icd-api`, property testing.
