@@ -169,7 +169,8 @@ next line.
 
 - `IndexIssue` is the shared diagnostic vocabulary for the classification
   adapters' `from_rows_checked` callbacks. The adapters perform the code
-  validation and emit `MissingCode`, `InvalidCode` or `DuplicateCode`.
+  validation and emit `MissingCode`, `InvalidCode` or `DuplicateCode`, and for ICD-11
+  `ExtensionCode`.
   The format reader does no classification-specific validation.
 
 ## Non-goals

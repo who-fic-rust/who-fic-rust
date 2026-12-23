@@ -2,7 +2,7 @@
 
 Requirements that come from the [audit of 2026-12-22](../../docs/audits/2026-12-22.md). Tasks are in [tasks.md](../../tasks.md), Phase 21.
 
-**Status:** AUD-6 and AUD-7 are planned; the rest are done. They change `who-fic-icd` and wait until its version 0.6.1 is published. The crate specifications in [specs/](../../specs/index.md) describe what the code does today and stay authoritative until a requirement ships. Whoever implements one updates the named crate specification in the same commit and marks the requirement done here.
+**Status:** all done. AUD-6 and AUD-7 change `who-fic-icd`, so they are merged after its version 0.6.1 is published. The crate specifications in [specs/](../../specs/index.md) describe what the code does today and stay authoritative until a requirement ships. Whoever implements one updates the named crate specification in the same commit and marks the requirement done here.
 
 ## API client (`specs/who-fic-icd-api.md`)
 
@@ -18,8 +18,8 @@ Requirements that come from the [audit of 2026-12-22](../../docs/audits/2026-12-
 
 ## Import adapters and parsers
 
-- **AUD-6. Extension codes (audit A5; `specs/who-fic-icd.md`, `specs/who-fic-linearization.md`).** `Icd11LinearizationIndex::from_rows_checked` MUST report a valid `ExtensionCode` differently from a malformed code. A title lookup by `ExtensionCode` is a separate, optional step. *Test:* one stem row, one extension row and one malformed row give an entry, an extension report and an `InvalidCode` report.
-- **AUD-7. ICD-10 diagnostics (audit A11; `specs/who-fic-icd.md`, `specs/who-fic-claml.md`).** `Icd10ClamlIndex` MUST offer a checked constructor that reports skipped and duplicate codes. The ClaML specification MUST state one rule for `SuperClass`, `SubClass` and `ModifiedBy` elements that lack a `code`. *Test:* a block range, a compact code and a duplicate are each reported.
+- **AUD-6 (done). Extension codes (audit A5; `specs/who-fic-icd.md`, `specs/who-fic-linearization.md`).** `Icd11LinearizationIndex::from_rows_checked` MUST report a valid `ExtensionCode` differently from a malformed code. A title lookup by `ExtensionCode` is a separate, optional step. *Test:* one stem row, one extension row and one malformed row give an entry, an extension report and an `InvalidCode` report.
+- **AUD-7 (done). ICD-10 diagnostics (audit A11; `specs/who-fic-icd.md`, `specs/who-fic-claml.md`).** `Icd10ClamlIndex` MUST offer a checked constructor that reports skipped and duplicate codes. The ClaML specification MUST state one rule for `SuperClass`, `SubClass` and `ModifiedBy` elements that lack a `code`. *Test:* a block range, a compact code and a duplicate are each reported.
 - **AUD-8 (done). Broken TSV line (audit A13; `specs/who-fic-linearization.md`).** After `UnterminatedQuotedField` the reader MUST end iteration. *Test:* a quoted title holding a line break yields one error and no rows after it.
 - **AUD-9 (done). ClaML text blocks (audit A7; `specs/who-fic-claml.md`).** Text from adjacent block elements in a label MUST be separated. Inline elements add no separator. *Decided:* one space; the crate specification lists the blocks. *Test:* two `Para` elements, and inline markup inside a word.
 - **AUD-10 (done). ClaML root (audit A10; `specs/who-fic-claml.md`).** A root element whose local name is not `ClaML` MUST be an error. This changes specified behavior, so it needs a minor release. *Test:* an HTML document is rejected; a namespaced `ClaML` root is accepted. *Decided:* input without a root is an error too.

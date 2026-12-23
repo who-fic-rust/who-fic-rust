@@ -292,9 +292,8 @@ token host and recover from a rejected token; hold line coverage at 99% and
 build the fuzz targets in CI; report what the imports drop; then change
 `who-fic-claml` output in one minor release. Input limits and supply-chain
 settings follow. Requirements: [spec/audit-follow-ups](spec/audit-follow-ups/index.md).
-Tasks: [tasks.md](tasks.md), Phase 21. Still open: import diagnostics in
-`who-fic-icd` (AUD-6, AUD-7), which wait for its 0.6.1 release, and the
-release of the changed crates.
+Tasks: [tasks.md](tasks.md), Phase 21. Still open: the release of
+the changed crates.
 
 ## Audit and FerroTERM follow-ups
 

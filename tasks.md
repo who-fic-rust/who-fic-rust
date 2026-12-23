@@ -679,8 +679,8 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
 
 ### P2 — Import diagnostics
 
-- [ ] After `who-fic-icd` 0.6.1 is published, AUD-6: report ICD-11 extension codes separately from malformed codes
-- [ ] After `who-fic-icd` 0.6.1 is published, AUD-7: checked ICD-10 constructor; one rule for missing reference codes.
+- [x] AUD-6: report ICD-11 extension codes separately from malformed codes
+- [x] AUD-7: checked ICD-10 constructor; one rule for missing reference codes.
       Its report also answers the compact-code question under
       "FerroTERM follow-ups"
 - [x] AUD-8: end TSV iteration after an unterminated quoted field
@@ -701,6 +701,9 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
 - [x] Correct the documentation drift listed in audit A17
 - [x] AUD-19: `bin/test-ci-local` passes with a locked signing key
 - [ ] Before publishing `who-fic-claml`: bump it to 0.5.0 (changed results)
+- [ ] Before publishing the next `who-fic-icd`: publish `who-fic-linearization`
+      first and raise its required version, because `who-fic-icd` now uses
+      `IndexIssue::ExtensionCode`
 - [ ] Benchmark, then try the listed optimizations: move TSV fields instead of
       copying, allocation-free `IcfCode::is_ancestor_of`, inline code storage
 

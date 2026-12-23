@@ -148,7 +148,14 @@ The iterator type and result match `from_rows`. The second argument is
 `InvalidCode` for skipped malformed codes, and `DuplicateCode` with the
 new row when a canonical key repeats. The last valid row wins in both
 constructors. Reader failures abort both builds. Reports already delivered
-describe the rows encountered before the failure.
+describe the rows encountered before the failure. The ICD-11 index holds stem
+codes only and reports a valid extension code as `ExtensionCode`.
+
+`Icd10ClamlIndex::from_document_checked(doc, lang, report)` does the same for
+ClaML, with `impl FnMut(Icd10ClamlIssue, &Class)`. It has its own issue type
+because the `claml` feature does not depend on `who-fic-linearization`. A ClaML
+class always has a code, so the variants are `InvalidCode`, which includes
+chapters and blocks, and `DuplicateCode`.
 
 This shape was harmonized across all four in Phase 11 — the four
 were originally built independently and drifted (mixed `HashMap`/`BTreeMap`,

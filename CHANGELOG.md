@@ -19,6 +19,7 @@ The parser and API client changes below are not in those rounds. `who-fic-claml`
 
 - `who-fic-claml` rejects a document whose root element is not `ClaML` with the new `ClamlError::UnexpectedRoot`, and input without a root with `UnexpectedEof`. Both used to give an empty document.
 - `who-fic-claml` puts a space between adjacent text blocks in labels and titles, such as two `Para` elements. Their text used to run together.
+- `who-fic-claml` reports a `SuperClass` or `SubClass` without a `code` as `MissingAttribute`, as it already did for `ModifiedBy`. They used to be skipped.
 
 ### Changed
 
@@ -27,9 +28,11 @@ The parser and API client changes below are not in those rounds. `who-fic-claml`
 - `who-fic-icd-api` requests time out: 10 seconds to connect and 60 seconds in total, unless you supply the HTTP client.
 
 - `who-fic` is now a thin wrapper. `Classification`, `FicError` and `ParseClassificationError` moved to `who-fic-core` and are re-exported, so `who_fic::` paths are unchanged.
+- `Icd11LinearizationIndex::from_rows_checked` reports a valid extension code as the new `IndexIssue::ExtensionCode` instead of `InvalidCode`.
 
 ### Added
 
+- `Icd10ClamlIndex::from_document_checked` reports skipped and duplicate classes as `Icd10ClamlIssue`.
 - `who-fic-icd-api`: `IcdApiClientBuilder::connect_timeout` and `timeout`; `IcdApiClient::linearization_residual_entity` with `Residual`; `CodeInfo::simplified_code` and `simplified_stem_code`; `SearchResultEntity::the_code`.
 - CI: a coverage floor of 99% of lines, a build of `fuzz/`, and weekly advisory checks and fuzzing. Actions are pinned to commits, and the release workflow tests the tag first.
 - `who-fic-core`: the logic shared across classifications.

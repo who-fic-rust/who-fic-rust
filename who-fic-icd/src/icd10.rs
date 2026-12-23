@@ -459,7 +459,25 @@ pub mod claml {
     use std::collections::BTreeMap;
     use std::fmt;
     use std::str::FromStr;
-    use who_fic_claml::ClamlDocument;
+    use who_fic_claml::{ClamlDocument, Class};
+
+    /// Reasons an [`Icd10ClamlIndex`] skipped a class or replaced an entry.
+    ///
+    /// ```
+    /// use who_fic_icd::icd10::claml::Icd10ClamlIssue;
+    /// assert_ne!(Icd10ClamlIssue::InvalidCode, Icd10ClamlIssue::DuplicateCode);
+    /// ```
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+    #[non_exhaustive]
+    pub enum Icd10ClamlIssue {
+        /// The class code is not an [`Icd10Code`] and the class was skipped.
+        /// Chapters and blocks are expected here; [`Class::kind`] tells them
+        /// apart from a category with an unusable code.
+        InvalidCode,
+        /// This class replaced an earlier entry with the same canonical code.
+        DuplicateCode,
+    }
 
     /// One ClaML `Class` indexed by [`Icd10ClamlIndex`], adapted to a typed
     /// [`Icd10Code`].
@@ -639,17 +657,50 @@ pub mod claml {
             doc: &ClamlDocument,
             lang: &str,
         ) -> Result<Self, Icd10ClamlError> {
+            Self::from_document_checked(doc, lang, |_, _| {})
+        }
+
+        /// Builds the same index as [`Self::from_document_in_language`] and
+        /// reports each skipped or replacing class in document order. The last
+        /// valid class for a code wins.
+        ///
+        /// ```
+        /// use who_fic_icd::icd10::claml::{Icd10ClamlIndex, Icd10ClamlIssue};
+        /// let xml = "<ClaML><Class code='A00-A09' kind='block'/><Class code='A00' kind='category'/></ClaML>";
+        /// let doc = xml.parse().unwrap();
+        /// let mut skipped = Vec::new();
+        /// let index = Icd10ClamlIndex::from_document_checked(&doc, "en", |issue, class| {
+        ///     skipped.push((issue, class.code().to_owned()));
+        /// }).unwrap();
+        /// assert_eq!(index.len(), 1);
+        /// assert_eq!(skipped, [(Icd10ClamlIssue::InvalidCode, "A00-A09".to_owned())]);
+        /// ```
+        pub fn from_document_checked(
+            doc: &ClamlDocument,
+            lang: &str,
+            mut report: impl FnMut(Icd10ClamlIssue, &Class),
+        ) -> Result<Self, Icd10ClamlError> {
             let mut entries = BTreeMap::new();
             for class in doc.classes() {
                 let code = match Icd10Code::from_str(class.code()) {
                     Ok(code) => code,
                     // Not ICD-10-shaped (e.g. a chapter/block range like
                     // "A00-A09") — expected, not an error.
-                    Err(_) => continue,
+                    Err(_) => {
+                        report(Icd10ClamlIssue::InvalidCode, class);
+                        continue;
+                    }
                 };
                 let title = class.preferred_label(lang).unwrap_or("").to_string();
                 let kind = class.kind().to_string();
-                entries.insert(code.clone(), Icd10ClassEntry { code, title, kind });
+                let entry = Icd10ClassEntry {
+                    code: code.clone(),
+                    title,
+                    kind,
+                };
+                if entries.insert(code, entry).is_some() {
+                    report(Icd10ClamlIssue::DuplicateCode, class);
+                }
             }
             Ok(Self { entries })
         }
@@ -915,6 +966,38 @@ pub mod claml {
             // ("A00-A09") is not ICD-10-code-shaped.
             assert_eq!(index.len(), 2);
             assert!(index.iter().all(|entry| entry.code().as_str() != "A00-A09"));
+        }
+
+        #[test]
+        fn checked_build_reports_skipped_and_replaced_classes() {
+            let label =
+                |text: &str| format!("<Rubric kind='preferred'><Label>{text}</Label></Rubric>");
+            let xml = format!(
+                "<ClaML><Class code='A00-A09' kind='block'/>\
+                 <Class code='A00.0' kind='category'>{}</Class>\
+                 <Class code='A000' kind='category'/>\
+                 <Class code='a00.0' kind='category'>{}</Class></ClaML>",
+                label("first"),
+                label("last"),
+            );
+            let doc = ClamlDocument::from_str(&xml).unwrap();
+            let mut reports = Vec::new();
+            let index = Icd10ClamlIndex::from_document_checked(&doc, "en", |issue, class| {
+                reports.push((issue, class.kind().to_owned(), class.code().to_owned()));
+            })
+            .unwrap();
+            let report = |issue, kind: &str, code: &str| (issue, kind.to_owned(), code.to_owned());
+            assert_eq!(
+                reports,
+                [
+                    report(Icd10ClamlIssue::InvalidCode, "block", "A00-A09"),
+                    report(Icd10ClamlIssue::InvalidCode, "category", "A000"),
+                    report(Icd10ClamlIssue::DuplicateCode, "category", "a00.0"),
+                ]
+            );
+            let code = Icd10Code::from_str("A00.0").unwrap();
+            assert_eq!(index.title(&code), Some("last"));
+            assert_eq!(index, Icd10ClamlIndex::from_document(&doc).unwrap());
         }
 
         #[test]
