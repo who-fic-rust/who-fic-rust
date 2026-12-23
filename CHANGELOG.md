@@ -11,9 +11,7 @@ crates with their own independent version.
 
 ## [Unreleased]
 
-Releasing to crates.io in rounds: `who-fic*` 0.6.1, `who-fic-core` 0.6.1, `who-fic-fake` 0.1.0 and `who-fic-cli` 0.1.0.
-
-The parser and API client changes below are not in those rounds. `who-fic-claml` changes its results for some input and needs a minor release.
+The parser and API client changes below are not on crates.io yet. `who-fic-claml` changes its results for some input and needs a minor release.
 
 ### Changed (breaking)
 
@@ -26,16 +24,10 @@ The parser and API client changes below are not in those rounds. `who-fic-claml`
 - `who-fic-linearization` accepts lines up to 1 MiB and reports a longer one with the new `LinearizationError::LineTooLong`, without buffering the rest.
 - `who-fic-icd-api` requests time out: 10 seconds to connect and 60 seconds in total, unless you supply the HTTP client.
 
-- `who-fic` is now a thin wrapper. `Classification`, `FicError` and `ParseClassificationError` moved to `who-fic-core` and are re-exported, so `who_fic::` paths are unchanged.
-
 ### Added
 
 - `who-fic-icd-api`: `IcdApiClientBuilder::connect_timeout` and `timeout`; `IcdApiClient::linearization_residual_entity` with `Residual`; `CodeInfo::simplified_code` and `simplified_stem_code`; `SearchResultEntity::the_code`.
-- CI: a coverage floor of 99% of lines, a build of `fuzz/`, and weekly advisory checks and fuzzing. Actions are pinned to commits, and the release workflow tests the tag first.
-- `who-fic-core`: the logic shared across classifications.
-- `who-fic` features `icd-api`, `fake`, `cli` and `full`; `claml` and `linearization` now also re-export the parser crates.
-- `who-fic-fake` 0.1.0: seeded fake data — syntactically valid ICD-10, ICD-11, ICF and ICHI codes with invented titles.
-- `who-fic-cli` 0.1.0: the `who-fic` command, built on `clap`, with `who-fic fake` (TSV or JSON).
+- CI: a coverage floor of 99% of lines, a build of `fuzz/`, and weekly advisory checks and fuzzing. Actions are pinned to commits, and the release workflow tests the tag first. The `who-fic` command is also tested on Windows.
 - `Formula/who-fic.rb`: Homebrew formula installing prebuilt `who-fic` binaries (macOS and Linux, arm64 and x86_64); this repository is its own tap.
 - Release workflow attaching those binaries to the GitHub release, and `bin/update-formula`.
 - Prebuilt Windows binaries (x64 and arm64) of `who-fic`, and `bin/winget-manifests` to write their winget manifests. The release workflow no longer replaces archives that are already attached.
@@ -52,6 +44,19 @@ The parser and API client changes below are not in those rounds. `who-fic-claml`
 - `bin/test-ci-local` passes when the user's commit signing key is locked.
 - `bin/ci-local --changed` and `bin/ci-changes` now fail when the base ref does not resolve, instead of reporting no changes and passing. Renames scope both the old and the new path.
 - The `changed` pre-push mode runs `--smoke` when the remote commit is unknown locally or several refs are pushed, instead of checking nothing or only the first ref.
+
+## who-fic* [0.6.1], who-fic-core [0.6.1], who-fic-fake [0.1.0], and who-fic-cli [0.1.0] - 2026-12-23
+
+### Changed
+
+- `who-fic` is now a thin wrapper. `Classification`, `FicError` and `ParseClassificationError` moved to `who-fic-core` and are re-exported, so `who_fic::` paths are unchanged.
+
+### Added
+
+- `who-fic-core`: the logic shared across classifications.
+- `who-fic` features `icd-api`, `fake`, `cli` and `full`; `claml` and `linearization` now also re-export the parser crates.
+- `who-fic-fake` 0.1.0: seeded fake data — syntactically valid ICD-10, ICD-11, ICF and ICHI codes with invented titles.
+- `who-fic-cli` 0.1.0: the `who-fic` command, built on `clap`, with `who-fic fake` (TSV or JSON).
 
 ## who-fic-claml [0.4.1] - 2026-12-22
 

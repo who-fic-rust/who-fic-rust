@@ -24,10 +24,10 @@ implementing, verify signatures, error variants, feature names and examples stil
 ## Layout
 
 Virtual workspace (`Cargo.toml`, resolver 3, edition 2024, `rust-version` 1.98, toolchain pinned 1.100.1 in `rust-toolchain.toml`), crates are top-level dirs:
-`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, `who-fic-claml`, `who-fic-icd-api`, and the unreleased `who-fic-core` (shared logic; `who-fic` only re-exports), `who-fic-fake`, `who-fic-cli` (binary `who-fic`). Also `fuzz/` (unpublished nightly fuzz workspace), `docs/` + `.github/workflows/pages.yml` (GitHub Pages docs site with Schema.org JSON-LD), `bin/`
+`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, `who-fic-claml`, `who-fic-icd-api`, `who-fic-core` (shared logic; `who-fic` only re-exports), `who-fic-fake`, `who-fic-cli` (binary `who-fic`). Also `fuzz/` (unpublished nightly fuzz workspace), `docs/` + `.github/workflows/pages.yml` (GitHub Pages docs site with Schema.org JSON-LD), `bin/`
 (`ci-local`, `ci-changes`, `test-ci-local`, `install-hooks`, `test-benchmarks`, `test-coverage`, `make-ci-minimum-supported-rust-version`), `Makefile` (targets: `smoke`, `test-changed`, `ci-fast`, `test-ci-local`, `install-hooks`, `ci-minimum-supported-rust-version`, `test-benchmarks`, `test-coverage`), `.cargo/mutants.toml`, `deny.toml`, `clippy.toml`,
-`.config/nextest.toml`, `.github/workflows/ci.yml`. Lockstep version = `[workspace.package].version` (who-fic, -icd, -icf, -ichi; see `Cargo.toml`, with matching
-`[workspace.dependencies]` constraints); the other three crates carry their own `version`.
+`.config/nextest.toml`, `.github/workflows/ci.yml`. Lockstep version = `[workspace.package].version` (who-fic, -core, -icd, -icf, -ichi; see `Cargo.toml`, with matching
+`[workspace.dependencies]` constraints); the other five crates carry their own `version`.
 
 ## Conventions
 
@@ -61,9 +61,9 @@ CI once failed silently for several commits because only the former was run.
 ## Release (AGENTS/release.md)
 
 Prereqs: maintainer's `cargo login`, clean tree (never `--allow-dirty`), `gh auth status`. Choose bumps by track (pre-1.0: breaking = minor bump) and verify with
-`cargo semver-checks check-release -p <crate> --baseline-version <last>` first. Publish in dependency order, letting each land before the next
-(dry-run of a dependent fails until its sibling deps are live): `who-fic-linearization`, `who-fic-claml`, then `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`
-(dry-run each first), last `who-fic`; `who-fic-icd-api` depends on `who-fic-icd`. Afterwards confirm with `cargo info <crate>` run outside the workspace, record in
+`cargo semver-checks check-release -p <crate> --baseline-version <last>` first. Publish every crate with an unpublished version in one
+`cargo publish --locked -p ... -p ...` command (dry-run the same selection first): Cargo orders them, and the two-day minimum publish age then does not
+apply between siblings. Separate commands force a two-day wait. Afterwards confirm with `cargo info <crate>` run outside the workspace, record in
 `tasks.md`/`CHANGELOG.md`, `git push origin main` (origin pushes to GitHub, GitLab, Codeberg and Codefloe), then confirm CI green with `gh run list/view --repo who-fic-rust/who-fic-rust`.
 
 ## Pitfalls

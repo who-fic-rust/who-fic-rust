@@ -25,9 +25,9 @@ validate, format, and navigate WHO-FIC classification codes:
   Local deployments can run without OAuth2.
 
 Further subcrates are created as needed using the parent crate's name as a
-prefix; see "Future subcrates" below. Status: all phases through Phase 19
-shipped and published on crates.io; Phase 20 is not yet released.
-Seven crates have releases on crates.io. Staged version numbers live in
+prefix; see "Future subcrates" below. Status: all phases through Phase 20
+shipped; the crate changes of Phase 21 are not yet released.
+All ten crates have releases on crates.io. Staged version numbers live in
 the root `Cargo.toml` for the lockstep group and each independent
 crate's manifest. See [tasks.md](tasks.md) for publication status. Full detail on every phase in tasks.md; the
 summary below covers each phase's *what and why*, tasks.md covers *what's
@@ -281,7 +281,8 @@ post-quantum TLS assertions, and added Schema.org JSON-LD entity/FAQ markup
 Added `who-fic-fake` (seeded fake codes with invented titles, no WHO content)
 and `who-fic-cli`, whose `who-fic` command uses `clap` and offers
 `who-fic fake`. Fixed local CI checks that passed without checking anything,
-and ClaML line-ending normalization. Not yet released.
+and ClaML line-ending normalization. Published on 2026-12-23, with prebuilt
+binaries for macOS, Linux and Windows.
 
 ### Phase 21 — Audit follow-ups (mostly done)
 

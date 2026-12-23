@@ -349,6 +349,8 @@ GitHub Actions (`.github/workflows/ci.yml`) on push/PR, one job per
 concern: `fmt` (`cargo fmt --all --check`), `clippy` (`cargo clippy
 --workspace --all-targets --all-features -- -D warnings`), `test` (matrix
 over `--all-features` / `--no-default-features` / default features),
+`test-windows` (`cargo test -p who-fic-cli -p who-fic-fake --all-features
+--locked` on Windows, where the `who-fic` command ships),
 `feature-powerset` (the three commands below), `coverage`
 (`bin/test-coverage --check`: at least 99% of lines, all features, without
 doctests; unreachable lines count as uncovered rather than being excluded),

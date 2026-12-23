@@ -642,12 +642,13 @@ docs already promised, adding no new API surface.
 - [x] Build the Windows binaries of `who-fic-cli-v0.1.0`, then submit
       `who-fic-rust.who-fic` 0.1.0 to `microsoft/winget-pkgs`
       (https://github.com/microsoft/winget-pkgs/pull/515247)
+- [x] Tell the winget reviewers to run `who-fic.exe --version`
+      (label `Validation-Executable-Error`)
 - [ ] When that pull request is merged, remove the "not in Microsoft's
       repository yet" notes (`AGENTS/release.md`)
-- [ ] Publish round 2, from 2026-12-22 15:38 UTC: `who-fic-icd`/`-icf`/`-ichi`
-      0.6.1, `who-fic-core` 0.6.1, `who-fic-fake` 0.1.0
-- [ ] Publish round 3, two days after round 2: `who-fic-cli` 0.1.0
-- [ ] Publish round 4, two days after round 3: `who-fic` 0.6.1
+- [x] Published on 2026-12-23 in one command, commit `980a920`: `who-fic`,
+      `who-fic-core`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi` 0.6.1,
+      `who-fic-fake` and `who-fic-cli` 0.1.0
 
 - [x] Move the shared logic to `who-fic-core`; make `who-fic` a thin wrapper
       over every crate (specs/who-fic.md, specs/who-fic-core.md)
@@ -701,7 +702,7 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
 - [x] AUD-11: input limits for the TSV and ClaML readers
 - [x] AUD-14: scheduled advisory checks, explicit workflow permissions, pinned
       actions, tests before release binaries
-- [ ] Maintainer: turn on Dependabot alerts and protect `main` on GitHub
+- [x] Dependabot alerts on; `main` on GitHub rejects force-pushes and deletion
 - [x] Fix the `grep -q` race in `bin/make-ci-minimum-supported-rust-version`
       (audit A15)
 - [x] Correct the documentation drift listed in audit A17

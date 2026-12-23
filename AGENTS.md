@@ -17,11 +17,10 @@ they disagree, the specs win and this file should be corrected to match.
 ## What this is
 
 A Cargo workspace implementing the WHO Family of International
-Classifications (FIC) for Rust: seven published crates (plus the unreleased
-`who-fic-core`, `who-fic-fake` and `who-fic-cli`) covering ICD-10,
+Classifications (FIC) for Rust: ten published crates covering ICD-10,
 ICD-11, ICF, and ICHI code parsing/validation, two shared parsers for
-WHO's export formats, and an async client for WHO's live ICD-API. Full
-context: [plan.md](plan.md) (goals, design principles, phase history),
+WHO's export formats, an async client for WHO's live ICD-API, fake data,
+and the `who-fic` command. Full context: [plan.md](plan.md) (goals, design principles, phase history),
 [tasks.md](tasks.md) (what's shipped, what's queued), [specs/](specs/index.md)
 (the specification, one file per crate plus a cross-cutting
 `architecture.md`).
@@ -179,8 +178,8 @@ who-fic-rust/ (virtual workspace)
 ## Deeper topics
 
 - **[AGENTS/release.md](AGENTS/release.md)** — the actual publish
-  process: version bumping, dry-run, the chicken-and-egg dependency
-  ordering, pushing to four git remotes, verifying CI after.
+  process: version bumping, dry-run, publishing every crate in
+  one command, pushing to four git remotes, verifying CI after.
 - **[AGENTS/testing.md](AGENTS/testing.md)** — testing conventions per
   crate kind (pure parsers, format parsers, network clients), the
   `wiremock` pattern for `who-fic-icd-api`, property testing.

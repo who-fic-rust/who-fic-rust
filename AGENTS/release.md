@@ -63,71 +63,38 @@ means *the bump you already chose already covers whatever changed*, not
 that nothing changed. Don't take a clean report as license to skip
 picking the bump correctly by hand first.
 
-## The chicken-and-egg publish ordering
+## Publish everything in one command
 
-Before publishing any crates, run `cargo publish --workspace --dry-run --locked`
-to verify the complete set of packages together. Cargo 1.100.1 packages and
-verifies all workspace crates together in dependency order when published
-with `cargo publish --workspace --locked`, whereas separate single-`-p`
-rounds resolve sibling crates outside the selection against crates.io and
-are subject to the minimum publish age below. Repeat the dry run with the
-exact package selection for each round when publishing separately.
-
-Concretely, this means publishing happens in dependency order, waiting
-for each publish to actually land before starting the next:
+Name every crate whose current version is not on crates.io yet, and dry-run the
+same selection first:
 
 ```sh
-# Example from the who-fic-linearization/who-fic-claml/who-fic-icd-api round:
-
-# 1. Crates with no unpublished workspace deps first.
-cargo publish -p who-fic-linearization
-cargo publish -p who-fic-claml
-# `cargo publish` (non-dry-run) waits for the crate to become available
-# on the index before returning — you can Ctrl-C past that wait, but
-# there's no reason to; just let it finish.
-
-# 2. Now who-fic-icd's dry-run will actually resolve, because its
-#    optional deps on the two crates above are live.
-cargo publish -p who-fic-icd --dry-run
-cargo publish -p who-fic-icd
-
-# 3. Repeat for who-fic-icf, who-fic-ichi (each depends on
-#    who-fic-linearization, now live).
-cargo publish -p who-fic-icf
-cargo publish -p who-fic-ichi
-
-# 4. Last: who-fic, which depends on all three classification crates.
-cargo publish -p who-fic --dry-run
-cargo publish -p who-fic
+cargo publish --locked --dry-run -p who-fic-icd -p who-fic-icf -p who-fic   # and so on
+cargo publish --locked -p who-fic-icd -p who-fic-icf -p who-fic
 ```
 
-If you try to dry-run a dependent crate before its deps are live, you'll
-see: `error: failed to prepare local package for uploading / no matching
-package named 'who-fic-X' found / location searched: crates.io index`.
-That's not a real problem — it's expected, and means "publish the
-dependency first, then retry."
+Use `--workspace` instead of the `-p` list when all ten crates have new
+versions. Cargo builds the selected crates against each other, uploads them in
+dependency order, and waits for each to reach the index before uploading the
+crates that need it.
 
-## Minimum publish age blocks same-day dependent publishes
+A crate outside the selection is looked up on crates.io. If its version is not
+there, the dry run fails with `no matching package named 'who-fic-X' found`
+or a version mismatch: add that crate to the selection.
+
+## Minimum publish age
 
 The maintainer's `~/.cargo/config.toml` sets
-`[registry] global-min-publish-age = "2 days"`. `cargo publish` verifies
-each package against the registry under that policy, so a crate cannot be
-published until every sibling version it requires is two days old. This is
-why who-fic* 0.5.0 was tagged but never published. A full release therefore
-takes up to five rounds, two days apart:
+`[registry] global-min-publish-age = "2 days"`. It applies to every dependency
+that comes from crates.io, including a sibling crate outside the selection. So
+publishing the crates in separate commands forces a two-day wait between them,
+and publishing them together does not. On 2026-12-23 seven crates that depend on
+each other were published in one command with the policy on. who-fic* 0.5.0 was
+tagged but never published because of such a wait.
 
-1. `who-fic-linearization`, `who-fic-claml`
-2. `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`
-3. `who-fic-core`, `who-fic-fake`, `who-fic-icd-api`
-4. `who-fic-cli`
-5. `who-fic`, which depends on all the others
-
-A round is needed only when a crate requires a version published in an earlier
-one. Agents must not override the policy
+Agents must not override the policy
 (`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`) or lower sibling
 requirements to dodge it; stop and ask the maintainer.
-
-`who-fic-core`, `who-fic-fake` and `who-fic-cli` have not been released.
 
 ## After publishing
 
@@ -198,7 +165,10 @@ Open a pull request that adds that directory, and nothing else, to
 it first with `winget validate --manifest <DIRECTORY>` and
 `winget install --manifest <DIRECTORY>`. Microsoft's bot validates the pull
 request and asks first-time contributors to accept a license agreement; only
-the maintainer can do that. Once the first pull request is merged, remove the
+the maintainer can do that. The bot runs `who-fic.exe` without arguments, which
+prints the usage and exits 2, so it may add `Validation-Executable-Error`. In
+that case, comment that `who-fic.exe --version` is the command to run; a
+Windows Package Manager administrator then reviews it. Once the first pull request is merged, remove the
 "not in Microsoft's repository yet" notes from the install directions
 (`README.md`, `who-fic-cli/README.md`, `TUTORIAL.md`, `docs/index.html`,
 `llms.txt`, `llms.json`, `skills/who-fic-rust-skill/SKILL.md`) and the
