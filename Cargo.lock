@@ -2020,7 +2020,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "criterion",
  "serde_json",
@@ -2037,7 +2037,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-claml"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "quick-xml",
  "serde",
@@ -2046,7 +2046,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "clap",
  "serde_json",
@@ -2055,7 +2055,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-core"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "who-fic-icd",
  "who-fic-icf",
@@ -2064,7 +2064,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-fake"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "rand",
  "serde",
@@ -2076,7 +2076,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-icd"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "proptest",
  "serde",
@@ -2087,7 +2087,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-icd-api"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "reqwest",
  "rustls",
@@ -2100,7 +2100,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-icf"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "proptest",
  "serde",
@@ -2110,7 +2110,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-ichi"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "proptest",
  "serde",
@@ -2120,7 +2120,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-linearization"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "proptest",
  "serde",

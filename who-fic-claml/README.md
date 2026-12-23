@@ -23,7 +23,7 @@ classification content.
 
 ```toml
 [dependencies]
-who-fic-claml = "0.4"
+who-fic-claml = "0.5"
 ```
 
 ## Example

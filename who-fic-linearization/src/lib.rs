@@ -74,4 +74,7 @@ pub enum IndexIssue {
     InvalidCode,
     /// This row replaced an earlier entry with the same canonical code.
     DuplicateCode,
+    /// The code is a valid ICD-11 extension code, which an index of stem codes
+    /// does not hold, and the row was skipped.
+    ExtensionCode,
 }

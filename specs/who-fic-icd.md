@@ -15,7 +15,7 @@ not share a code type.
 who-fic-icd            (also exports const CLASSIFICATION: &str = "ICD")
 ├── icd10   module: Icd10Code, Icd10Chapter, Icd10ParseError
 │   └── claml           feature-gated: Icd10ClamlIndex, Icd10ClassEntry,
-│                       Icd10ClamlError
+│                       Icd10ClamlError, Icd10ClamlIssue
 └── icd11   module: Icd11Code, Icd11Chapter, ExtensionCode, Cluster,
     │       ClusterStem, Icd11ParseError
     └── linearization   feature-gated: Icd11LinearizationIndex,
@@ -228,6 +228,10 @@ section only covers what's specific to ICD.
   `from_document` delegates with `"en"`. A missing translation returns
   `Some("")` from `title`, just like an empty label. A missing code returns
   `None`. No other language is substituted.
+  `from_document_checked(&ClamlDocument, &str, report)` builds the same index
+  and reports each skipped or replacing class as an `Icd10ClamlIssue`:
+  `InvalidCode` or `DuplicateCode`. `Class::kind` tells an expected chapter or
+  block from a category with an unusable code, such as the compact `A000`.
 - **`linearization` feature** (module `icd11::linearization`, depends on
   [`who-fic-linearization`](who-fic-linearization.md)): adapts
   `LinearizationRow`s from the MMS export into a lookup from `Icd11Code` to
@@ -244,7 +248,8 @@ user-supplied export; they are not live queries against WHO's API — for
 that, see [`who-fic-icd-api`](who-fic-icd-api.md).
 
 The TSV index also provides `from_rows_checked(rows, report)` and its
-module re-exports `IndexIssue`. See [the shared import policy](architecture.md#data-loading-index-conventions).
+module re-exports `IndexIssue`. A valid extension code is reported as
+`ExtensionCode`, not `InvalidCode`. See [the shared import policy](architecture.md#data-loading-index-conventions).
 
 ## `serde`
 

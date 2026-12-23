@@ -65,6 +65,16 @@ fn attr_value(
     Ok(None)
 }
 
+/// The required `code` of an element that refers to another one.
+fn reference_code(
+    element: &BytesStart<'_>,
+    name: &'static str,
+    reader: &Reader<&[u8]>,
+) -> Result<String, ClamlError> {
+    attr_value(element, "code", reader)?
+        .ok_or_else(|| ClamlError::missing_attribute(name, "code", reader.buffer_position()))
+}
+
 /// Appends the resolved text of a `GeneralRef` event (`&name;` or
 /// `&#NNN;`) to `text`. Unknown named entities (not one of the five
 /// predefined XML entities) are passed through verbatim as `&name;`,
@@ -289,18 +299,20 @@ fn parse_class(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Cla
                         });
                         continue;
                     }
-                    "SuperClass" => class.super_classes.extend(attr_value(&e, "code", reader)?),
-                    "SubClass" => class.sub_classes.extend(attr_value(&e, "code", reader)?),
+                    "SuperClass" => {
+                        class
+                            .super_classes
+                            .push(reference_code(&e, "SuperClass", reader)?);
+                    }
+                    "SubClass" => {
+                        class
+                            .sub_classes
+                            .push(reference_code(&e, "SubClass", reader)?);
+                    }
                     "ModifiedBy" => {
                         class
                             .modified_by
-                            .push(attr_value(&e, "code", reader)?.ok_or_else(|| {
-                                ClamlError::missing_attribute(
-                                    "ModifiedBy",
-                                    "code",
-                                    reader.buffer_position(),
-                                )
-                            })?)
+                            .push(reference_code(&e, "ModifiedBy", reader)?);
                     }
                     _ => {}
                 }
@@ -715,8 +727,7 @@ mod tests {
     #[test]
     fn start_end_pairs_for_super_and_sub_classes_are_recorded() {
         let xml = "<ClaML><Class code=\"A\"><SuperClass code=\"P\"></SuperClass>\
-            <SubClass code=\"S\"></SubClass><SuperClass></SuperClass><SubClass></SubClass>\
-            <SuperClass/><SubClass/></Class></ClaML>";
+            <SubClass code=\"S\"></SubClass></Class></ClaML>";
         let doc = parse(xml).unwrap();
         assert_eq!(doc.classes()[0].super_classes(), ["P"]);
         assert_eq!(doc.classes()[0].sub_classes(), ["S"]);
@@ -737,6 +748,22 @@ mod tests {
             (
                 "<ClaML><Class code='A'><ModifiedBy/></Class></ClaML>",
                 "ModifiedBy",
+            ),
+            (
+                "<ClaML><Class code='A'><SuperClass/></Class></ClaML>",
+                "SuperClass",
+            ),
+            (
+                "<ClaML><Class code='A'><SuperClass></SuperClass></Class></ClaML>",
+                "SuperClass",
+            ),
+            (
+                "<ClaML><Class code='A'><SubClass/></Class></ClaML>",
+                "SubClass",
+            ),
+            (
+                "<ClaML><Class code='A'><SubClass></SubClass></Class></ClaML>",
+                "SubClass",
             ),
             ("<ClaML><Class></Class></ClaML>", "Class"),
             ("<ClaML><ModifierClass/></ClaML>", "ModifierClass"),

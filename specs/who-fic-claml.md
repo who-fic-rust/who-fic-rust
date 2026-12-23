@@ -61,6 +61,9 @@ may precede the root.
   children; useful for hierarchy traversal without a second pass, but
   derivable from `SuperClass` alone. Parse them, but don't treat them as
   more authoritative than `SuperClass`.
+- `SuperClass`, `SubClass` and `ModifiedBy` require a `code`. One without it is
+  a `MissingAttribute` error, never skipped: a dropped reference would change
+  the hierarchy unnoticed.
 - `Rubric kind="...">` groups one or more `Label xml:lang="...">text
   </Label>` — `kind="preferred"` is the canonical title; other observed
   kinds include `inclusion`, `exclusion`, `definition`, `coding-hint`, etc.

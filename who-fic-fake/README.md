@@ -14,7 +14,7 @@ to equal one WHO has assigned; its title says nothing about that code.
 
 ```toml
 [dependencies]
-who-fic-fake = "0.1"
+who-fic-fake = "0.2"
 ```
 
 ## Example

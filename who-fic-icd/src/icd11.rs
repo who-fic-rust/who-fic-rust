@@ -1062,7 +1062,7 @@ impl<'de> serde::Deserialize<'de> for Cluster {
 /// skipped, not treated as an error.
 #[cfg(feature = "linearization")]
 pub mod linearization {
-    use super::Icd11Code;
+    use super::{ExtensionCode, Icd11Code};
     use std::collections::BTreeMap;
     use std::fmt;
     pub use who_fic_linearization::IndexIssue;
@@ -1263,6 +1263,9 @@ pub mod linearization {
 
         /// Builds the same index as [`Self::from_rows`] and reports each skipped
         /// or replacing row in input order. The last valid row for a code wins.
+        /// A valid extension code such as `XK9J` is reported as
+        /// [`IndexIssue::ExtensionCode`], because this index holds stem codes only;
+        /// any other unusable code is [`IndexIssue::InvalidCode`].
         /// A reader error stops the build, even after reports have been delivered.
         ///
         /// ```
@@ -1286,7 +1289,12 @@ pub mod linearization {
                     continue;
                 };
                 let Ok(code) = raw.parse::<Icd11Code>() else {
-                    report(IndexIssue::InvalidCode, &row);
+                    let issue = if raw.parse::<ExtensionCode>().is_ok() {
+                        IndexIssue::ExtensionCode
+                    } else {
+                        IndexIssue::InvalidCode
+                    };
+                    report(issue, &row);
                     continue;
                 };
                 let entry = Icd11ClassEntry {
@@ -1494,6 +1502,7 @@ http://id.who.int/icd/entity/999999999\thttp://id.who.int/icd/release/11/beta/mm
                    a\tfirst\t1A00\t\tFirst\n\
                    b\tblock\t\t\tExample block\tblock\n\
                    c\tinvalid\t?\n\
+                   e\textension\tXK9J\t\tExample extension\n\
                    d\tlast\t1a00\t\tLast\n";
             let mut issues = Vec::new();
             let index = Icd11LinearizationIndex::from_rows_checked(
@@ -1506,6 +1515,7 @@ http://id.who.int/icd/entity/999999999\thttp://id.who.int/icd/release/11/beta/mm
                 [
                     (IndexIssue::MissingCode, "block".to_owned()),
                     (IndexIssue::InvalidCode, "invalid".to_owned()),
+                    (IndexIssue::ExtensionCode, "extension".to_owned()),
                     (IndexIssue::DuplicateCode, "last".to_owned()),
                 ]
             );

@@ -11,21 +11,24 @@ crates with their own independent version.
 
 ## [Unreleased]
 
-The parser and API client changes below are not on crates.io yet. `who-fic-claml` changes its results for some input and needs a minor release.
+The parser, import and API client changes below are not on crates.io yet. They will be `who-fic-linearization` 0.5.0, `who-fic-claml` 0.5.0, `who-fic*` 0.7.0, `who-fic-icd-api` 0.5.0, `who-fic-fake` 0.2.0 and `who-fic-cli` 0.2.0. Public types from the two parsers appear in `who-fic-icd`, and its types appear in the rest, so the minor bump carries through.
 
 ### Changed (breaking)
 
 - `who-fic-claml` rejects a document whose root element is not `ClaML` with the new `ClamlError::UnexpectedRoot`, and input without a root with `UnexpectedEof`. Both used to give an empty document.
 - `who-fic-claml` puts a space between adjacent text blocks in labels and titles, such as two `Para` elements. Their text used to run together.
+- `who-fic-claml` reports a `SuperClass` or `SubClass` without a `code` as `MissingAttribute`, as it already did for `ModifiedBy`. They used to be skipped.
 
 ### Changed
 
 - `who-fic-linearization` ends iteration after `UnterminatedQuotedField`. The lines after it are usually pieces of a broken field, and could be read as rows.
 - `who-fic-linearization` accepts lines up to 1 MiB and reports a longer one with the new `LinearizationError::LineTooLong`, without buffering the rest.
 - `who-fic-icd-api` requests time out: 10 seconds to connect and 60 seconds in total, unless you supply the HTTP client.
+- `Icd11LinearizationIndex::from_rows_checked` reports a valid extension code as the new `IndexIssue::ExtensionCode` instead of `InvalidCode`.
 
 ### Added
 
+- `Icd10ClamlIndex::from_document_checked` reports skipped and duplicate classes as `Icd10ClamlIssue`.
 - `who-fic-icd-api`: `IcdApiClientBuilder::connect_timeout` and `timeout`; `IcdApiClient::linearization_residual_entity` with `Residual`; `CodeInfo::simplified_code` and `simplified_stem_code`; `SearchResultEntity::the_code`.
 - CI: a coverage floor of 99% of lines, a build of `fuzz/`, and weekly advisory checks and fuzzing. Actions are pinned to commits, and the release workflow tests the tag first. The `who-fic` command is also tested on Windows.
 - `Formula/who-fic.rb`: Homebrew formula installing prebuilt `who-fic` binaries (macOS and Linux, arm64 and x86_64); this repository is its own tap.

@@ -98,7 +98,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "who-fic-claml"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "quick-xml",
 ]
@@ -117,7 +117,7 @@ dependencies = [
 
 [[package]]
 name = "who-fic-icd"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "who-fic-claml",
  "who-fic-linearization",
@@ -125,18 +125,18 @@ dependencies = [
 
 [[package]]
 name = "who-fic-icf"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "who-fic-linearization",
 ]
 
 [[package]]
 name = "who-fic-ichi"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "who-fic-linearization",
 ]
 
 [[package]]
 name = "who-fic-linearization"
-version = "0.4.1"
+version = "0.5.0"
