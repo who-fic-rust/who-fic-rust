@@ -1,7 +1,7 @@
 # Contributing to WHO-FIC-Rust
 
 Thanks for your interest in contributing. This is a Cargo workspace of
-seven crates implementing the WHO Family of International Classifications
+ten crates implementing the WHO Family of International Classifications
 for Rust — see [plan.md](plan.md) for the project's goals and design
 principles, and [specs/](specs/index.md) for the detailed specification
 each crate follows.

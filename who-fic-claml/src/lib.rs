@@ -103,6 +103,22 @@ impl ClamlDocument {
     /// let doc = ClamlDocument::from_reader(&xml[..]).unwrap();
     /// assert_eq!(doc.title(), Some("Demo"));
     /// ```
+    ///
+    /// # Untrusted input
+    ///
+    /// There is no built-in size limit, and parsed documents take memory in
+    /// proportion to their input. Limit untrusted input with
+    /// [`std::io::Read::take`]. Cutting into the root element is an error,
+    /// never a shorter document:
+    ///
+    /// ```
+    /// use std::io::Read;
+    /// use who_fic_claml::ClamlDocument;
+    ///
+    /// let xml = br#"<ClaML version="2.0"><Title>Demo</Title></ClaML>"#;
+    /// assert!(ClamlDocument::from_reader(xml.take(1024)).is_ok());
+    /// assert!(ClamlDocument::from_reader(xml.take(30)).is_err());
+    /// ```
     pub fn from_reader(mut reader: impl std::io::Read) -> Result<Self, ClamlError> {
         let mut text = String::new();
         reader
@@ -548,6 +564,12 @@ pub enum ClamlError {
         /// Byte offset of the opening tag.
         position: u64,
     },
+    /// The root element is not `ClaML` (in any namespace), so this is some
+    /// other kind of XML document.
+    UnexpectedRoot {
+        /// Byte offset of the root element.
+        position: u64,
+    },
 }
 
 impl ClamlError {
@@ -589,6 +611,9 @@ impl fmt::Display for ClamlError {
             ClamlError::OutsideRoot { position } => {
                 write!(f, "unexpected content outside the root at byte {position}")
             }
+            ClamlError::UnexpectedRoot { position } => {
+                write!(f, "root element is not <ClaML> at byte {position}")
+            }
             ClamlError::DepthOverflow { position } => {
                 write!(f, "cannot increment XML nesting depth at byte {position}")
             }
@@ -607,6 +632,7 @@ impl std::error::Error for ClamlError {
             ClamlError::MissingAttribute { .. }
             | ClamlError::UnexpectedEof { .. }
             | ClamlError::OutsideRoot { .. }
+            | ClamlError::UnexpectedRoot { .. }
             | ClamlError::DepthOverflow { .. } => None,
         }
     }
@@ -858,6 +884,49 @@ mod tests {
         let doc = ClamlDocument::from_str(xml).unwrap();
         let text = doc.classes()[0].rubrics()[0].labels()[0].text();
         assert_eq!(text, "An invented example label");
+    }
+
+    #[test]
+    fn errors_describe_themselves_and_chain_sources() {
+        use std::error::Error;
+
+        let xml = ClamlDocument::from_str("<ClaML></Wrong>").unwrap_err();
+        assert!(xml.to_string().starts_with("XML parse error at byte "));
+        assert!(xml.source().is_some());
+        for (error, text) in [
+            (
+                ClamlError::missing_attribute("Class", "code", 7),
+                "<Class> is missing its required `code` attribute (near byte 7)",
+            ),
+            (
+                ClamlError::unexpected_eof("Rubric", 8),
+                "unexpected end of document inside <Rubric> (near byte 8)",
+            ),
+            (
+                ClamlError::OutsideRoot { position: 9 },
+                "unexpected content outside the root at byte 9",
+            ),
+            (
+                ClamlError::UnexpectedRoot { position: 10 },
+                "root element is not <ClaML> at byte 10",
+            ),
+            (
+                ClamlError::DepthOverflow { position: 11 },
+                "cannot increment XML nesting depth at byte 11",
+            ),
+        ] {
+            assert_eq!(error.to_string(), text);
+            assert!(error.source().is_none());
+        }
+    }
+
+    #[test]
+    fn from_reader_reports_a_failed_read() {
+        let bytes: &[u8] = b"<ClaML>\xff</ClaML>";
+        assert!(matches!(
+            ClamlDocument::from_reader(bytes),
+            Err(ClamlError::Xml { position: 0, .. })
+        ));
     }
 
     #[test]

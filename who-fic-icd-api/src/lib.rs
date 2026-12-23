@@ -23,5 +23,6 @@ mod types;
 pub use client::{IcdApiClient, IcdApiClientBuilder};
 pub use error::IcdApiError;
 pub use types::{
-    CodeInfo, Entity, GuessWord, Icd10Entity, LangString, SearchResultEntity, SearchResults,
+    CodeInfo, Entity, GuessWord, Icd10Entity, LangString, Residual, SearchResultEntity,
+    SearchResults,
 };

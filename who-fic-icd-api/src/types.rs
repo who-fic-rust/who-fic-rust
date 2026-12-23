@@ -14,6 +14,14 @@ where
     Ok(Option::<Vec<T>>::deserialize(deserializer)?.unwrap_or_else(Vec::new))
 }
 
+fn nullable_text<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // API-6: WHO marks `@value` as nullable. Null and absent both mean no text.
+    Ok(Option::<String>::deserialize(deserializer)?.unwrap_or_else(String::new))
+}
+
 fn finite_score<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -46,9 +54,43 @@ pub struct LangString {
     /// failing deserialization if WHO ever omits it.
     #[serde(rename = "@language", default)]
     pub language: Option<String>,
-    /// The text value.
-    #[serde(rename = "@value", default)]
+    /// The text value. Empty when WHO sends none (absent or null).
+    #[serde(rename = "@value", default, deserialize_with = "nullable_text")]
     pub value: String,
+}
+
+/// Which residual category of an ICD-11 linearization entity to fetch with
+/// [`crate::IcdApiClient::linearization_residual_entity`].
+///
+/// ```
+/// use who_fic_icd_api::Residual;
+///
+/// assert_eq!(Residual::Other.as_str(), "other");
+/// assert_eq!(Residual::Unspecified.as_str(), "unspecified");
+/// ```
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Residual {
+    /// The "other specified" category.
+    Other,
+    /// The "unspecified" category.
+    Unspecified,
+}
+
+impl Residual {
+    /// The last segment of the category's WHO URI.
+    ///
+    /// ```
+    /// use who_fic_icd_api::Residual;
+    ///
+    /// assert_eq!(Residual::Other.as_str(), "other");
+    /// ```
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Other => "other",
+            Self::Unspecified => "unspecified",
+        }
+    }
 }
 
 /// An ICD-11 Foundation or linearization entity, as returned by
@@ -171,6 +213,10 @@ pub struct CodeInfo {
     pub stem_id: Option<String>,
     /// The stem portion of `code`, if this code is part of a cluster.
     pub stem_code: Option<String>,
+    /// The simpler code WHO gives for this code combination, if there is one.
+    pub simplified_code: Option<String>,
+    /// The stem of [`CodeInfo::simplified_code`], if WHO included one.
+    pub simplified_stem_code: Option<String>,
     /// Postcoordination axis name (e.g. `"laterality"`, `"specificAnatomy"`)
     /// to its list of value-entity URIs, for every axis WHO included in the
     /// response beyond the fixed fields above.
@@ -190,6 +236,8 @@ impl<'de> Deserialize<'de> for CodeInfo {
             code: String,
             stem_id: Option<String>,
             stem_code: Option<String>,
+            simplified_code: Option<String>,
+            simplified_stem_code: Option<String>,
             #[serde(flatten)]
             extra: HashMap<String, serde_json::Value>,
         }
@@ -206,6 +254,8 @@ impl<'de> Deserialize<'de> for CodeInfo {
             code: response.code,
             stem_id: response.stem_id,
             stem_code: response.stem_code,
+            simplified_code: response.simplified_code,
+            simplified_stem_code: response.simplified_stem_code,
             axes,
         })
     }
@@ -226,6 +276,10 @@ pub struct SearchResultEntity {
     /// The matched entity's URI.
     #[serde(alias = "@id")]
     pub id: Option<String>,
+    /// The classification code, on linearization search results. Foundation
+    /// entities have none.
+    #[serde(rename = "theCode", default)]
+    pub the_code: Option<String>,
     /// The matched entity's title, which WHO may include inline HTML
     /// highlighting markup around the matched term(s) in (e.g.
     /// `<em class='found'>Example category</em>`) — passed through verbatim.
@@ -411,5 +465,49 @@ mod tests {
         let bad: Result<CodeInfo, _> =
             serde_json::from_str(r#"{"code":"1A00","laterality":[123]}"#);
         assert!(bad.is_err());
+        assert!(serde_json::from_str::<CodeInfo>(r#"{"code":null}"#).is_err());
+    }
+
+    #[test]
+    fn code_info_exposes_simplified_codes() {
+        let info: CodeInfo = serde_json::from_str(
+            r#"{"code":"1A00&XK9J","simplifiedCode":"1A01","simplifiedStemCode":"1A0"}"#,
+        )
+        .unwrap();
+        assert_eq!(info.simplified_code.as_deref(), Some("1A01"));
+        assert_eq!(info.simplified_stem_code.as_deref(), Some("1A0"));
+        for json in [
+            r#"{"code":"1A00"}"#,
+            r#"{"code":"1A00","simplifiedCode":null,"simplifiedStemCode":null}"#,
+        ] {
+            let info: CodeInfo = serde_json::from_str(json).unwrap();
+            assert_eq!(info.simplified_code, None);
+            assert_eq!(info.simplified_stem_code, None);
+            assert!(info.axes.is_empty());
+        }
+    }
+
+    #[test]
+    fn null_text_is_empty_and_keeps_the_rest_of_the_entity() {
+        let entity: Entity = serde_json::from_str(
+            r#"{"@id":"urn:example:1","title":{"@value":"Example"},
+                "definition":{"@language":"en","@value":null}}"#,
+        )
+        .unwrap();
+        assert_eq!(entity.title.value, "Example");
+        let definition = entity.definition.unwrap();
+        assert_eq!(definition.language.as_deref(), Some("en"));
+        assert_eq!(definition.value, "");
+        assert!(serde_json::from_str::<LangString>(r#"{"@value":1}"#).is_err());
+    }
+
+    #[test]
+    fn search_results_carry_the_code() {
+        let hit: SearchResultEntity = serde_json::from_str(r#"{"theCode":"1A00"}"#).unwrap();
+        assert_eq!(hit.the_code.as_deref(), Some("1A00"));
+        for json in ["{}", r#"{"theCode":null}"#] {
+            let hit: SearchResultEntity = serde_json::from_str(json).unwrap();
+            assert_eq!(hit.the_code, None);
+        }
     }
 }

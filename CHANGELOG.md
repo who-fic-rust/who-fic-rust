@@ -13,12 +13,25 @@ crates with their own independent version.
 
 Releasing to crates.io in rounds: `who-fic*` 0.6.1, `who-fic-core` 0.6.1, `who-fic-fake` 0.1.0 and `who-fic-cli` 0.1.0.
 
+The parser and API client changes below are not in those rounds. `who-fic-claml` changes its results for some input and needs a minor release.
+
+### Changed (breaking)
+
+- `who-fic-claml` rejects a document whose root element is not `ClaML` with the new `ClamlError::UnexpectedRoot`, and input without a root with `UnexpectedEof`. Both used to give an empty document.
+- `who-fic-claml` puts a space between adjacent text blocks in labels and titles, such as two `Para` elements. Their text used to run together.
+
 ### Changed
+
+- `who-fic-linearization` ends iteration after `UnterminatedQuotedField`. The lines after it are usually pieces of a broken field, and could be read as rows.
+- `who-fic-linearization` accepts lines up to 1 MiB and reports a longer one with the new `LinearizationError::LineTooLong`, without buffering the rest.
+- `who-fic-icd-api` requests time out: 10 seconds to connect and 60 seconds in total, unless you supply the HTTP client.
 
 - `who-fic` is now a thin wrapper. `Classification`, `FicError` and `ParseClassificationError` moved to `who-fic-core` and are re-exported, so `who_fic::` paths are unchanged.
 
 ### Added
 
+- `who-fic-icd-api`: `IcdApiClientBuilder::connect_timeout` and `timeout`; `IcdApiClient::linearization_residual_entity` with `Residual`; `CodeInfo::simplified_code` and `simplified_stem_code`; `SearchResultEntity::the_code`.
+- CI: a coverage floor of 99% of lines, a build of `fuzz/`, and weekly advisory checks and fuzzing. Actions are pinned to commits, and the release workflow tests the tag first.
 - `who-fic-core`: the logic shared across classifications.
 - `who-fic` features `icd-api`, `fake`, `cli` and `full`; `claml` and `linearization` now also re-export the parser crates.
 - `who-fic-fake` 0.1.0: seeded fake data — syntactically valid ICD-10, ICD-11, ICF and ICHI codes with invented titles.
@@ -28,6 +41,13 @@ Releasing to crates.io in rounds: `who-fic*` 0.6.1, `who-fic-core` 0.6.1, `who-f
 
 ### Fixed
 
+- `who-fic-icd-api` no longer follows redirects on the token request, which could send the client secret to another address.
+- `who-fic-icd-api` replaces a token that the API rejects and repeats the request once, instead of failing until the token expires.
+- `who-fic-icd-api` rejects empty, `.` and `..` path arguments with the new `IcdApiError::InvalidPathSegment`. They used to reach a different endpoint.
+- `who-fic-icd-api` reads a null `@value` as empty text instead of failing.
+- `bin/ci-changes` sets `fuzz=true` when a crate that `fuzz/` builds changes.
+- `bin/make-ci-minimum-supported-rust-version` no longer reports an installed toolchain as missing now and then.
+- `bin/test-ci-local` passes when the user's commit signing key is locked.
 - `bin/ci-local --changed` and `bin/ci-changes` now fail when the base ref does not resolve, instead of reporting no changes and passing. Renames scope both the old and the new path.
 - The `changed` pre-push mode runs `--smoke` when the remote commit is unknown locally or several refs are pushed, instead of checking nothing or only the first ref.
 

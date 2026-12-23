@@ -652,6 +652,58 @@ Open items for the maintainer (checked 2026-12-21):
   `git push origin` fails there.
 - No git tags exist for the 0.6.0 / 0.4.1 / 0.4.0 release (commit `222e386`).
 
+## Phase 21 — Audit follow-ups (2026-12-22)
+
+From the [audit of 2026-12-22](docs/audits/2026-12-22.md). Requirements and
+their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
+(AUD-1 to AUD-19). Update the crate spec and `CHANGELOG.md` with each change.
+
+### P1 — `who-fic-icd-api`, before its next release
+
+- [x] AUD-1: connect and total timeouts, with builder methods
+- [x] AUD-2: refuse redirects on the token request; callers that supply
+      `http_client` set its redirect policy themselves
+- [x] AUD-3: refresh a rejected token and retry once
+- [x] AUD-4: expose `simplifiedCode` and `simplifiedStemCode`
+- [x] AUD-5: reject empty, `.` and `..` path segments
+- [x] AUD-15 to AUD-17: residual categories, `theCode`, null text
+
+### P2 — Guard later changes
+
+- [x] AUD-12: test the error types in `who-fic-claml`, `who-fic-cli` and
+      `who-fic-fake` (98.59% to about 99.3% of lines), then add the CI floor
+- [x] AUD-18: tests for the behavior that no test protected; mutation testing
+      of the five changed crates leaves no survivor
+- [x] AUD-13: compile `fuzz/` in CI, run it on a schedule, and fix
+      `bin/ci-changes`
+
+### P2 — Import diagnostics
+
+- [ ] After `who-fic-icd` 0.6.1 is published, AUD-6: report ICD-11 extension codes separately from malformed codes
+- [ ] After `who-fic-icd` 0.6.1 is published, AUD-7: checked ICD-10 constructor; one rule for missing reference codes.
+      Its report also answers the compact-code question under
+      "FerroTERM follow-ups"
+- [x] AUD-8: end TSV iteration after an unterminated quoted field
+
+### P2 — `who-fic-claml` minor release (output changes)
+
+- [x] AUD-9: separate adjacent text blocks with one space
+- [x] AUD-10: reject a root other than `ClaML` and input without a root
+
+### P3 — Hardening and upkeep
+
+- [x] AUD-11: input limits for the TSV and ClaML readers
+- [x] AUD-14: scheduled advisory checks, explicit workflow permissions, pinned
+      actions, tests before release binaries
+- [ ] Maintainer: turn on Dependabot alerts and protect `main` on GitHub
+- [x] Fix the `grep -q` race in `bin/make-ci-minimum-supported-rust-version`
+      (audit A15)
+- [x] Correct the documentation drift listed in audit A17
+- [x] AUD-19: `bin/test-ci-local` passes with a locked signing key
+- [ ] Before publishing `who-fic-claml`: bump it to 0.5.0 (changed results)
+- [ ] Benchmark, then try the listed optimizations: move TSV fields instead of
+      copying, allocation-free `IcfCode::is_ancestor_of`, inline code storage
+
 ## Audit follow-ups (2026-12-10)
 
 Assessed from two external audits, then removed from `docs/audits/`:

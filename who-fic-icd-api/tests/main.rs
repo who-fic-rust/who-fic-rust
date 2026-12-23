@@ -4,7 +4,8 @@
 //! self-contained. See `specs/who-fic-icd-api.md`'s "Testing" section for
 //! what this suite is required to cover.
 
-use who_fic_icd_api::{IcdApiClient, IcdApiError};
+use std::time::Duration;
+use who_fic_icd_api::{IcdApiClient, IcdApiError, Residual};
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -696,4 +697,201 @@ async fn concurrent_requests_share_single_token_fetch() {
         assert_eq!(entity.title.value, "Example category");
     }
     assert_eq!(token_hits(&server).await, 1);
+}
+
+/// Answers the first token request with `stale` and later ones with `fresh`.
+async fn mount_rotating_tokens(server: &MockServer) {
+    for (token, times) in [("stale", Some(1_u64)), ("fresh", None)] {
+        let mock = Mock::given(method("POST"))
+            .and(path("/connect/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "access_token": token,
+                "expires_in": 3600_u64,
+            })));
+        match times {
+            Some(times) => mock.up_to_n_times(times).mount(server).await,
+            None => mock.mount(server).await,
+        }
+    }
+}
+
+#[tokio::test]
+async fn concurrently_rejected_token_is_refreshed_once() {
+    let server = MockServer::start().await;
+    mount_rotating_tokens(&server).await;
+    Mock::given(header("Authorization", "Bearer stale"))
+        .respond_with(ResponseTemplate::new(401).set_delay(Duration::from_millis(100)))
+        .mount(&server)
+        .await;
+    Mock::given(header("Authorization", "Bearer fresh"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
+        .mount(&server)
+        .await;
+
+    let client = std::sync::Arc::new(test_client(&server));
+    let mut handles = Vec::new();
+    for _ in 0..8_usize {
+        let client = std::sync::Arc::clone(&client);
+        handles.push(tokio::spawn(async move { client.entity("1").await }));
+    }
+    for handle in handles {
+        assert_eq!(handle.await.unwrap().unwrap().title.value, "Example");
+    }
+    assert_eq!(token_hits(&server).await, 2);
+}
+
+#[tokio::test]
+async fn permanent_401_is_retried_once_when_hosted_and_never_when_local() {
+    let server = MockServer::start().await;
+    mount_token_endpoint(&server, 3600).await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+
+    let hosted = test_client(&server).entity("1").await.unwrap_err();
+    assert_eq!(hosted.status(), Some(401));
+    assert_eq!(token_hits(&server).await, 2);
+    assert_eq!(server.received_requests().await.unwrap().len(), 4);
+
+    server.reset().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(401))
+        .mount(&server)
+        .await;
+    let local = IcdApiClient::local(server.uri()).build();
+    assert_eq!(local.entity("1").await.unwrap_err().status(), Some(401));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn token_redirect_is_refused_and_the_secret_is_not_sent_on() {
+    let other = MockServer::start().await;
+    for status in [301_u16, 302, 303, 307, 308] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(path("/connect/token"))
+            .respond_with(
+                ResponseTemplate::new(status)
+                    .insert_header("Location", format!("{}/elsewhere", other.uri()).as_str()),
+            )
+            .mount(&server)
+            .await;
+        let err = test_client(&server).entity("1").await.unwrap_err();
+        assert!(matches!(err, IcdApiError::Auth(_)), "{status}: {err:?}");
+        assert_eq!(server.received_requests().await.unwrap().len(), 1);
+    }
+    assert!(other.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_silent_server_times_out_on_both_endpoints() {
+    // The operating system completes the connection; nothing ever answers.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let silent = format!("http://{}", listener.local_addr().unwrap());
+    let limit = Duration::from_millis(200);
+
+    let local = IcdApiClient::local(&silent)
+        .connect_timeout(limit)
+        .timeout(limit)
+        .build();
+    let hosted = IcdApiClient::builder("id", "secret")
+        .token_url(format!("{silent}/connect/token"))
+        .api_base_url(&silent)
+        .timeout(limit)
+        .build();
+    tokio::time::timeout(Duration::from_secs(20), async {
+        match local.entity("1").await {
+            Err(IcdApiError::Http(source)) => assert!(source.is_timeout()),
+            other => panic!("expected a timeout, got {other:?}"),
+        }
+        let err = hosted.entity("1").await.unwrap_err();
+        assert!(matches!(err, IcdApiError::Auth(_)), "got {err:?}");
+    })
+    .await
+    .unwrap();
+}
+
+#[test]
+fn timeouts_have_defaults_and_can_be_changed() {
+    let builder = IcdApiClient::builder("id", "secret");
+    let text = format!("{builder:?}");
+    assert!(text.contains("connect_timeout: 10s"), "{text}");
+    assert!(text.contains(", timeout: 60s"), "{text}");
+    let text = format!(
+        "{:?}",
+        builder
+            .connect_timeout(Duration::from_secs(3))
+            .timeout(Duration::from_secs(4))
+    );
+    assert!(text.contains("connect_timeout: 3s"), "{text}");
+    assert!(text.contains(", timeout: 4s"), "{text}");
+}
+
+#[tokio::test]
+async fn unusable_path_segments_send_nothing() {
+    let server = MockServer::start().await;
+    let client = IcdApiClient::local(server.uri()).build();
+    for bad in ["", ".", ".."] {
+        let errors = [
+            client.entity(bad).await.unwrap_err(),
+            client
+                .linearization_entity(bad, "m", "1")
+                .await
+                .unwrap_err(),
+            client
+                .linearization_entity("r", bad, "1")
+                .await
+                .unwrap_err(),
+            client
+                .linearization_entity("r", "m", bad)
+                .await
+                .unwrap_err(),
+            client
+                .linearization_residual_entity(bad, "m", "1", Residual::Other)
+                .await
+                .unwrap_err(),
+            client
+                .linearization_residual_entity("r", bad, "1", Residual::Other)
+                .await
+                .unwrap_err(),
+            client
+                .linearization_residual_entity("r", "m", bad, Residual::Other)
+                .await
+                .unwrap_err(),
+            client.search(bad, "m", "q").await.unwrap_err(),
+            client.search("r", bad, "q").await.unwrap_err(),
+            client.code_info(bad, "m", "1A00").await.unwrap_err(),
+            client.code_info("r", bad, "1A00").await.unwrap_err(),
+            client.code_info("r", "m", bad).await.unwrap_err(),
+            client.icd10_category(bad, "A00").await.unwrap_err(),
+            client.icd10_category("2016", bad).await.unwrap_err(),
+        ];
+        for err in errors {
+            assert!(matches!(err, IcdApiError::InvalidPathSegment), "{err:?}");
+        }
+    }
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn residual_entities_use_their_own_endpoint() {
+    let server = MockServer::start().await;
+    let client = IcdApiClient::local(server.uri()).build();
+    for residual in [Residual::Other, Residual::Unspecified] {
+        Mock::given(method("GET"))
+            .and(path(format!(
+                "/icd/release/11/2024-01/mms/900000003/{}",
+                residual.as_str()
+            )))
+            .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let entity = client
+            .linearization_residual_entity("2024-01", "mms", "900000003", residual)
+            .await
+            .unwrap();
+        assert_eq!(entity.title.value, "Example");
+    }
 }

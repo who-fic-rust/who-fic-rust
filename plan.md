@@ -283,6 +283,19 @@ and `who-fic-cli`, whose `who-fic` command uses `clap` and offers
 `who-fic fake`. Fixed local CI checks that passed without checking anything,
 and ClaML line-ending normalization. Not yet released.
 
+### Phase 21 — Audit follow-ups (mostly done)
+
+Acts on the [2026-12-22 audit](docs/audits/2026-12-22.md), which found the code
+parsers sound and the network client, import diagnostics and CI coverage
+wanting. In order: make `who-fic-icd-api` time out, keep its secret on the
+token host and recover from a rejected token; hold line coverage at 99% and
+build the fuzz targets in CI; report what the imports drop; then change
+`who-fic-claml` output in one minor release. Input limits and supply-chain
+settings follow. Requirements: [spec/audit-follow-ups](spec/audit-follow-ups/index.md).
+Tasks: [tasks.md](tasks.md), Phase 21. Still open: import diagnostics in
+`who-fic-icd` (AUD-6, AUD-7), which wait for its 0.6.1 release, and the
+release of the changed crates.
+
 ## Audit and FerroTERM follow-ups
 
 The local deployment builder, language-selecting ICD-10 index,

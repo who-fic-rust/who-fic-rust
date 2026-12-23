@@ -30,7 +30,8 @@ changed needs this to be clean before it's publishable.
 
 Two independent tracks (see `specs/architecture.md`):
 
-- **Lockstep** (`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`):
+- **Lockstep** (`who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf`,
+  `who-fic-ichi`):
   bump `[workspace.package].version` in the root `Cargo.toml` — every
   crate inheriting `version.workspace = true` picks it up automatically.
   Also bump the matching `[workspace.dependencies]` version constraints
@@ -38,7 +39,7 @@ Two independent tracks (see `specs/architecture.md`):
   "...", path = "who-fic-icd" }` — update the `version` string to match),
   or the workspace won't resolve.
 - **Independent** (`who-fic-linearization`, `who-fic-claml`,
-  `who-fic-icd-api`): each has its own `version = "..."` set directly in
+  `who-fic-icd-api`, `who-fic-fake`, `who-fic-cli`): each has its own `version = "..."` set directly in
   its own `Cargo.toml` (not `.workspace = true`), bumped individually.
   Still add/update its entry in root `[workspace.dependencies]` if other
   crates depend on it.
@@ -113,16 +114,20 @@ The maintainer's `~/.cargo/config.toml` sets
 each package against the registry under that policy, so a crate cannot be
 published until every sibling version it requires is two days old. This is
 why who-fic* 0.5.0 was tagged but never published. A full release therefore
-takes three rounds: `who-fic-linearization`/`who-fic-claml`; two days later
-`who-fic-icd`/`-icf`/`-ichi`; two days later `who-fic` and
-`who-fic-icd-api`. Agents must not override the policy
+takes up to five rounds, two days apart:
+
+1. `who-fic-linearization`, `who-fic-claml`
+2. `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`
+3. `who-fic-core`, `who-fic-fake`, `who-fic-icd-api`
+4. `who-fic-cli`
+5. `who-fic`, which depends on all the others
+
+A round is needed only when a crate requires a version published in an earlier
+one. Agents must not override the policy
 (`CARGO_RESOLVER_INCOMPATIBLE_PUBLISH_AGE=allow`) or lower sibling
 requirements to dodge it; stop and ask the maintainer.
 
 `who-fic-core`, `who-fic-fake` and `who-fic-cli` have not been released.
-`who-fic-core` and `who-fic-fake` publish after `who-fic-icd`/`-icf`/`-ichi`;
-`who-fic-cli` after `who-fic-fake`; and `who-fic` last, since it depends on
-all the others.
 
 ## After publishing
 

@@ -185,6 +185,18 @@ for path in $FILES; do
 done
 IFS="$OLD_IFS"
 
+# fuzz/ builds the parser crates by path, so a change to one can break it.
+if [ "$all_crates" = "true" ]; then
+  fuzz=true
+fi
+for c in $touched_crates; do
+  case "$c" in
+    who-fic-icd|who-fic-icf|who-fic-ichi|who-fic-claml|who-fic-linearization)
+      fuzz=true
+      ;;
+  esac
+done
+
 compute_closure() {
   seeds="$1"
   if [ -z "$seeds" ]; then

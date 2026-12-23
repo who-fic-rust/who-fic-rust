@@ -60,6 +60,7 @@ URL alone still requires OAuth2.
 | `GET /icd/entity/{id}` | ICD-11 Foundation entity by its numeric foundation ID |
 | `GET /icd/entity/search?q=...` | Foundation-wide search |
 | `GET /icd/release/11/{releaseId}/{linearizationname}/{id}` | ICD-11 linearization entity (e.g. `releaseId="2024-01"` or `"latest"`, `linearizationname="mms"`) |
+| `GET /icd/release/11/{releaseId}/{linearizationname}/{id}/{residual}` | A residual category, `other` (`.Y`) or `unspecified` (`.Z`), of the entity `id` |
 | `GET /icd/release/11/{releaseId}/{linearizationname}/search?q=...` | Search within a linearization |
 | `GET /icd/release/11/{releaseId}/{linearizationname}/codeinfo/{code}` | Resolve a classification **code** (not a URI) to its entity, including postcoordination axis breakdown (`stemCode`, plus axis arrays like `laterality`/`specificAnatomy` for cluster codes) — the natural pairing with this workspace's `Icd11Code`/`Cluster` types |
 | `GET /icd/release/10/{releaseId}/{code}` | ICD-10 category by code, with its children |
@@ -77,6 +78,11 @@ it interpolates (hand-rolled, unit-tested encoders; the base URLs are
 trailing-slash-normalized), so a full URI passed by mistake produces a
 well-formed request for a nonexistent entity, typically surfacing as
 `IcdApiError::Status` with a 404.
+
+**API-5. Path segments.** Encoding cannot make an empty, `.` or `..` segment
+safe: URL parsing resolves dot segments, encoded or not, so the request would
+reach a different endpoint. Such an argument fails with `InvalidPathSegment`
+before anything is sent, including a token request.
 
 Endpoints present in the spec but **not implemented** in this crate
 (document as future extension, don't stub): `/icd/entity/autocode`,
@@ -98,13 +104,16 @@ decoding. Response types implement `Deserialize` only.
 
 - `Entity` (FoundationEntity or LinearizationEntity) requires the JSON-LD
   `@id` URI and `title`. `definition`, `browserUrl` and `code` are optional.
-  `title` and `definition` use `LangString` (`@language`, `@value`).
+  `title` and `definition` use `LangString` (`@language`, `@value`). WHO marks
+  `@value` as nullable: null and absent both read as an empty string (API-6).
   `parent` and `child` are lists of URI strings.
 - `Icd10Entity` (ICD10Entity) is a separate type. Its `parent` is
   `Option<String>`, a single URI or absent/null. Its `@id` is optional.
   Other modeled fields match `Entity`.
-- `CodeInfo` requires the resolved `code`. The JSON-LD `@id` is optional,
-  as are `stemId` and `stemCode`. Additional arrays of strings outside JSON-LD metadata are axes
+- `CodeInfo` requires the resolved `code`; a null `code` fails decoding. The
+  JSON-LD `@id` is optional, as are `stemId`, `stemCode`, `simplifiedCode` and
+  `simplifiedStemCode`. An array with a member that is not a string fails
+  decoding. Additional arrays of strings outside JSON-LD metadata are axes
   (`HashMap<String, Vec<String>>`). Null axes are absent. A caller can
   pass a formatted `Cluster` to `code_info` for a named MMS release.
   Offline validation would require that release's stem-to-axis bindings,
@@ -114,7 +123,8 @@ decoding. Response types implement `Deserialize` only.
   counting hits. `words` is a `Vec<GuessWord>` with optional `label` and
   boolean `dontChangeResult` (absent means false).
   `destinationEntities` is a `Vec<SearchResultEntity>` (ISimpleEntity)
-  with optional `id` (alias `@id`), `title`, `score`, `stemId` and `chapter`.
+  with optional `id` (alias `@id`), `title`, `score`, `stemId`, `chapter` and
+  `the_code` (WHO's `theCode`, the classification code of the hit).
   Score is a finite, unitless JSON number decoded to nearest `f64`,
   absent/null when unknown. Invalid or overflowing scores fail decoding.
 
@@ -134,6 +144,13 @@ impl IcdApiClient {
     pub async fn entity_search(&self, query: &str) -> Result<SearchResults, IcdApiError>;
     pub async fn linearization_entity(&self, release_id: &str, linearization: &str, id: &str)
         -> Result<Entity, IcdApiError>;
+    pub async fn linearization_residual_entity(
+        &self,
+        release_id: &str,
+        linearization: &str,
+        id: &str,
+        residual: Residual,
+    ) -> Result<Entity, IcdApiError>;
     pub async fn code_info(&self, release_id: &str, linearization: &str, code: &str)
         -> Result<CodeInfo, IcdApiError>;
     pub async fn code_info_typed(&self, release_id: &str, linearization: &str, code: &Icd11Code)
@@ -158,6 +175,9 @@ but was missing from an earlier draft of this method list; the
 `*_typed` methods are the "Typed-code convenience" described below, listed
 here too for a complete signature reference.)
 
+`Residual` is `#[non_exhaustive]` with `Other` and `Unspecified`; `as_str()`
+gives WHO's path segment, `"other"` or `"unspecified"`.
+
 `IcdApiClientBuilder` (marked `#[must_use]`) configures, via methods of the same names:
 `client_id`/`client_secret` (required, taken by `builder()`),
 `.language(...)` (default `"en"`), `.token_url(...)` and
@@ -165,7 +185,15 @@ here too for a complete signature reference.)
 the hook that makes the crate testable without live WHO credentials, by
 pointing at a local mock server), an optional pre-built
 `.http_client(reqwest::Client)` (so callers can share a connection pool /
-configure proxies / TLS), and `.build()`.
+configure proxies / TLS), `.connect_timeout(Duration)`, `.timeout(Duration)`
+and `.build()`.
+
+**API-2. Timeouts.** Opening a connection may take 10 seconds and a whole
+request, from connecting to the last byte of the body, 60 seconds. Both limits
+apply to API and token requests, can be changed on the builder, and fail as
+`Http` or, for the token request, `Auth`. They are resource limits, not values
+from WHO. A client supplied through `http_client` keeps its own settings, and
+the two builder methods then have no effect.
 
 Both `IcdApiClient` and `IcdApiClientBuilder` implement custom
 `std::fmt::Debug` that redacts `client_id`, `client_secret`, and any
@@ -173,7 +201,9 @@ cached `access_token`.
 
 `.build()` without `http_client` installs the `rustls` `aws-lc-rs` crypto
 provider (if no process-wide provider is installed yet) and builds
-`reqwest::Client::default()`. TLS 1.3 then prefers the post-quantum hybrid
+its own `reqwest` clients: one for the API and one, which follows no
+redirects, for the token endpoint. If `reqwest` cannot build a client, `build`
+panics, as `reqwest::Client::new` does. TLS 1.3 then prefers the post-quantum hybrid
 `X25519MLKEM768`; see "Cryptography" in [architecture.md](architecture.md).
 The crate never links `ring`.
 
@@ -213,6 +243,18 @@ due. Malformed values and unrepresentable expiry instants fail with
 *token-endpoint* responses and malformed token JSON, which map to `Auth`,
 not `Status`/`Decode` (those two describe API-endpoint responses only).
 
+**API-3. Token redirects.** The token request carries the client secret, and a
+307 or 308 redirect would send it on to another address. The crate's own client
+follows no redirect there, so a 3xx response is `Auth`. The crate cannot change
+the redirect policy of a client supplied through `http_client`; the rustdoc
+tells hosted callers to set `redirect::Policy::none()` on it.
+
+**API-4. Rejected token.** WHO can reject a token before it expires. In hosted
+mode a 401 from the API discards the token that was sent, fetches a new one and
+repeats the request once. A second 401 is returned as `Status`. The cached
+token is discarded only if it is still the rejected one, so concurrent
+rejections share one refresh. Local mode never repeats a request.
+
 ### `IcdApiError`
 
 `#[non_exhaustive]`, `std::error::Error + Display + Debug`. Variants at
@@ -220,7 +262,8 @@ minimum: `Auth(String)` (token fetch/refresh failed — carries a
 description, see the token-endpoint carve-out above), `Http`
 (transport-level `reqwest::Error`), `Status { status: u16, body: String }`
 (a non-2xx *API* response), `Decode` (an API response body didn't parse
-as the expected JSON shape). `IcdApiError::status(&self) -> Option<u16>`
+as the expected JSON shape), `ResponseTooLarge { limit }`, `ResponseAllocation`
+(API-1) and `InvalidPathSegment` (API-5). `IcdApiError::status(&self) -> Option<u16>`
 returns `Some(status)` for `IcdApiError::Status { status, .. }` and
 `None` for all other variants.
 
@@ -244,13 +287,15 @@ hand-written fixture response JSON (shaped per the "Response shapes"
 section above — do not vendor a real WHO response, WHO's response bodies
 are also part of the classification content), a non-2xx response mapping
 to `IcdApiError::Status`, and a malformed-JSON response mapping to
-`IcdApiError::Decode`.
+`IcdApiError::Decode`. Also cover a silent server on both endpoints, token
+redirects, a token rejected once, always and concurrently, and each unusable
+path segment on each method that takes one.
 
 ## Non-goals
 
 - Foundation-wide graph traversal / recursive descendant fetching.
 - Any caching beyond the OAuth2 token itself (no response cache — that's
   a reasonable future extension, not in scope now).
-- Rate-limit backoff/retry logic (WHO's rate limits are account-tier
+- Rate-limit backoff/retry logic; API-4 is the only retry (WHO's rate limits are account-tier
   specific and not documented precisely enough to hardcode a policy;
   callers needing this should wrap calls themselves for now).

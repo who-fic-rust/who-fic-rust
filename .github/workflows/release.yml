@@ -20,8 +20,19 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
+  test:
+    name: Test the tag
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      # rustup installs the toolchain that rust-toolchain.toml selects.
+      - run: cargo test --workspace --all-features --locked
+
   release:
     name: Create the release
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -53,7 +64,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: refs/tags/${{ env.TAG }}
       # Run in the checkout, so the target goes to the toolchain that

@@ -76,6 +76,13 @@ pub enum LinearizationError {
         /// Physical line containing the invalid header.
         line: usize,
     },
+    /// A line was longer than the reader accepts.
+    LineTooLong {
+        /// The 1-based line number.
+        line: usize,
+        /// The longest accepted line in bytes, without its line ending.
+        limit: usize,
+    },
 }
 
 impl LinearizationError {
@@ -94,6 +101,7 @@ impl LinearizationError {
         match self {
             Self::LineNumberOverflow { last_line } => *last_line,
             Self::InvalidHeader { line }
+            | Self::LineTooLong { line, .. }
             | Self::Io { line, .. }
             | Self::UnterminatedQuotedField { line }
             | Self::TrailingDataAfterQuotedField { line }
@@ -111,6 +119,9 @@ impl fmt::Display for LinearizationError {
                 f,
                 "line {line}: invalid linearization header or column order"
             ),
+            Self::LineTooLong { line, limit } => {
+                write!(f, "line {line}: longer than {limit} bytes")
+            }
             Self::Io { line, message } => {
                 write!(f, "line {line}: I/O error reading input: {message}")
             }
@@ -190,6 +201,10 @@ mod tests {
                     found: "y".into(),
                 },
                 "line 5: field \"n\" is not a valid integer: \"y\"",
+            ),
+            (
+                LinearizationError::LineTooLong { line: 6, limit: 9 },
+                "line 6: longer than 9 bytes",
             ),
         ];
         for (index, (error, text)) in cases.iter().enumerate() {

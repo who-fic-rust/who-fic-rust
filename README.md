@@ -52,7 +52,7 @@ who-fic fake --kind icd11 --count 3 --seed 42
 
 - [Documentation site (GitHub Pages)](https://who-fic-rust.github.io/who-fic-rust/) — crate links, quick start, and published workspace API docs
 - **New here? Start with [TUTORIAL.md](TUTORIAL.md)** — a guided
-  walkthrough of all seven crates, code parsing through the live API
+  walkthrough of the crates, code parsing through the live API
   client.
 - [FAQ.md](FAQ.md) — specific questions ("does this validate a code
   exists?", "is this crate async?", "will a future release break my

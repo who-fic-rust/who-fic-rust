@@ -135,6 +135,18 @@ assert_eq "$crates" "all" "Cargo.toml sets crates=all"
 human_out="$(printf 'README.md\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=human)"
 assert_contains "$human_out" "rust: false" "human output reports rust: false"
 
+# fuzz/ is checked when a crate it builds changes, and only then
+for c in who-fic-icd who-fic-icf who-fic-ichi who-fic-claml who-fic-linearization; do
+  eval "$(printf '%s/src/lib.rs\n' "$c" | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+  assert_eq "$fuzz" "true" "$c sets fuzz=true"
+done
+for c in who-fic who-fic-core who-fic-fake who-fic-cli; do
+  eval "$(printf '%s/src/lib.rs\n' "$c" | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+  assert_eq "$fuzz" "false" "$c sets fuzz=false"
+done
+eval "$(printf 'Cargo.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$fuzz" "true" "Cargo.toml sets fuzz=true"
+
 echo "2. Testing bin/ci-local --list and CARGO_NEXTEST=0 fallback..."
 
 smoke_list="$("$SCRIPT_DIR/ci-local" --smoke --list)"
@@ -176,6 +188,8 @@ chmod +x "$FAKE_BIN/cargo"
 git -C "$DOCS_REPO" init -q -b main
 git -C "$DOCS_REPO" config user.email "ci-test@example.invalid"
 git -C "$DOCS_REPO" config user.name "CI Test"
+# The user's global signing key may be locked or absent.
+git -C "$DOCS_REPO" config commit.gpgsign false
 printf '# Test\n' > "$DOCS_REPO/README.md"
 git -C "$DOCS_REPO" add README.md bin/ci-changes bin/ci-local
 git -C "$DOCS_REPO" commit -q -m "initial"
@@ -219,6 +233,7 @@ done
 git -C "$WORK_REPO" init -q -b main
 git -C "$WORK_REPO" config user.email "ci-test@example.invalid"
 git -C "$WORK_REPO" config user.name "CI Test"
+git -C "$WORK_REPO" config commit.gpgsign false
 git -C "$WORK_REPO" config core.hooksPath .githooks
 
 cp "$ROOT/.githooks/pre-push" "$WORK_REPO/.githooks/pre-push"

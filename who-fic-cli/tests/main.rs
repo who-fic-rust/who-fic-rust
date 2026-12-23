@@ -81,6 +81,40 @@ fn help_and_version_succeed() {
 }
 
 #[test]
+fn errors_describe_themselves_and_chain_sources() {
+    use std::error::Error;
+    use who_fic_cli::CliError;
+    use who_fic_fake::FakeError;
+
+    let fake = CliError::from(FakeError::CountOutOfRange { count: 10_001 });
+    assert_eq!(
+        fake.to_string(),
+        "count 10001 is above the maximum of 10000"
+    );
+    assert!(fake.source().is_some());
+    let io = CliError::from(std::io::Error::other("disk full"));
+    assert_eq!(io.to_string(), "disk full");
+    assert!(io.source().is_some());
+}
+
+/// Writing to a socket that is connected to nothing fails, and not as a
+/// closed pipe.
+#[cfg(unix)]
+#[test]
+fn a_failed_write_is_reported_and_exits_1() {
+    let unconnected = std::os::unix::net::UnixDatagram::unbound().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_who-fic"))
+        .args(["fake", "--seed", "1"])
+        .stdout(Stdio::from(std::os::fd::OwnedFd::from(unconnected)))
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1_i32), "{output:?}");
+    let notice = String::from_utf8(output.stderr).unwrap();
+    assert!(notice.starts_with("who-fic: "), "{notice}");
+}
+
+#[test]
 fn a_closed_pipe_is_success() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_who-fic"))
         .args(["fake", "--count", "10000", "--seed", "1"])

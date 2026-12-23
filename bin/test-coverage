@@ -1,8 +1,21 @@
 #!/bin/sh
 # Line coverage with cargo-llvm-cov (cargo install cargo-llvm-cov).
 # HTML report: target/llvm-cov/html/
+# --check: no HTML; fail when line coverage is below the floor, as CI does.
 set -eu
 IGNORE='/\.cargo/registry/|/rustc/'
+FLOOR=99
 cd "$(dirname "$0")/.."
-cargo llvm-cov --workspace --all-features --ignore-filename-regex "$IGNORE" --html --output-dir target/llvm-cov
-cargo llvm-cov report --ignore-filename-regex "$IGNORE"
+case "${1:-}" in
+  --check)
+    cargo llvm-cov --workspace --all-features --ignore-filename-regex "$IGNORE" --fail-under-lines "$FLOOR"
+    ;;
+  "")
+    cargo llvm-cov --workspace --all-features --ignore-filename-regex "$IGNORE" --html --output-dir target/llvm-cov
+    cargo llvm-cov report --ignore-filename-regex "$IGNORE"
+    ;;
+  *)
+    echo "usage: bin/test-coverage [--check]" >&2
+    exit 2
+    ;;
+esac

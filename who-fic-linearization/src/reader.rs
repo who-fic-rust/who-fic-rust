@@ -7,6 +7,13 @@ use crate::row::{self, Layout, LinearizationRow};
 /// file.
 const BOM: char = '\u{feff}';
 
+/// The longest line accepted, in bytes, without its line ending (LIN-3).
+/// WHO's rows are a few hundred bytes; the limit bounds the memory one line
+/// of untrusted input can take.
+const MAX_LINE_BYTES: usize = 1_048_576;
+/// Bytes read before giving up on a line: the limit plus `\r\n`.
+const LINE_READ_LIMIT: u64 = 1_048_578;
+
 /// Strips a leading UTF-8 byte-order mark, if present.
 fn strip_bom(line: &str) -> &str {
     line.strip_prefix(BOM).unwrap_or(line)
@@ -25,6 +32,12 @@ fn strip_bom(line: &str) -> &str {
 /// validates the 13 common columns and the optional six MMS columns
 /// in order. An invalid header yields [`LinearizationError::InvalidHeader`]
 /// and terminates the stream.
+///
+/// The stream also ends after an I/O error, a line longer than 1 MiB
+/// ([`LinearizationError::LineTooLong`]) and an unterminated quoted field
+/// ([`LinearizationError::UnterminatedQuotedField`]). The last usually means
+/// a field holds a line break, so the following lines are not real rows.
+/// After any other row error, iteration continues with the next line.
 ///
 /// # Examples
 ///
@@ -70,8 +83,12 @@ impl<R: Read> LinearizationReader<R> {
     /// Reads one line (without its trailing `\n`/`\r\n`), advancing
     /// `line_no`. Returns `Ok(None)` at end of input.
     fn read_line(&mut self) -> Result<Option<String>, LinearizationError> {
-        let mut buf = String::new();
-        let result = self.reader.read_line(&mut buf);
+        let mut buf = Vec::new();
+        let result = self
+            .reader
+            .by_ref()
+            .take(LINE_READ_LIMIT)
+            .read_until(b'\n', &mut buf);
         if matches!(result, Ok(0)) {
             return Ok(None);
         }
@@ -86,10 +103,23 @@ impl<R: Read> LinearizationReader<R> {
             line: self.line_no,
             message: source.to_string(),
         })?;
-        while buf.ends_with('\n') || buf.ends_with('\r') {
+        let complete = buf.ends_with(b"\n");
+        let over_limit = !complete && buf.len() > MAX_LINE_BYTES;
+        while buf.ends_with(b"\n") || buf.ends_with(b"\r") {
             buf.pop();
         }
-        Ok(Some(buf))
+        if over_limit || buf.len() > MAX_LINE_BYTES {
+            return Err(LinearizationError::LineTooLong {
+                line: self.line_no,
+                limit: MAX_LINE_BYTES,
+            });
+        }
+        String::from_utf8(buf)
+            .map(Some)
+            .map_err(|_| LinearizationError::Io {
+                line: self.line_no,
+                message: "stream did not contain valid UTF-8".to_string(),
+            })
     }
 }
 
@@ -149,7 +179,11 @@ impl<R: Read> Iterator for LinearizationReader<R> {
                 continue;
             };
             if !line.trim().is_empty() {
-                return Some(row::parse_row(&line, layout, self.line_no));
+                let row = row::parse_row(&line, layout, self.line_no);
+                if matches!(row, Err(LinearizationError::UnterminatedQuotedField { .. })) {
+                    self.done = true;
+                }
+                return Some(row);
             }
         }
     }
@@ -258,6 +292,83 @@ mod tests {
                 matches!(reader.next(), Some(Err(LinearizationError::Io { line, .. })) if line == expected)
             );
             assert!(reader.next().is_none());
+        }
+    }
+
+    #[test]
+    fn line_length_is_limited() {
+        let title = |len: usize| "t".repeat(len - "uri\turi\tb110\t\t".len());
+        for ending in ["", "\n", "\r\n"] {
+            let row = format!("uri\turi\tb110\t\t{}", title(MAX_LINE_BYTES));
+            let input = format!("{ICF_HEADER}{row}{ending}");
+            let rows: Vec<_> = LinearizationReader::from_str(&input).collect();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].as_ref().unwrap().code(), Some("b110"));
+
+            let input = format!("{ICF_HEADER}{row}t{ending}\nuri\turi\tb110\n");
+            let rows: Vec<_> = LinearizationReader::from_str(&input).collect();
+            assert_eq!(
+                rows,
+                [Err(LinearizationError::LineTooLong {
+                    line: 2,
+                    limit: MAX_LINE_BYTES
+                })]
+            );
+        }
+        // Carriage returns inside an overlong line do not make it fit.
+        let row = format!("uri\turi\tb110\t\t{}\r\rmore\n", title(MAX_LINE_BYTES));
+        let mut reader = LinearizationReader::from_str(&format!("{ICF_HEADER}{row}"));
+        assert!(matches!(
+            reader.next(),
+            Some(Err(LinearizationError::LineTooLong { line: 2, .. }))
+        ));
+        assert!(reader.next().is_none());
+    }
+
+    #[test]
+    fn an_endless_line_is_not_buffered() {
+        let header = Cursor::new(ICF_HEADER.as_bytes().to_vec());
+        let mut reader = LinearizationReader::from_reader(header.chain(std::io::repeat(b'x')));
+        assert!(matches!(
+            reader.next(),
+            Some(Err(LinearizationError::LineTooLong { line: 2, .. }))
+        ));
+        assert!(reader.next().is_none());
+    }
+
+    #[test]
+    fn a_line_break_in_a_quoted_field_ends_the_stream() {
+        let input =
+            format!("{ICF_HEADER}uri\turi\tb110\t\t\"Example\ntitle\"\tcategory\nuri\turi\tb114\n");
+        let rows: Vec<_> = LinearizationReader::from_str(&input).collect();
+        assert_eq!(
+            rows,
+            [Err(LinearizationError::UnterminatedQuotedField { line: 2 })]
+        );
+    }
+
+    #[test]
+    fn other_row_errors_do_not_end_the_stream() {
+        let input = format!("{ICF_HEADER}uri\turi\tb110\t\t\"a\"b\nuri\turi\tb114\n");
+        let rows: Vec<_> = LinearizationReader::from_str(&input).collect();
+        assert_eq!(rows.len(), 2);
+        assert!(rows[0].is_err());
+        assert_eq!(rows[1].as_ref().unwrap().code(), Some("b114"));
+    }
+
+    #[test]
+    fn line_endings_are_not_part_of_the_last_field() {
+        for ending in ["\n", "\r\n"] {
+            let input = format!(
+                "{ICF_HEADER}uri\turi\tb110\t\tExample{ending}uri\turi\tb114\t\tTitle\tcategory\t1\tFalse\tTrue\t07{ending}"
+            );
+            let rows: Vec<_> = LinearizationReader::from_str(&input)
+                .map(Result::unwrap)
+                .collect();
+            assert_eq!(rows[0].title(), "Example");
+            assert_eq!(rows[0].primary_location(), None);
+            assert_eq!(rows[1].primary_location(), Some(true));
+            assert_eq!(rows[1].chapter_no(), Some("07"));
         }
     }
 

@@ -1,7 +1,7 @@
 //! [`IcdApiClient`] and its [`IcdApiClientBuilder`].
 
 use crate::error::IcdApiError;
-use crate::types::{CodeInfo, Entity, Icd10Entity, SearchResults};
+use crate::types::{CodeInfo, Entity, Icd10Entity, Residual, SearchResults};
 use serde::Deserialize;
 use std::fmt;
 use std::time::{Duration, Instant};
@@ -20,6 +20,11 @@ const API_VERSION: &str = "v2";
 /// How long before a cached token's reported expiry this client refetches
 /// it, to avoid racing a request against the token expiring mid-flight.
 const TOKEN_SAFETY_MARGIN: Duration = Duration::from_secs(60);
+/// The default limit on opening a connection (API-2).
+const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// The default limit on a whole request, from connecting to the last byte of
+/// the response body (API-2).
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The instant a token fetched at `now` with a lifetime of `expires_in_secs` should be
 /// refetched: its lifetime minus [`TOKEN_SAFETY_MARGIN`].
@@ -73,6 +78,9 @@ fn token_expiry(now: Instant, expires_in_secs: u64) -> Result<Instant, IcdApiErr
 /// ```
 pub struct IcdApiClient {
     http: reqwest::Client,
+    /// Used only for the token request. Never follows a redirect, unless the
+    /// caller supplied the client (API-3).
+    token_http: reqwest::Client,
     api_base_url: String,
     language: String,
     oauth: Option<OAuth>,
@@ -141,6 +149,8 @@ impl IcdApiClient {
             language: DEFAULT_LANGUAGE.to_string(),
             api_base_url: api_base_url.into(),
             http_client: None,
+            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
+            timeout: DEFAULT_TIMEOUT,
         }
     }
 
@@ -166,6 +176,8 @@ impl IcdApiClient {
             language: DEFAULT_LANGUAGE.to_string(),
             api_base_url: DEFAULT_API_BASE_URL.to_string(),
             http_client: None,
+            connect_timeout: DEFAULT_CONNECT_TIMEOUT,
+            timeout: DEFAULT_TIMEOUT,
         }
     }
 
@@ -179,7 +191,7 @@ impl IcdApiClient {
         let url = format!(
             "{}/icd/entity/{}",
             self.api_base_url,
-            percent_encode_path_segment(foundation_id)
+            percent_encode_path_segment(foundation_id)?
         );
         self.get_json(&url).await
     }
@@ -206,9 +218,33 @@ impl IcdApiClient {
         let url = format!(
             "{}/icd/release/11/{}/{}/{}",
             self.api_base_url,
-            percent_encode_path_segment(release_id),
-            percent_encode_path_segment(linearization),
-            percent_encode_path_segment(id)
+            percent_encode_path_segment(release_id)?,
+            percent_encode_path_segment(linearization)?,
+            percent_encode_path_segment(id)?
+        );
+        self.get_json(&url).await
+    }
+
+    /// Fetches a residual ("other specified" or "unspecified") ICD-11
+    /// linearization entity (`GET
+    /// /icd/release/11/{releaseId}/{linearizationname}/{id}/{residual}`).
+    ///
+    /// `id` is the numeric ID of the parent entity: WHO gives a residual
+    /// category its parent's ID with `/other` or `/unspecified` appended.
+    pub async fn linearization_residual_entity(
+        &self,
+        release_id: &str,
+        linearization: &str,
+        id: &str,
+        residual: Residual,
+    ) -> Result<Entity, IcdApiError> {
+        let url = format!(
+            "{}/icd/release/11/{}/{}/{}/{}",
+            self.api_base_url,
+            percent_encode_path_segment(release_id)?,
+            percent_encode_path_segment(linearization)?,
+            percent_encode_path_segment(id)?,
+            residual.as_str()
         );
         self.get_json(&url).await
     }
@@ -224,8 +260,8 @@ impl IcdApiClient {
         let url = format!(
             "{}/icd/release/11/{}/{}/search?q={}",
             self.api_base_url,
-            percent_encode_path_segment(release_id),
-            percent_encode_path_segment(linearization),
+            percent_encode_path_segment(release_id)?,
+            percent_encode_path_segment(linearization)?,
             percent_encode_query_value(query)
         );
         self.get_json(&url).await
@@ -247,9 +283,9 @@ impl IcdApiClient {
         let url = format!(
             "{}/icd/release/11/{}/{}/codeinfo/{}",
             self.api_base_url,
-            percent_encode_path_segment(release_id),
-            percent_encode_path_segment(linearization),
-            percent_encode_path_segment(code)
+            percent_encode_path_segment(release_id)?,
+            percent_encode_path_segment(linearization)?,
+            percent_encode_path_segment(code)?
         );
         self.get_json(&url).await
     }
@@ -293,8 +329,8 @@ impl IcdApiClient {
         let url = format!(
             "{}/icd/release/10/{}/{}",
             self.api_base_url,
-            percent_encode_path_segment(release_id),
-            percent_encode_path_segment(code)
+            percent_encode_path_segment(release_id)?,
+            percent_encode_path_segment(code)?
         );
         self.get_json(&url).await
     }
@@ -312,18 +348,24 @@ impl IcdApiClient {
 
     /// Performs a `GET` against `url`, decoding a
     /// successful response as `T`.
+    ///
+    /// In hosted mode a 401 discards the token that was sent and retries once
+    /// with a fresh one (API-4). A second 401 is returned to the caller.
     async fn get_json<T: serde::de::DeserializeOwned>(&self, url: &str) -> Result<T, IcdApiError> {
-        let mut request = self.http.get(url);
-        if let Some(oauth) = &self.oauth {
-            request = request.bearer_auth(oauth.access_token(&self.http).await?);
-        }
-        let response = request
-            .header(reqwest::header::ACCEPT, "application/json")
-            .header("API-Version", API_VERSION)
-            .header("Accept-Language", &self.language)
-            .send()
-            .await
-            .map_err(IcdApiError::Http)?;
+        let response = match &self.oauth {
+            None => self.send(url, None).await?,
+            Some(oauth) => {
+                let token = oauth.access_token(&self.token_http).await?;
+                let response = self.send(url, Some(&token)).await?;
+                if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+                    oauth.discard(&token).await;
+                    let token = oauth.access_token(&self.token_http).await?;
+                    self.send(url, Some(&token)).await?
+                } else {
+                    response
+                }
+            }
+        };
 
         let status = response.status();
         let body = read_body(response, API_LIMIT).await?;
@@ -334,6 +376,21 @@ impl IcdApiClient {
             });
         }
         serde_json::from_slice(&body).map_err(IcdApiError::Decode)
+    }
+
+    /// Sends one API request with the headers WHO requires.
+    async fn send(&self, url: &str, token: Option<&str>) -> Result<reqwest::Response, IcdApiError> {
+        let mut request = self.http.get(url);
+        if let Some(token) = token {
+            request = request.bearer_auth(token);
+        }
+        request
+            .header(reqwest::header::ACCEPT, "application/json")
+            .header("API-Version", API_VERSION)
+            .header("Accept-Language", &self.language)
+            .send()
+            .await
+            .map_err(IcdApiError::Http)
     }
 }
 
@@ -388,7 +445,21 @@ impl OAuth {
         Ok(access_token)
     }
 
-    /// Fetches a fresh access token from the token endpoint.
+    /// Drops the cached token if it is still `rejected`. When another task has
+    /// already replaced it, the replacement is kept, so concurrent rejections
+    /// of one token cause one refresh.
+    async fn discard(&self, rejected: &str) {
+        let mut guard = self.token.lock().await;
+        if guard
+            .as_ref()
+            .is_some_and(|cached| cached.access_token == rejected)
+        {
+            *guard = None;
+        }
+    }
+
+    /// Fetches a fresh access token from the token endpoint. A redirect is a
+    /// non-2xx status here, so it fails without being followed.
     async fn fetch_token(&self, http: &reqwest::Client) -> Result<TokenResponse, IcdApiError> {
         let body = form_urlencode(&[
             ("grant_type", "client_credentials"),
@@ -439,6 +510,8 @@ pub struct IcdApiClientBuilder {
     language: String,
     api_base_url: String,
     http_client: Option<reqwest::Client>,
+    connect_timeout: Duration,
+    timeout: Duration,
 }
 
 impl fmt::Debug for IcdApiClientBuilder {
@@ -447,6 +520,8 @@ impl fmt::Debug for IcdApiClientBuilder {
             .field("api_base_url", &self.api_base_url)
             .field("language", &self.language)
             .field("has_http_client", &self.http_client.is_some())
+            .field("connect_timeout", &self.connect_timeout)
+            .field("timeout", &self.timeout)
             .field("oauth", &self.oauth)
             .finish()
     }
@@ -504,6 +579,15 @@ impl IcdApiClientBuilder {
     /// pool, configure a proxy, or set custom TLS options) instead of
     /// letting [`IcdApiClientBuilder::build`] construct a default one.
     ///
+    /// The supplied client keeps its own settings, for API and token requests
+    /// alike: [`IcdApiClientBuilder::connect_timeout`] and
+    /// [`IcdApiClientBuilder::timeout`] have no effect on it, and a
+    /// `reqwest::Client` has no overall timeout unless you set one. It also
+    /// keeps its redirect policy. For hosted access, set
+    /// `redirect(reqwest::redirect::Policy::none())`, because a redirect
+    /// followed from the token endpoint can send the client secret to another
+    /// host.
+    ///
     /// ```
     /// use who_fic_icd_api::IcdApiClient;
     ///
@@ -517,7 +601,48 @@ impl IcdApiClientBuilder {
         self
     }
 
+    /// Limits how long opening a connection may take. Defaults to 10 seconds.
+    /// Applies to API and token requests. Ignored when
+    /// [`IcdApiClientBuilder::http_client`] supplies the client.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use who_fic_icd_api::IcdApiClient;
+    ///
+    /// let client = IcdApiClient::builder("id", "secret")
+    ///     .connect_timeout(Duration::from_secs(3))
+    ///     .build();
+    /// ```
+    pub fn connect_timeout(mut self, connect_timeout: Duration) -> Self {
+        self.connect_timeout = connect_timeout;
+        self
+    }
+
+    /// Limits how long one HTTP request may take in total, from connecting to
+    /// the end of the response body. Defaults to 60 seconds. Applies to each
+    /// API request and each token request separately. Ignored when
+    /// [`IcdApiClientBuilder::http_client`] supplies the client.
+    ///
+    /// ```
+    /// use std::time::Duration;
+    /// use who_fic_icd_api::IcdApiClient;
+    ///
+    /// let client = IcdApiClient::local("http://localhost:8080")
+    ///     .timeout(Duration::from_secs(5))
+    ///     .build();
+    /// ```
+    pub fn timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = timeout;
+        self
+    }
+
     /// Builds the [`IcdApiClient`].
+    ///
+    /// # Panics
+    ///
+    /// Like [`reqwest::Client::new`], when the TLS backend cannot be
+    /// initialized. A client supplied through
+    /// [`IcdApiClientBuilder::http_client`] avoids this.
     ///
     /// ```
     /// use who_fic_icd_api::IcdApiClient;
@@ -525,21 +650,42 @@ impl IcdApiClientBuilder {
     /// let client = IcdApiClient::builder("id", "secret").build();
     /// ```
     pub fn build(self) -> IcdApiClient {
-        let http = self.http_client.unwrap_or_else(|| {
-            // Install the aws-lc-rs provider, whose default key-exchange
-            // groups put the post-quantum hybrid X25519MLKEM768 first. This
-            // matters only when another dependency links a second provider;
-            // an Err only means a process-wide provider is already installed.
-            let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-            reqwest::Client::default()
-        });
+        let (http, token_http) = match self.http_client {
+            Some(client) => (client.clone(), client),
+            None => {
+                // Install the aws-lc-rs provider, whose default key-exchange
+                // groups put the post-quantum hybrid X25519MLKEM768 first. This
+                // matters only when another dependency links a second provider;
+                // an Err only means a process-wide provider is already installed.
+                let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+                let builder = || {
+                    reqwest::Client::builder()
+                        .connect_timeout(self.connect_timeout)
+                        .timeout(self.timeout)
+                };
+                (
+                    default_client(builder()),
+                    default_client(builder().redirect(reqwest::redirect::Policy::none())),
+                )
+            }
+        };
         IcdApiClient {
             http,
+            token_http,
             oauth: self.oauth,
             api_base_url: trim_trailing_slash(self.api_base_url),
             language: self.language,
         }
     }
+}
+
+/// Builds a client from this crate's own settings.
+///
+/// Timeouts and a redirect policy cannot make `build` fail; only TLS setup
+/// can. `reqwest::Client::default` panics on that same failure, so the
+/// fallback never yields a working client without these settings.
+fn default_client(builder: reqwest::ClientBuilder) -> reqwest::Client {
+    builder.build().unwrap_or_default()
 }
 
 fn trim_trailing_slash(mut s: String) -> String {
@@ -558,8 +704,14 @@ fn trim_trailing_slash(mut s: String) -> String {
 /// `query`/`form` features this crate does not enable) — the encoding rules
 /// are small and fixed, so a hand-written encoder is the same tradeoff this
 /// workspace already makes for code-parsing grammars.
-fn percent_encode_path_segment(input: &str) -> String {
-    percent_encode(input)
+///
+/// Rejects an empty, `.` or `..` segment (API-5): URL parsing resolves dot
+/// segments, even percent-encoded ones, which would change the endpoint.
+fn percent_encode_path_segment(input: &str) -> Result<String, IcdApiError> {
+    if matches!(input, "" | "." | "..") {
+        return Err(IcdApiError::InvalidPathSegment);
+    }
+    Ok(percent_encode(input))
 }
 
 /// Percent-encodes a URL query *value* (same rule as a path segment for

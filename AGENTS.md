@@ -82,6 +82,8 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets # cargo install cargo-hack if missing
 cargo hack check -p who-fic --each-feature --all-targets
 cargo hack check -p who-fic-core --feature-powerset --all-targets
+bin/test-coverage --check                            # at least 99% of lines; cargo install cargo-llvm-cov if missing
+cargo check --manifest-path fuzz/Cargo.toml --locked
 cargo audit                                          # cargo install cargo-audit if missing
 cargo deny check                                     # cargo install cargo-deny if missing
 ```
@@ -168,7 +170,7 @@ who-fic-rust/ (virtual workspace)
 - `make test-benchmarks` (`bin/test-benchmarks`): criterion benches in
   `who-fic/benches/parse.rs`.
 - `make test-coverage` (`bin/test-coverage`): `cargo-llvm-cov`, HTML in
-  `target/llvm-cov/html/`.
+  `target/llvm-cov/html/`. `--check` applies the CI floor of 99% of lines.
 - `cargo mutants` (`.cargo/mutants.toml`): mutation testing across workspace
   crates.
 - `make ci-minimum-supported-rust-version`: check and test on Rust N-2

@@ -24,6 +24,7 @@ This specification defines the fast local verification loop, change classificati
 POSIX `sh` script supporting `--stdin`, `--base REF`, working-tree + untracked discovery, and `--format=env|human`.
 
 - Reads `cargo metadata --no-deps --format-version=1` (with an exact static dependency-map fallback across all 10 workspace crates: `who-fic`, `who-fic-core`, `who-fic-cli`, `who-fic-fake`, `who-fic-claml`, `who-fic-icd`, `who-fic-icd-api`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, plus `fuzz/`).
+- Sets `fuzz=true` for a change in `fuzz/`, in a crate that `fuzz/` builds (`who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-claml`, `who-fic-linearization`), or in a file that affects every crate.
 - Outputs `rust`, `crates` (`all`, `-p <crate>...` reverse-dependent closure, or empty), `fuzz`, `docs`, `scripts`, and `ci`.
 - A failed `git` command (for example a base ref that does not resolve) exits 2; it is never read as "no changes". Renames are listed as a removal and an addition, so both sides are scoped.
 - Docs-only changes (`*.md`, `spec/`, `specs/`, `docs/`, `AGENTS/`, `skills/`, `LICENSES/`, `LICENSE*`, `llms.txt`, `llms.json`) set `rust=false` and trigger zero Cargo invocations.
@@ -62,7 +63,7 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
 
 ### Self-tests (`bin/test-ci-local`)
 
-Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, rejection of an unknown base ref, scoping of renames, the hook's range fallback, and 4-mirror `.githooks/pre-push` stamp deduplication in an isolated multi-pushurl temp repository.
+Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, crates that `fuzz/` builds, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, rejection of an unknown base ref, scoping of renames, the hook's range fallback, and 4-mirror `.githooks/pre-push` stamp deduplication in an isolated multi-pushurl temp repository. The temporary repositories turn off commit signing, so a locked signing key cannot fail the tests.
 
 ## Measured before/after timings
 
@@ -97,8 +98,9 @@ Items intentionally deferred from `--smoke` (default local loop) to `--fast`, `-
 | All-features / no-default-features / default integration + doctests | Deferred | Deferred | Yes | Yes | `test` matrix job |
 | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps` | Deferred | Deferred | Yes | Yes | `doc` + `pages.yml` |
 | `cargo hack` feature checks | Deferred | Deferred | Deferred | Yes (if installed) | `feature-powerset` job |
-| `cargo deny check` + `cargo audit --deny warnings` | Deferred | Deferred | Deferred | Yes (`--no-fetch` if DB present) | `deny` + `audit` jobs |
-| `fuzz/` check & Criterion bench `--test` | Deferred | Fuzz on `fuzz=true` | Deferred | Yes | `fuzz/` on nightly (`cargo-fuzz`) |
+| `cargo deny check` + `cargo audit --deny warnings` | Deferred | Deferred | Deferred | Yes (`--no-fetch` if DB present) | `deny` + `audit` jobs, and weekly in `scheduled.yml` |
+| `fuzz/` check & Criterion bench `--test` | Deferred | Fuzz on `fuzz=true` | Deferred | Yes | `fuzz` job checks `fuzz/`; `scheduled.yml` runs each target for two minutes a week; no bench |
+| Line coverage of at least 99% (`bin/test-coverage --check`) | Deferred | Deferred | Deferred | Manual | `coverage` job |
 | `cargo +1.98 check --workspace --all-targets --all-features --locked` (MSRV) | Deferred | Deferred | Deferred | Manual (`make ci-minimum-supported-rust-version`) | `msrv` job |
 | `cargo semver-checks check-release --workspace --all-features` | Deferred | Deferred | Deferred | Manual | `semver` job (PRs) |
 | GitHub Pages build/deploy (`.github/workflows/pages.yml`) | Deferred | Deferred | Deferred | Deferred | `pages` workflow on `main` |

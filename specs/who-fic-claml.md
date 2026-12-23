@@ -20,9 +20,11 @@ Root element `<ClaML version="...">`, containing (among other
 housekeeping elements this crate does not need to model in detail —
 `Title`, `Identifier`, `ClassKinds`, `RubricKinds`) a flat list of `Class`
 elements — the hierarchy is expressed by reference, not by XML nesting.
-(The parser accepts any root element name and does not model the
-`version` attribute; an empty or self-closing root yields an empty
-document, not an error.) Only XML whitespace, comments and processing
+The root's local name must be `ClaML`, in any namespace; another root is
+`UnexpectedRoot`, so an HTML page saved by mistake does not read as an empty
+classification. Input without a root, including empty input, is
+`UnexpectedEof`. The `version` attribute is not modeled. A `ClaML` root
+that is empty or self-closing yields an empty document. Only XML whitespace, comments and processing
 instructions may follow the root. Reject extra roots, non-whitespace text
 outside the root, and malformed trailers. An XML declaration and doctype
 may precede the root.
@@ -94,10 +96,15 @@ may precede the root.
   absent — WHO's exports are English-only in practice), `text() -> &str`.
   ClaML labels can contain simple inline markup in real files (e.g. `<Para>`
   paragraphs, cross-reference elements); this crate extracts the
-  concatenated text content (trimmed; unknown named entities are passed
+  text content (trimmed; blocks separated as described below; unknown named entities are passed
   through verbatim as `&name;`; line endings read as `\n`, per XML 1.0
   §2.11) and does not preserve markup structure —
   a deliberate, documented simplification.
+  Text on either side of a block element's tag is separated by one space,
+  unless white space is already there. The blocks are `Para`, `Fragment`,
+  `List`, `ListItem`, `Table`, `Caption`, `THead`, `TBody`, `TFoot`, `Row`
+  and `Cell`, by local name. Every other element, such as `Reference` or
+  `Term`, is inline and adds nothing.
 - `ModifierClass` / `Modifier` — both expose `code()` and `rubrics()`.
   `ModifierClass::modifier() -> Option<&str>` returns the link.
   `ModifierClass::modifiers() -> &[Modifier]` retains nested entries.
@@ -105,7 +112,8 @@ may precede the root.
   Display`; no `PartialEq`, since `quick_xml::Error` has none) — variants
   `Xml { source, position }`, `MissingAttribute { element, attribute,
   position }`, `UnexpectedEof { element, position }`,
-  `OutsideRoot { position }` and `DepthOverflow { position }`; positions are byte
+  `OutsideRoot { position }`, `UnexpectedRoot { position }` and
+  `DepthOverflow { position }`; positions are byte
   offsets from the underlying XML parser, and `Error::source` exposes the
   wrapped `quick_xml::Error`. Note this makes `quick-xml` a
   *semver-public* dependency: bumping its major version is a breaking
@@ -115,6 +123,13 @@ Skipped elements and flattened labels/titles count nested open elements
 as `u32` starting at zero (RCA-DECL-1). Counts are exact and required.
 Increment overflow returns `DepthOverflow`. An end tag at zero closes
 the outer element. No fallback or rounding applies.
+
+## Untrusted input
+
+The crate sets no size limit. `from_reader` holds the whole input in memory,
+and the document takes memory in proportion to it. Its rustdoc shows how to
+limit input with `std::io::Read::take`. A document cut inside the root element
+is an error, never a shorter document.
 
 ## Implementation note
 
@@ -141,5 +156,7 @@ export. Cover: a class with a preferred rubric and an inclusion rubric,
 a class with multiple `SubClass` entries, a class with more than one
 `SuperClass`, `SuperClass`/`SubClass` in start/end-tag pair form, a
 `ModifierClass`/`Modifier` pair, malformed XML (unclosed tag), a `Class`
-missing its `code` attribute. All tests are inline unit tests in
+missing its `code` attribute, a root other than `ClaML`, input without a root,
+block and inline elements in labels, and the text and source of every error.
+All tests are inline unit tests in
 `src/lib.rs` and `src/parse.rs` (no `tests/` directory; this crate has no property tests).

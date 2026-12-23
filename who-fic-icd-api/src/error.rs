@@ -22,7 +22,8 @@ use std::fmt;
 pub enum IcdApiError {
     /// Fetching or refreshing the OAuth2 access token failed — a transport
     /// error talking to the token endpoint, a non-2xx response from it, or
-    /// a token response body that didn't parse as expected. The message
+    /// a token response body that didn't parse as expected. A redirect from
+    /// the token endpoint counts as a non-2xx response. The message
     /// describes what went wrong.
     Auth(String),
     /// A transport-level error (connection, TLS, timeout, ...) from
@@ -46,6 +47,9 @@ pub enum IcdApiError {
     },
     /// The response buffer could not be allocated.
     ResponseAllocation,
+    /// A release, linearization, ID or code argument was empty, `.` or `..`,
+    /// which would address a different endpoint. No request was sent.
+    InvalidPathSegment,
 }
 
 impl IcdApiError {
@@ -90,6 +94,9 @@ impl fmt::Display for IcdApiError {
             ),
             Self::ResponseTooLarge { limit } => write!(f, "response exceeds {limit} bytes"),
             Self::ResponseAllocation => f.write_str("cannot allocate response buffer"),
+            Self::InvalidPathSegment => {
+                f.write_str("a path argument must not be empty, \".\" or \"..\"")
+            }
         }
     }
 }
@@ -147,5 +154,13 @@ mod tests {
         assert_eq!(format!("{alloc:?}"), alloc.to_string());
         assert_eq!(alloc.status(), None);
         assert!(alloc.source().is_none());
+
+        let segment = IcdApiError::InvalidPathSegment;
+        assert_eq!(
+            segment.to_string(),
+            "a path argument must not be empty, \".\" or \"..\""
+        );
+        assert_eq!(segment.status(), None);
+        assert!(segment.source().is_none());
     }
 }

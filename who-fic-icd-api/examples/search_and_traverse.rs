@@ -83,7 +83,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     for hit in &results.destination_entities {
         println!(
             "  {} — {}",
-            hit.chapter.as_deref().unwrap_or("?"),
+            hit.the_code.as_deref().unwrap_or("(no code)"),
             hit.title.as_deref().unwrap_or("(no title)")
         );
     }

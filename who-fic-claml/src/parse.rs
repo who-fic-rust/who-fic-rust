@@ -16,7 +16,14 @@ pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
     loop {
         let position = reader.buffer_position();
         match read_event(&mut reader)? {
-            Event::Eof => return Ok(doc.unwrap_or_else(ClamlDocument::default)),
+            Event::Eof => {
+                return doc.ok_or_else(|| ClamlError::unexpected_eof("ClaML", position));
+            }
+            Event::Start(e) | Event::Empty(e)
+                if doc.is_none() && e.local_name().as_ref() != "ClaML" =>
+            {
+                return Err(ClamlError::UnexpectedRoot { position });
+            }
             Event::Start(_) if doc.is_none() => doc = Some(parse_root_children(&mut reader)?),
             Event::Empty(_) if doc.is_none() => doc = Some(ClamlDocument::default()),
             Event::Decl(_) | Event::DocType(_) if doc.is_none() => {}
@@ -122,27 +129,70 @@ fn skip_element(reader: &mut Reader<&[u8]>) -> Result<(), ClamlError> {
 /// just consumed, concatenating all text found anywhere within (including
 /// inside nested markup, which is otherwise discarded) into a single
 /// string. Used for `Title` and `Label`.
+/// Whether an element of ClaML 2.0 label content is a block. Its text is
+/// separated from the text around it; other elements are inline.
+fn is_block(local_name: &str) -> bool {
+    matches!(
+        local_name,
+        "Para"
+            | "Fragment"
+            | "List"
+            | "ListItem"
+            | "Table"
+            | "Caption"
+            | "THead"
+            | "TBody"
+            | "TFoot"
+            | "Row"
+            | "Cell"
+    )
+}
+
+/// Appends `piece`, after one space when a block boundary lies between it and
+/// the text so far and neither side already has white space there.
+fn append_text(text: &mut String, piece: &str, at_boundary: &mut bool) {
+    const SPACE: [char; 4] = [' ', '\t', '\n', '\r'];
+    if piece.is_empty() {
+        return;
+    }
+    if *at_boundary && !text.is_empty() && !text.ends_with(SPACE) && !piece.starts_with(SPACE) {
+        text.push(' ');
+    }
+    *at_boundary = false;
+    text.push_str(piece);
+}
+
 fn read_flattened_text(
     reader: &mut Reader<&[u8]>,
     element: &'static str,
 ) -> Result<String, ClamlError> {
     let mut text = String::new();
     let mut depth = 0u32;
+    let mut at_boundary = false;
     loop {
         let position = reader.buffer_position();
         match read_event(reader)? {
-            Event::Start(_) => depth = increment_depth(depth, position)?,
-            Event::End(_) => {
+            Event::Start(e) => {
+                depth = increment_depth(depth, position)?;
+                at_boundary |= is_block(e.local_name().as_ref());
+            }
+            Event::Empty(e) => at_boundary |= is_block(e.local_name().as_ref()),
+            Event::End(e) => {
                 let Some(inner) = depth.checked_sub(1) else {
                     break;
                 };
                 depth = inner;
+                at_boundary |= is_block(e.local_name().as_ref());
             }
             // XML 1.0 §2.11: `\r\n` and a lone `\r` read as `\n`. A `&#13;`
             // reference arrives as `GeneralRef` and stays a carriage return.
-            Event::Text(t) => text.push_str(&t.xml10_content()),
-            Event::CData(t) => text.push_str(&t.xml10_content()),
-            Event::GeneralRef(r) => append_general_ref(&mut text, &r, reader)?,
+            Event::Text(t) => append_text(&mut text, &t.xml10_content(), &mut at_boundary),
+            Event::CData(t) => append_text(&mut text, &t.xml10_content(), &mut at_boundary),
+            Event::GeneralRef(r) => {
+                let mut piece = String::new();
+                append_general_ref(&mut piece, &r, reader)?;
+                append_text(&mut text, &piece, &mut at_boundary);
+            }
             Event::Eof => {
                 return Err(ClamlError::unexpected_eof(
                     element,
@@ -447,8 +497,7 @@ mod tests {
     }
 
     #[test]
-    fn empty_input_and_self_closing_root_are_empty_documents() {
-        assert_eq!(parse("").unwrap(), ClamlDocument::default());
+    fn self_closing_root_is_an_empty_document() {
         assert_eq!(parse("<ClaML/>").unwrap(), ClamlDocument::default());
         assert_eq!(
             parse("<?xml version=\"1.0\"?><!-- c --><ClaML/>").unwrap(),
@@ -457,8 +506,86 @@ mod tests {
     }
 
     #[test]
+    fn input_without_a_root_is_an_error() {
+        for xml in ["", " \n", "<?xml version=\"1.0\"?><!-- only a comment -->"] {
+            eof_in(xml, "ClaML");
+        }
+    }
+
+    #[test]
+    fn root_must_be_claml_in_any_namespace() {
+        for xml in [
+            "<html><body/></html>",
+            "<html/>",
+            "<!DOCTYPE html><html></html>",
+            "<claml/>",
+            "<ClaML2/>",
+        ] {
+            assert!(
+                matches!(parse(xml), Err(ClamlError::UnexpectedRoot { .. })),
+                "{xml}"
+            );
+        }
+        let doc = parse("<c:ClaML xmlns:c=\"urn:example\"><c:Class code=\"A\"/></c:ClaML>");
+        assert_eq!(doc.unwrap().classes().len(), 1);
+        assert!(parse("<x:ClaML xmlns:x=\"urn:example\"/>").is_ok());
+        assert!(matches!(
+            parse("<!-- c --><html/>"),
+            Err(ClamlError::UnexpectedRoot { position: 10 })
+        ));
+    }
+
+    #[test]
+    fn block_elements_separate_text_and_inline_elements_do_not() {
+        for (label, expected) in [
+            ("<Para>one</Para><Para>two</Para>", "one two"),
+            ("lead<Para>one</Para>tail", "lead one tail"),
+            ("<Para>one </Para><Para>two</Para>", "one two"),
+            ("<Para>one</Para>\n<Para>two</Para>", "one\ntwo"),
+            ("<Para>one</Para><Para></Para><Para>two</Para>", "one two"),
+            ("one<Para/>two", "one two"),
+            ("<Para/>one<Para/>", "one"),
+            (
+                "<Para>one</Para><Para>&amp;</Para><Para><![CDATA[two]]></Para>",
+                "one & two",
+            ),
+            ("<c:Para>one</c:Para><c:Para>two</c:Para>", "one two"),
+            (
+                "<List><ListItem>one</ListItem><ListItem>two</ListItem></List>",
+                "one two",
+            ),
+            (
+                "<Fragment type=\"list\">one</Fragment><Fragment type=\"list\">two</Fragment>",
+                "one two",
+            ),
+            (
+                "<Table><Caption>c</Caption><THead><Row><Cell>h</Cell></Row></THead>\
+                 <TBody><Row><Cell>1</Cell><Cell>2</Cell></Row></TBody>\
+                 <TFoot><Row><Cell>f</Cell></Row></TFoot></Table>",
+                "c h 1 2 f",
+            ),
+            ("H<Term class=\"sub\">2</Term>O", "H2O"),
+            ("see (<Reference>A00</Reference>)", "see (A00)"),
+        ] {
+            let xml = format!(
+                "<ClaML><Class code=\"A\"><Rubric kind=\"preferred\"><Label>{label}</Label></Rubric></Class></ClaML>"
+            );
+            let doc = parse(&xml).unwrap();
+            assert_eq!(
+                doc.classes()[0].preferred_label("en"),
+                Some(expected),
+                "{label}"
+            );
+        }
+    }
+
+    #[test]
     fn rejects_content_outside_the_root() {
         for xml in [
+            "<ClaML></ClaML><ClaML/>",
+            "<ClaML/><ClaML></ClaML>",
+            "<ClaML/><!DOCTYPE ClaML>",
+            "<ClaML/><?xml version=\"1.0\"?>",
             "<ClaML/><Other/>",
             "<ClaML></ClaML>text",
             "<ClaML/>&amp;",
@@ -572,6 +699,17 @@ mod tests {
         assert_eq!(labels[0].lang(), "fr");
         assert_eq!(labels[0].text(), "");
         assert_eq!(doc.modifier_classes()[1].modifiers()[0].rubrics().len(), 0);
+        assert_eq!(doc.modifier_classes()[1].rubrics()[0].kind(), "r");
+    }
+
+    #[test]
+    fn self_closing_rubrics_and_other_elements_are_told_apart() {
+        let xml = "<ClaML><Class code=\"A\"><Rubric kind=\"r\"><Other/><Label/></Rubric></Class>\
+            <Modifier code=\"M\"><Other/><Rubric kind=\"r\"/></Modifier></ClaML>";
+        let doc = parse(xml).unwrap();
+        assert_eq!(doc.classes()[0].rubrics()[0].labels().len(), 1);
+        assert_eq!(doc.modifiers()[0].rubrics().len(), 1);
+        assert_eq!(doc.modifiers()[0].rubrics()[0].kind(), "r");
     }
 
     #[test]

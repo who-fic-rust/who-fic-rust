@@ -27,10 +27,14 @@ while IFS= read -r manifest; do
   [[ "$(cd "${root}" && cargo locate-project --workspace --message-format plain)" == "$(cd "${root}" && pwd)/Cargo.toml" ]] && roots+=("${root}")
 done < <(find . \( -name target -o -name node_modules -o -name .git \) -prune -o -name Cargo.toml -print | sort)
 
+# Captured first: with pipefail, `grep -q` closing the pipe early would make an
+# installed toolchain look missing.
+installed="$(rustup toolchain list)"
+
 failed=0
 for toolchain in "${msrv}" "${n1}"; do
   label="N-2"; [[ "${toolchain}" == "${n1}" ]] && label="N-1"
-  if ! rustup toolchain list | grep -q "^${toolchain}\b"; then
+  if ! grep -q "^${toolchain}\b" <<<"${installed}"; then
     echo "Rust ${toolchain} (${label}) is not installed:" >&2
     echo "  rustup toolchain install ${toolchain} --profile minimal" >&2
     failed=1

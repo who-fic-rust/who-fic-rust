@@ -118,6 +118,23 @@ line. If another line or read error would overflow, return
 `line()` identifies the last representable line. No rounding, missing
 position or substitute line number applies. I/O errors terminate iteration.
 
+## Line length (LIN-3)
+
+A line may hold up to 1,048,576 bytes (1 MiB) without its line ending: an
+exact `usize` byte count from zero, limit included (RCA-DECL-1). WHO's rows are
+a few hundred bytes; the limit bounds the memory that one line of untrusted
+input can take. The reader buffers at most two bytes more, for `\r\n`. A longer
+line returns `LineTooLong { line, limit }` and ends iteration. Nothing is
+truncated.
+
+## End of iteration (LIN-4)
+
+Iteration ends after an I/O error, `InvalidHeader`, `LineNumberOverflow`,
+`LineTooLong` and `UnterminatedQuotedField`. The last usually means that a
+quoted field holds a line break, so the next lines are pieces of that field and
+could pass for rows. After any other row error the reader continues with the
+next line.
+
 ## Types
 
 - `LinearizationRow` (`Clone + Debug + PartialEq + Eq`) — one row, all
@@ -145,7 +162,7 @@ position or substitute line number applies. I/O errors terminate iteration.
   Eq`, `std::error::Error + Display`) — variants `Io { line, message }`,
   `UnterminatedQuotedField { line }`, `TrailingDataAfterQuotedField {
   line }`, `InvalidBoolean { line, field, found }`, `InvalidInteger {
-  line, field, found }`, `LineNumberOverflow { last_line }`, `InvalidHeader { line }`, with `line() -> usize` reporting the 1-based
+  line, field, found }`, `LineNumberOverflow { last_line }`, `InvalidHeader { line }`, `LineTooLong { line, limit }`, with `line() -> usize` reporting the 1-based
   line number (the header counts as line 1). This crate is not a WHO-FIC
   *code* crate, so the shape deliberately doesn't match `FicError`
   variant-for-variant.

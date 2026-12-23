@@ -196,7 +196,7 @@ given stem requires WHO data and is out of scope (see plan.md risks).
 `Icd10ParseError` and `Icd11ParseError`, per the shared error shape
 (empty / invalid length / invalid character with position / invalid
 structure; both crates' `InvalidLength` reports only `found` — no
-`expected` field). `who-fic` provides `From` conversions to `FicError`.
+`expected` field). `who-fic-core` provides `From` conversions to `FicError`.
 
 The two data-loading modules add their own error types. `Icd11LinearizationError`
 wraps `LinearizationError` via `From` (variant `Linearization`, with

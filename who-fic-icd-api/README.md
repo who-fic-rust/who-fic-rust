@@ -74,9 +74,11 @@ two more operations: free-text `search`, and following an entity's
 ## What this crate implements
 
 - OAuth2 client-credentials authentication, with automatic token caching
-  and refresh.
+  and refresh, including when WHO rejects a token early.
 - `entity` / `entity_search` — WHO's ICD-11 Foundation.
 - `linearization_entity` / `search` — a specific linearization (e.g. MMS).
+- `linearization_residual_entity` — its "other specified" and "unspecified"
+  categories.
 - `code_info` / `code_info_typed` / `code_info_cluster` — resolve a
   classification code (accepting `&str`, `Icd11Code`, or `Cluster`) to its
   entity and postcoordination axis breakdown.
@@ -94,6 +96,14 @@ use `IcdApiClient::local("http://localhost:8080").language("fr").build()`.
 The base URL precedes `/icd`. The client skips OAuth2 and retains the
 canonical WHO identifiers in responses. Changing the hosted builder's
 `api_base_url` alone keeps OAuth2 enabled.
+
+## Timeouts and custom clients
+
+Connecting may take 10 seconds and a whole request 60 seconds. Change this
+with `IcdApiClientBuilder::connect_timeout` and `::timeout`. A client that you
+pass to `::http_client` keeps its own settings. For hosted access, build it with
+`reqwest::redirect::Policy::none()`: a redirected token request would send your
+client secret to another address.
 
 ## Response limits
 

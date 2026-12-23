@@ -158,15 +158,15 @@ index, match this shape.
 
 ## Errors
 
-- `who-fic` defines `FicError`, the shared parse-error enum
-  (see [who-fic.md](who-fic.md)).
+- `who-fic-core` defines `FicError`, the shared parse-error enum
+  (see [who-fic-core.md](who-fic-core.md)); `who-fic` re-exports it.
 - Subcrates each define their own error type (e.g. `Icd10ParseError`) so they
   stay independent of the umbrella crate; variants follow the same shape
   (empty input / invalid length / invalid character with position / invalid
   structure with reason).
 - All error types implement `std::error::Error + Display + Debug + Clone +
   PartialEq` and are `#[non_exhaustive]`, with two exceptions:
-  `who-fic`'s `ParseClassificationError` (a struct, shipped without
+  `who-fic-core`'s `ParseClassificationError` (a struct, shipped without
   `#[non_exhaustive]`; its one field is private, so the attribute would
   change nothing for downstream code anyway) and `who-fic-claml`'s
   `ClamlError` (no `PartialEq`, because it wraps `quick_xml::Error`,
@@ -240,8 +240,7 @@ Umbrella crate `who-fic`:
     not a good fit for a hand-written matcher the way the small
     fixed-grammar codes elsewhere in this workspace are.
   - `who-fic-icd-api` depends on `who-fic-icd` (non-optional, for the
-    typed-code convenience methods — the one intra-workspace hard
-    dependency outside the umbrella), `reqwest` (`default-features =
+    typed-code convenience methods), `reqwest` (`default-features =
     false`, features `json` + `rustls`; the `rustls` backend links no
     OpenSSL, and its certificate verifier `rustls-platform-verifier` uses
     the operating system's trust store), `rustls` (directly, only to
@@ -254,9 +253,10 @@ Umbrella crate `who-fic`:
     WHO's live API. No other crate needs, or should reach for, these
     dependencies.
 - Two tool crates take dependencies their jobs require:
-  - `who-fic-fake` depends on `rand`, because the checked-arithmetic policy
+  - `who-fic-fake` depends on the classification crates, whose code types it
+    generates, and on `rand`, because the checked-arithmetic policy
     requires a vetted random generator (RCA-EXC-3, RCA-ENF-6).
-  - `who-fic-cli` depends on `clap` for argument parsing and `serde_json` for
+  - `who-fic-cli` depends on `who-fic-fake`, `clap` for argument parsing and `serde_json` for
     JSON output.
 - Dependency versions are checked to be current (`cargo update
   --dry-run`) and audited (`cargo audit`, `cargo deny check` against
@@ -345,11 +345,14 @@ Reduce any panic to a synthetic regression test in the appropriate crate
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`, using `actions/checkout@v7`) on push/PR, one job per
+GitHub Actions (`.github/workflows/ci.yml`) on push/PR, one job per
 concern: `fmt` (`cargo fmt --all --check`), `clippy` (`cargo clippy
 --workspace --all-targets --all-features -- -D warnings`), `test` (matrix
 over `--all-features` / `--no-default-features` / default features),
-`feature-powerset` (the three commands below),
+`feature-powerset` (the three commands below), `coverage`
+(`bin/test-coverage --check`: at least 99% of lines, all features, without
+doctests; unreachable lines count as uncovered rather than being excluded),
+`fuzz` (`cargo check --manifest-path fuzz/Cargo.toml --locked`),
 `doc` (`cargo doc --workspace --all-features --no-deps` with
 `RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo +1.98 check --workspace
 --all-targets --all-features --locked`), `audit`
@@ -363,6 +366,12 @@ cargo hack check -p who-fic --feature-powerset --exclude-features full --group-f
 cargo hack check -p who-fic --each-feature --all-targets
 cargo hack check -p who-fic-core --feature-powerset --all-targets
 ```
+
+`.github/workflows/scheduled.yml` runs `audit` and `deny` every week, to find
+advisories published since the last push, and each fuzz target for two minutes.
+`.github/workflows/release.yml` tests the tagged commit before it creates a
+release or attaches binaries. Every workflow declares its permissions and pins
+actions to commit hashes, with the version in a comment.
 
 `.github/workflows/pages.yml` builds `docs/` together with
 `cargo doc --workspace --all-features --no-deps` (under `docs/api/`) and
