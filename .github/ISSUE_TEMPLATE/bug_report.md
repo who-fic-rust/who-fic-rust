@@ -7,7 +7,7 @@ assignees: ""
 ---
 
 **Crate and version**
-e.g. `who-fic-icd` 0.6.0
+e.g. `who-fic-icd` 0.7.0
 
 **What happened**
 A clear description of the incorrect behavior.

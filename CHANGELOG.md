@@ -11,7 +11,9 @@ crates with their own independent version.
 
 ## [Unreleased]
 
-The parser, import and API client changes below are not on crates.io yet. They will be `who-fic-linearization` 0.5.0, `who-fic-claml` 0.5.0, `who-fic*` 0.7.0, `who-fic-icd-api` 0.5.0, `who-fic-fake` 0.2.0 and `who-fic-cli` 0.2.0. Public types from the two parsers appear in `who-fic-icd`, and its types appear in the rest, so the minor bump carries through.
+## who-fic* [0.7.0], who-fic-linearization [0.5.0], who-fic-claml [0.5.0], who-fic-icd-api [0.5.0], who-fic-fake [0.2.0], and who-fic-cli [0.2.0] - 2026-12-23
+
+Public types from the two parsers appear in `who-fic-icd`, and its types appear in the rest, so the minor bump carries through. `who-fic-core`, `who-fic-fake` and `who-fic-cli` have no other change.
 
 ### Changed (breaking)
 

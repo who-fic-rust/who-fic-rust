@@ -711,8 +711,8 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
       and `who-fic-claml` 0.5.0, the lockstep group 0.7.0, `who-fic-icd-api`
       0.5.0, `who-fic-fake` and `who-fic-cli` 0.2.0
 - [x] Merge `import-diagnostics`
-- [ ] Publish all ten crates in one command (`AGENTS/release.md`), then update
-      the install snippets
+- [x] Published all ten crates on 2026-12-23 in one command, commit `c32065e`,
+      then updated the install snippets
 - [ ] Benchmark, then try the listed optimizations: move TSV fields instead of
       copying, allocation-free `IcfCode::is_ancestor_of`, inline code storage
 

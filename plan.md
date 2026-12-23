@@ -284,7 +284,7 @@ and `who-fic-cli`, whose `who-fic` command uses `clap` and offers
 and ClaML line-ending normalization. Published on 2026-12-23, with prebuilt
 binaries for macOS, Linux and Windows.
 
-### Phase 21 — Audit follow-ups (mostly done)
+### Phase 21 — Audit follow-ups
 
 Acts on the [2026-12-22 audit](docs/audits/2026-12-22.md), which found the code
 parsers sound and the network client, import diagnostics and CI coverage
@@ -293,8 +293,9 @@ token host and recover from a rejected token; hold line coverage at 99% and
 build the fuzz targets in CI; report what the imports drop; then change
 `who-fic-claml` output in one minor release. Input limits and supply-chain
 settings follow. Requirements: [spec/audit-follow-ups](spec/audit-follow-ups/index.md).
-Tasks: [tasks.md](tasks.md), Phase 21. Still open: the release of
-the changed crates.
+Tasks: [tasks.md](tasks.md), Phase 21. Published on
+2026-12-23 as 0.7.0 / 0.5.0 / 0.2.0. Still open: the benchmark-driven
+optimizations.
 
 ## Audit and FerroTERM follow-ups
 

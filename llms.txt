@@ -6,15 +6,15 @@ Licensed under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-o
 
 ## Crates
 
-- [who-fic](https://docs.rs/who-fic): Thin wrapper re-exporting every crate behind features icd/icf/ichi (default), serde, claml, linearization, icd-api, fake, cli, full. Install: `who-fic = "0.6"`
-- [who-fic-icd](https://docs.rs/who-fic-icd): ICD-10 and ICD-11 code types (modules icd10, icd11), clusters, optional data-loading indexes. Install: `who-fic-icd = "0.6"`
-- [who-fic-icf](https://docs.rs/who-fic-icf): ICF code types, components, qualifiers. Install: `who-fic-icf = "0.6"`
-- [who-fic-ichi](https://docs.rs/who-fic-ichi): ICHI code types: Target.Action.Means axes and section enum. Install: `who-fic-ichi = "0.6"`
-- [who-fic-linearization](https://docs.rs/who-fic-linearization): Parser for WHO's tab-separated linearization export (ICD-11, ICF, ICHI). Install: `who-fic-linearization = "0.4"`
-- [who-fic-claml](https://docs.rs/who-fic-claml): Parser for ClaML XML (ICD-10). Install: `who-fic-claml = "0.4"`
-- [who-fic-icd-api](https://docs.rs/who-fic-icd-api): Async client for hosted (OAuth2) or local WHO ICD-API deployments (TLS via rustls + aws-lc-rs). Install: `who-fic-icd-api = "0.4"`
-- [who-fic-core](https://docs.rs/who-fic-core): Shared logic (Classification, FicError). Install: `who-fic-core = "0.6"`
-- [who-fic-fake](https://docs.rs/who-fic-fake): Fake codes with invented titles. Install: `who-fic-fake = "0.1"`
+- [who-fic](https://docs.rs/who-fic): Thin wrapper re-exporting every crate behind features icd/icf/ichi (default), serde, claml, linearization, icd-api, fake, cli, full. Install: `who-fic = "0.7"`
+- [who-fic-icd](https://docs.rs/who-fic-icd): ICD-10 and ICD-11 code types (modules icd10, icd11), clusters, optional data-loading indexes. Install: `who-fic-icd = "0.7"`
+- [who-fic-icf](https://docs.rs/who-fic-icf): ICF code types, components, qualifiers. Install: `who-fic-icf = "0.7"`
+- [who-fic-ichi](https://docs.rs/who-fic-ichi): ICHI code types: Target.Action.Means axes and section enum. Install: `who-fic-ichi = "0.7"`
+- [who-fic-linearization](https://docs.rs/who-fic-linearization): Parser for WHO's tab-separated linearization export (ICD-11, ICF, ICHI). Install: `who-fic-linearization = "0.5"`
+- [who-fic-claml](https://docs.rs/who-fic-claml): Parser for ClaML XML (ICD-10). Install: `who-fic-claml = "0.5"`
+- [who-fic-icd-api](https://docs.rs/who-fic-icd-api): Async client for hosted (OAuth2) or local WHO ICD-API deployments (TLS via rustls + aws-lc-rs). Install: `who-fic-icd-api = "0.5"`
+- [who-fic-core](https://docs.rs/who-fic-core): Shared logic (Classification, FicError). Install: `who-fic-core = "0.7"`
+- [who-fic-fake](https://docs.rs/who-fic-fake): Fake codes with invented titles. Install: `who-fic-fake = "0.2"`
 - [who-fic-cli](https://docs.rs/who-fic-cli): The `who-fic` command (`who-fic fake`). Install: see below
 
 ## Install the `who-fic` command
