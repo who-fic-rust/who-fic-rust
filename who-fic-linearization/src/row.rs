@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use crate::error::LinearizationError;
 use crate::scan::{self, ScanErrorKind};
 
@@ -225,11 +227,11 @@ fn strip_depth_markers(raw: &str) -> &str {
 }
 
 /// Returns `None` for an empty (after trimming) field, `Some` otherwise.
-fn non_empty(field: &str) -> Option<String> {
+fn non_empty(field: Cow<'_, str>) -> Option<String> {
     if field.trim().is_empty() {
         None
     } else {
-        Some(field.to_string())
+        Some(field.into_owned())
     }
 }
 
@@ -294,50 +296,43 @@ fn parse_u32(field: &str, name: &'static str, line: usize) -> Result<u32, Linear
         })
 }
 
-/// Returns the field at `index`, or `""` if the line was short and omitted
-/// it (and any columns after it).
-fn field_at(fields: &[String], index: usize) -> &str {
-    fields.get(index).map(String::as_str).unwrap_or("")
-}
-
 /// Parses one non-header, non-blank line into a [`LinearizationRow`].
 pub(crate) fn parse_row(
     line: &str,
     layout: Layout,
     line_no: usize,
 ) -> Result<LinearizationRow, LinearizationError> {
-    let fields = scan::split_tab_csv_line(line).map_err(|kind| match kind {
-        ScanErrorKind::UnterminatedQuote => {
-            LinearizationError::UnterminatedQuotedField { line: line_no }
-        }
-        ScanErrorKind::TrailingDataAfterQuotedField => {
-            LinearizationError::TrailingDataAfterQuotedField { line: line_no }
-        }
-    })?;
+    let mut fields = scan::split_tab_csv_line(line)
+        .map_err(|kind| match kind {
+            ScanErrorKind::UnterminatedQuote => {
+                LinearizationError::UnterminatedQuotedField { line: line_no }
+            }
+            ScanErrorKind::TrailingDataAfterQuotedField => {
+                LinearizationError::TrailingDataAfterQuotedField { line: line_no }
+            }
+        })?
+        .into_iter();
+    // The columns in order. RCA-IN-3: a short line omits its last ones; spec
+    // LIN-1 (specs/who-fic-linearization.md) declares omitted = empty.
+    let mut next = || fields.next().unwrap_or(Cow::Borrowed(""));
 
-    let foundation_uri = non_empty(field_at(&fields, 0));
-    let linearization_uri = field_at(&fields, 1).to_string();
-    let code = non_empty(field_at(&fields, 2));
-    let block_id = non_empty(field_at(&fields, 3));
-    let title = strip_depth_markers(field_at(&fields, 4)).to_string();
-    let class_kind = field_at(&fields, 5).to_string();
-    let depth_in_kind = parse_u32(field_at(&fields, 6), "DepthInKind", line_no)?;
-    let is_residual = parse_bool(field_at(&fields, 7), "IsResidual", line_no)?;
-    let primary_location = parse_opt_bool(field_at(&fields, 8), "PrimaryLocation", line_no)?;
-    let chapter_no = non_empty(field_at(&fields, 9));
-    let browser_link = non_empty(field_at(&fields, 10));
-    let is_leaf = parse_bool(field_at(&fields, 11), "isLeaf", line_no)?;
-    let no_of_non_residual_children =
-        parse_u32(field_at(&fields, 12), "noOfNonResidualChildren", line_no)?;
+    let foundation_uri = non_empty(next());
+    let linearization_uri = next().into_owned();
+    let code = non_empty(next());
+    let block_id = non_empty(next());
+    let title = strip_depth_markers(&next()).to_string();
+    let class_kind = next().into_owned();
+    let depth_in_kind = parse_u32(&next(), "DepthInKind", line_no)?;
+    let is_residual = parse_bool(&next(), "IsResidual", line_no)?;
+    let primary_location = parse_opt_bool(&next(), "PrimaryLocation", line_no)?;
+    let chapter_no = non_empty(next());
+    let browser_link = non_empty(next());
+    let is_leaf = parse_bool(&next(), "isLeaf", line_no)?;
+    let no_of_non_residual_children = parse_u32(&next(), "noOfNonResidualChildren", line_no)?;
 
     let (primary_tabulation, groupings) = if layout == Layout::Mms {
-        let primary_tabulation =
-            parse_opt_bool(field_at(&fields, 13), "Primary tabulation", line_no)?;
-        let groupings = (14..19)
-            .map(|index| field_at(&fields, index))
-            .filter(|field| !field.trim().is_empty())
-            .map(str::to_string)
-            .collect();
+        let primary_tabulation = parse_opt_bool(&next(), "Primary tabulation", line_no)?;
+        let groupings = fields.take(5).filter_map(non_empty).collect();
         (primary_tabulation, groupings)
     } else {
         (None, Vec::new())

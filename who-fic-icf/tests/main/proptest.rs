@@ -148,4 +148,17 @@ proptest! {
             prop_assert_eq!(code.parent(), None);
         }
     }
+
+    /// `is_ancestor_of` compares prefixes; `ancestors` walks `parent`.
+    #[test]
+    fn is_ancestor_of_agrees_with_ancestors(
+        a in "[bs](1|12[01]|12[01]0|12[01]0[01])",
+        b in "[bs](1|12[01]|12[01]0|12[01]0[01])",
+    ) {
+        let a = IcfCode::from_str(&a).unwrap();
+        let b = IcfCode::from_str(&b).unwrap();
+        let walked = b.ancestors().any(|ancestor| ancestor == a);
+        prop_assert_eq!(a.is_ancestor_of(&b), walked);
+        prop_assert_eq!(b.is_descendant_of(&a), walked);
+    }
 }

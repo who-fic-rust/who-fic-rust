@@ -11,6 +11,18 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+The versions will be `who-fic-linearization` 0.5.1 and `who-fic*` 0.7.1. Results and public APIs do not change.
+
+### Changed
+
+- `who-fic-linearization` reads an export with about half the instructions: a field is copied only when it is stored.
+- `IcfCode::is_ancestor_of` and `is_descendant_of` no longer allocate, and parsing an `IchiCode` takes about a third fewer instructions.
+- Refreshed the lockfiles: `libc` `0.2.192`, `smallvec` `1.16.7`, `tokio` `1.55.0`.
+
+### Fixed
+
+- The TSV and ICD-11 index benchmarks timed a rejected sample, because its header lacked four columns. Benchmarks now stop if a sample does not parse.
+
 ## who-fic* [0.7.0], who-fic-linearization [0.5.0], who-fic-claml [0.5.0], who-fic-icd-api [0.5.0], who-fic-fake [0.2.0], and who-fic-cli [0.2.0] - 2026-12-23
 
 Public types from the two parsers appear in `who-fic-icd`, and its types appear in the rest, so the minor bump carries through. `who-fic-core`, `who-fic-fake` and `who-fic-cli` have no other change.

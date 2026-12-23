@@ -8,8 +8,7 @@
 //! outside quotes *must*. This module implements exactly that rule, and
 //! nothing else: it does not know about the meaning of any column.
 
-use std::iter::Peekable;
-use std::str::Chars;
+use std::borrow::Cow;
 
 /// A problem found while scanning a line into tab-delimited fields.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,72 +21,66 @@ pub(crate) enum ScanErrorKind {
     TrailingDataAfterQuotedField,
 }
 
+/// A scanned field and the rest of the line after its tab, or `None` for the
+/// line's last field.
+type Scanned<'a> = (Cow<'a, str>, Option<&'a str>);
+
 /// Splits `line` into its tab-delimited fields, unescaping any quoted
 /// fields along the way. An empty line yields a single empty field, mirroring
-/// how an empty bare field is scanned.
-pub(crate) fn split_tab_csv_line(line: &str) -> Result<Vec<String>, ScanErrorKind> {
+/// how an empty bare field is scanned. A field borrows from `line` unless it
+/// holds an escaped quote.
+pub(crate) fn split_tab_csv_line(line: &str) -> Result<Vec<Cow<'_, str>>, ScanErrorKind> {
     let mut fields = Vec::new();
-    let mut chars = line.chars().peekable();
-    loop {
-        let field = scan_field(&mut chars)?;
+    let mut rest = Some(line);
+    while let Some(input) = rest {
+        let (field, after) = match input.strip_prefix('"') {
+            Some(body) => scan_quoted_field(body)?,
+            None => scan_bare_field(input),
+        };
         fields.push(field);
-        if chars.peek() == Some(&'\t') {
-            chars.next();
-        } else {
-            break;
-        }
+        rest = after;
     }
     Ok(fields)
 }
 
-/// Scans a single field starting at the current position of `chars`,
-/// leaving `chars` positioned just before the next tab delimiter (or at the
-/// end of input).
-fn scan_field(chars: &mut Peekable<Chars<'_>>) -> Result<String, ScanErrorKind> {
-    if chars.peek() == Some(&'"') {
-        scan_quoted_field(chars)
-    } else {
-        Ok(scan_bare_field(chars))
-    }
-}
-
 /// Scans a bare (unquoted) field: everything up to the next tab or end of
 /// input, verbatim.
-fn scan_bare_field(chars: &mut Peekable<Chars<'_>>) -> String {
-    let mut out = String::new();
-    while let Some(&c) = chars.peek() {
-        if c == '\t' {
-            break;
-        }
-        out.push(c);
-        chars.next();
+fn scan_bare_field(input: &str) -> Scanned<'_> {
+    match input.split_once('\t') {
+        Some((field, rest)) => (Cow::Borrowed(field), Some(rest)),
+        None => (Cow::Borrowed(input), None),
     }
-    out
 }
 
-/// Scans a quoted field: consumes the opening `"`, unescapes `""` to `"`,
-/// and stops at the closing `"`. The closing `"` must be immediately
+/// Scans a quoted field whose opening `"` is already consumed: unescapes
+/// `""` to `"`, and stops at the closing `"`, which must be immediately
 /// followed by a tab or the end of input.
-fn scan_quoted_field(chars: &mut Peekable<Chars<'_>>) -> Result<String, ScanErrorKind> {
-    chars.next(); // consume opening quote
-    let mut out = String::new();
+fn scan_quoted_field(body: &str) -> Result<Scanned<'_>, ScanErrorKind> {
+    let mut unescaped = String::new();
+    let mut remaining = body;
     loop {
-        match chars.next() {
-            Some('"') => {
-                if chars.peek() == Some(&'"') {
-                    out.push('"');
-                    chars.next();
-                } else {
-                    break;
-                }
-            }
-            Some(c) => out.push(c),
-            None => return Err(ScanErrorKind::UnterminatedQuote),
+        let (chunk, after) = remaining
+            .split_once('"')
+            .ok_or(ScanErrorKind::UnterminatedQuote)?;
+        if let Some(next) = after.strip_prefix('"') {
+            unescaped.push_str(chunk);
+            unescaped.push('"');
+            remaining = next;
+            continue;
         }
-    }
-    match chars.peek() {
-        None | Some('\t') => Ok(out),
-        Some(_) => Err(ScanErrorKind::TrailingDataAfterQuotedField),
+        let rest = match after.strip_prefix('\t') {
+            Some(rest) => Some(rest),
+            None if after.is_empty() => None,
+            None => return Err(ScanErrorKind::TrailingDataAfterQuotedField),
+        };
+        // Every escaped quote pushed one, so empty means there was none.
+        let field = if unescaped.is_empty() {
+            Cow::Borrowed(chunk)
+        } else {
+            unescaped.push_str(chunk);
+            Cow::Owned(unescaped)
+        };
+        return Ok((field, rest));
     }
 }
 
@@ -154,5 +147,53 @@ mod tests {
             split_tab_csv_line("a\t\"quoted\"extra\tb"),
             Err(ScanErrorKind::TrailingDataAfterQuotedField)
         );
+    }
+
+    #[test]
+    fn quotes_at_the_edges_of_a_quoted_field() {
+        for (line, expected) in [
+            ("\"\"", vec![""]),
+            ("\"\"\"\"", vec!["\""]),
+            ("\"\"\"a\"\"\"\tb", vec!["\"a\"", "b"]),
+            ("\"é\"\tü\t", vec!["é", "ü", ""]),
+            ("a\"b\tc", vec!["a\"b", "c"]),
+        ] {
+            assert_eq!(split_tab_csv_line(line).unwrap(), expected, "{line}");
+        }
+        for line in ["\"", "\"\"\"", "a\t\"b\"\""] {
+            assert_eq!(
+                split_tab_csv_line(line),
+                Err(ScanErrorKind::UnterminatedQuote),
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_a_field_with_escaped_quotes_is_copied() {
+        let fields = split_tab_csv_line("a\t\"b\"\t\"c\"\"d\"").unwrap();
+        let copied: Vec<bool> = fields.iter().map(|f| matches!(f, Cow::Owned(_))).collect();
+        assert_eq!(copied, [false, false, true]);
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn quoted_and_bare_fields_round_trip(
+            fields in proptest::collection::vec("[a\"\té ]{0,6}", 1..6)
+        ) {
+            // Quote what must be quoted, and leave the rest bare.
+            let line = fields
+                .iter()
+                .map(|field| {
+                    if field.contains(['"', '\t']) {
+                        format!("\"{}\"", field.replace('"', "\"\""))
+                    } else {
+                        field.clone()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\t");
+            proptest::prop_assert_eq!(split_tab_csv_line(&line).unwrap(), fields);
+        }
     }
 }

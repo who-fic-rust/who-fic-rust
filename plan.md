@@ -294,8 +294,8 @@ build the fuzz targets in CI; report what the imports drop; then change
 `who-fic-claml` output in one minor release. Input limits and supply-chain
 settings follow. Requirements: [spec/audit-follow-ups](spec/audit-follow-ups/index.md).
 Tasks: [tasks.md](tasks.md), Phase 21. Published on
-2026-12-23 as 0.7.0 / 0.5.0 / 0.2.0. Still open: the benchmark-driven
-optimizations.
+2026-12-23 as 0.7.0 / 0.5.0 / 0.2.0. The benchmark-driven
+optimizations followed in 0.7.1 / 0.5.1.
 
 ## Audit and FerroTERM follow-ups
 

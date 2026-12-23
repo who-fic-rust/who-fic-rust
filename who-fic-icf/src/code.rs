@@ -185,14 +185,8 @@ impl IcfCode {
     /// assert!(!chapter.is_ancestor_of(&chapter));
     /// ```
     pub fn is_ancestor_of(&self, other: &IcfCode) -> bool {
-        let mut current = other.clone();
-        while let Some(parent) = current.parent() {
-            if parent == *self {
-                return true;
-            }
-            current = parent;
-        }
-        false
+        // Each level only adds digits, so an ancestor is a shorter prefix.
+        self.code.len() < other.code.len() && other.code.starts_with(&self.code)
     }
 
     /// Whether `self` is a (possibly indirect) descendant of `other`.

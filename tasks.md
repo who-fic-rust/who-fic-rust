@@ -713,8 +713,10 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
 - [x] Merge `import-diagnostics`
 - [x] Published all ten crates on 2026-12-23 in one command, commit `c32065e`,
       then updated the install snippets
-- [ ] Benchmark, then try the listed optimizations: move TSV fields instead of
-      copying, allocation-free `IcfCode::is_ancestor_of`, inline code storage
+- [x] Benchmark the listed optimizations: TSV fields and
+      `IcfCode::is_ancestor_of` no longer copy. Inline code storage declined:
+      10,000 ICHI codes parse in under 1 ms
+- [ ] Publish `who-fic-linearization` 0.5.1 and the lockstep group 0.7.1
 
 ## Audit follow-ups (2026-12-10)
 

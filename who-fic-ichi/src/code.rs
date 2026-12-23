@@ -53,7 +53,7 @@ impl IchiCode {
     /// assert_eq!(code.to_string(), "KAB.DB.AD");
     /// ```
     pub fn from_parts(target: Target, action: Action, means: Means) -> Self {
-        let canonical = format!("{target}.{action}.{means}");
+        let canonical = [target.as_str(), action.as_str(), means.as_str()].join(".");
         Self {
             target,
             action,

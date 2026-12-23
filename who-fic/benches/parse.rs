@@ -28,7 +28,7 @@ const CLAML_SYNTHETIC: &str = r#"
 "#;
 
 const LINEARIZATION_SYNTHETIC: &str = "\
-Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\n\
+Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tPrimary tabulation\tGrouping1\tGrouping2\tGrouping3\tGrouping4\tGrouping5\n\
 uri:chapter\turi:chapter\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t01\t\"link\"\tFalse\t1\n\
 uri:cat\turi:cat\t1A00\t\t\"- Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\tTrue\tBlockL1-1A0\n";
 
@@ -65,7 +65,47 @@ fn parse(c: &mut Criterion) {
                 .collect::<Result<Vec<LinearizationRow>, LinearizationError>>()
         })
     });
+    // Rows shaped like WHO's: long URIs and a link with escaped quotes.
+    let export = linearization_export(1_000);
+    // A rejected sample would time the error path instead.
+    for (tsv, rows) in [(LINEARIZATION_SYNTHETIC, 2), (export.as_str(), 1_000)] {
+        let parsed = LinearizationReader::from_str(tsv).filter(Result::is_ok);
+        assert_eq!(parsed.count(), rows, "the sample export must parse");
+    }
+    assert!(
+        ClamlDocument::from_str(CLAML_SYNTHETIC).is_ok(),
+        "the sample ClaML must parse"
+    );
+    group.bench_function("linearization_tsv_1000_rows", |b| {
+        b.iter(|| LinearizationReader::from_reader(black_box(export.as_bytes())).count())
+    });
     group.finish();
+}
+
+/// A synthetic export with `rows` category rows. Every title is invented.
+fn linearization_export(rows: usize) -> String {
+    let mut export: String = LINEARIZATION_SYNTHETIC
+        .split_inclusive('\n')
+        .take(1)
+        .collect();
+    for row in 0..rows {
+        export.push_str(&format!(
+            "http://example.org/entity/{row}\thttp://example.org/release/mms/{row}\t1A00\t\t\"- - Example category {row}\"\tcategory\t2\tFalse\tTrue\t01\t\"=hyperlink(\"\"http://example.org/browse/{row}\"\",\"\"browser\"\")\"\tTrue\t0\tTrue\tBlockL1-1A0\n"
+        ));
+    }
+    export
+}
+
+#[expect(
+    clippy::expect_used,
+    reason = "RCA-SCOPE-4: fixed benchmark inputs must parse"
+)]
+fn hierarchy(c: &mut Criterion) {
+    let chapter: IcfCode = "b2".parse().expect("valid ICF code");
+    let leaf: IcfCode = "b28010".parse().expect("valid ICF code");
+    c.bench_function("hierarchy/icf_is_ancestor_of", |b| {
+        b.iter(|| black_box(&chapter).is_ancestor_of(black_box(&leaf)))
+    });
 }
 
 #[expect(
@@ -140,6 +180,22 @@ uri:cat\turi:cat\tb110\t\t\"Example functions\"\tcategory\t2\tFalse\tTrue\t\t\tT
 Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n\
 uri:cat\turi:cat\tKAB.DB.AD\t\t\"Example intervention\"\tcategory\t1\tFalse\tTrue\t\t\tTrue\t0\n";
 
+        let icd11 = who_fic::icd::icd11::linearization::Icd11LinearizationIndex::from_rows(
+            LinearizationReader::from_str(LINEARIZATION_SYNTHETIC),
+        );
+        let icf = who_fic::icf::linearization::IcfLinearizationIndex::from_rows(
+            LinearizationReader::from_str(ICF_SYNTHETIC),
+        );
+        let ichi = who_fic::ichi::linearization::IchiLinearizationIndex::from_rows(
+            LinearizationReader::from_str(ICHI_SYNTHETIC),
+        );
+        assert!(
+            icd11.is_ok_and(|index| index.iter().count() == 1)
+                && icf.is_ok_and(|index| index.iter().count() == 1)
+                && ichi.is_ok_and(|index| index.iter().count() == 1),
+            "each sample export must give one entry"
+        );
+
         let mut group = c.benchmark_group("index");
         group.bench_function("icd11_linearization_build", |b| {
             b.iter(|| {
@@ -206,5 +262,5 @@ uri:cat\turi:cat\tKAB.DB.AD\t\t\"Example intervention\"\tcategory\t1\tFalse\tTru
     }
 }
 
-criterion_group!(benches, parse, display, index_and_serde);
+criterion_group!(benches, parse, hierarchy, display, index_and_serde);
 criterion_main!(benches);
