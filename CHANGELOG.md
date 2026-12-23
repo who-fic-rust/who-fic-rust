@@ -13,7 +13,7 @@ crates with their own independent version.
 
 Releasing to crates.io in rounds: `who-fic*` 0.6.1, `who-fic-core` 0.6.1, `who-fic-fake` 0.1.0 and `who-fic-cli` 0.1.0.
 
-The parser and API client changes below are not in those rounds. `who-fic-claml` changes its results for some input and needs a minor release.
+The parser, import and API client changes below are not in those rounds. They follow as `who-fic-linearization` 0.5.0, `who-fic-claml` 0.5.0, `who-fic*` 0.7.0, `who-fic-icd-api` 0.5.0, `who-fic-fake` 0.2.0 and `who-fic-cli` 0.2.0. Public types from the two parsers appear in `who-fic-icd`, and its types appear in the rest, so the minor bump carries through.
 
 ### Changed (breaking)
 

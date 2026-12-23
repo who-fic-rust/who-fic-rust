@@ -16,7 +16,7 @@ Not yet released on crates.io; once it is:
 
 ```toml
 [dependencies]
-who-fic-fake = "0.1"
+who-fic-fake = "0.2"
 ```
 
 ## Example

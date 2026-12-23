@@ -2,7 +2,7 @@
 
 Requirements that come from the [audit of 2026-12-22](../../docs/audits/2026-12-22.md). Tasks are in [tasks.md](../../tasks.md), Phase 21.
 
-**Status:** all done. AUD-6 and AUD-7 change `who-fic-icd`, so they are merged after its version 0.6.1 is published. The crate specifications in [specs/](../../specs/index.md) describe what the code does today and stay authoritative until a requirement ships. Whoever implements one updates the named crate specification in the same commit and marks the requirement done here.
+**Status:** all done. AUD-6 and AUD-7 change `who-fic-icd`, so their branch is merged after the 0.6.1 releases are published. The crate specifications in [specs/](../../specs/index.md) describe what the code does today and stay authoritative until a requirement ships. Whoever implements one updates the named crate specification in the same commit and marks the requirement done here.
 
 ## API client (`specs/who-fic-icd-api.md`)
 
