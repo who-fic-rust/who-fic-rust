@@ -88,7 +88,8 @@ The maintainer's `~/.cargo/config.toml` sets
 `[registry] global-min-publish-age = "2 days"`. It applies to every dependency
 that comes from crates.io, including a sibling crate outside the selection. So
 publishing the crates in separate commands forces a two-day wait between them,
-and publishing them together does not. On 2026-12-23 seven crates that depend on
+and publishing them together does not. A patch release within two days of a full
+one waits too, for each crate that depends on an unchanged, too-new sibling. On 2026-12-23 seven crates that depend on
 each other were published in one command with the policy on. who-fic* 0.5.0 was
 tagged but never published because of such a wait.
 
