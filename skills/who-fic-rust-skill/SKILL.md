@@ -33,6 +33,10 @@ who-fic-icd = "0.6"        # or who-fic-icf / who-fic-ichi; or `who-fic = "0.6"`
 # independent crates: who-fic-linearization = "0.4", who-fic-claml = "0.4", who-fic-icd-api = "0.4"
 ```
 
+The `who-fic` command: `brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust && brew install who-fic`
+(macOS, Linux), `winget install who-fic` (Windows; not in Microsoft's repository yet, so use the zip from
+<https://github.com/who-fic-rust/who-fic-rust/releases> until it is), or `cargo install who-fic-cli`.
+
 ## Core idiom: parse, don't construct
 
 Codes are built only through `FromStr` / `TryFrom<&str>`, so an existing code value is guaranteed syntactically valid.

@@ -639,8 +639,11 @@ docs already promised, adding no new API surface.
 - [ ] Run `brew install who-fic` and `brew test who-fic` (not yet run: needs
       the account that owns Homebrew)
 - [x] Windows binaries in the release workflow; `bin/winget-manifests`
-- [ ] Build the Windows binaries of `who-fic-cli-v0.1.0`, then submit
+- [x] Build the Windows binaries of `who-fic-cli-v0.1.0`, then submit
       `who-fic-rust.who-fic` 0.1.0 to `microsoft/winget-pkgs`
+      (https://github.com/microsoft/winget-pkgs/pull/515247)
+- [ ] When that pull request is merged, remove the "not in Microsoft's
+      repository yet" notes (`AGENTS/release.md`)
 - [ ] Publish round 2, from 2026-12-22 15:38 UTC: `who-fic-icd`/`-icf`/`-ichi`
       0.6.1, `who-fic-core` 0.6.1, `who-fic-fake` 0.1.0
 - [ ] Publish round 3, two days after round 2: `who-fic-cli` 0.1.0

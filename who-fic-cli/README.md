@@ -10,17 +10,26 @@ Command-line interface for the WHO Family of International Classifications
 
 ## Install
 
-With Homebrew:
+macOS and Linux, with [Homebrew](https://brew.sh):
 
 ```sh
 brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
 brew install who-fic
 ```
 
-Not yet released on crates.io. From a checkout:
+Windows, with [winget](https://learn.microsoft.com/windows/package-manager/winget/):
 
 ```sh
-cargo install --path who-fic-cli
+winget install who-fic
+```
+
+The winget package is not in Microsoft's repository yet. Until it is, download
+the Windows zip from the [releases page](https://github.com/who-fic-rust/who-fic-rust/releases).
+
+Any platform, with Rust 1.98 or later:
+
+```sh
+cargo install who-fic-cli
 ```
 
 ## `who-fic fake`

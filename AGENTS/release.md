@@ -198,8 +198,11 @@ Open a pull request that adds that directory, and nothing else, to
 it first with `winget validate --manifest <DIRECTORY>` and
 `winget install --manifest <DIRECTORY>`. Microsoft's bot validates the pull
 request and asks first-time contributors to accept a license agreement; only
-the maintainer can do that. Add `winget install who-fic-rust.who-fic` to the
-install instructions once the pull request is merged.
+the maintainer can do that. Once the first pull request is merged, remove the
+"not in Microsoft's repository yet" notes from the install directions
+(`README.md`, `who-fic-cli/README.md`, `TUTORIAL.md`, `docs/index.html`,
+`llms.txt`, `llms.json`, `skills/who-fic-rust-skill/SKILL.md`) and the
+"not merged yet" note from `specs/who-fic-cli.md`.
 
 ## Licenses in the package
 

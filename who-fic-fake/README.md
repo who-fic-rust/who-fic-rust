@@ -12,8 +12,6 @@ to equal one WHO has assigned; its title says nothing about that code.
 
 ## Install
 
-Not yet released on crates.io; once it is:
-
 ```toml
 [dependencies]
 who-fic-fake = "0.1"

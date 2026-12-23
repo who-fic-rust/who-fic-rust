@@ -243,9 +243,31 @@ WHO_ICD_API_BASE_URL=http://localhost:8080 \
 The `who-fic` command prints fake records: valid code syntax with invented
 titles, never WHO content.
 
+macOS and Linux, with [Homebrew](https://brew.sh):
+
 ```sh
 brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
 brew install who-fic
+```
+
+Windows, with [winget](https://learn.microsoft.com/windows/package-manager/winget/):
+
+```sh
+winget install who-fic
+```
+
+The winget package is not in Microsoft's repository yet. Until it is, download
+the Windows zip from the [releases page](https://github.com/who-fic-rust/who-fic-rust/releases).
+
+Any platform, with Rust 1.98 or later:
+
+```sh
+cargo install who-fic-cli
+```
+
+Then:
+
+```sh
 who-fic fake --kind icd11 --count 3 --seed 42
 ```
 

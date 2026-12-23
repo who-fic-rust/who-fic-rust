@@ -58,22 +58,62 @@
     {
       "name": "who-fic-core",
       "description": "Shared logic: Classification and FicError",
-      "released_on_crates_io": false,
-      "source": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-core"
+      "version_requirement": "0.6",
+      "docs": "https://docs.rs/who-fic-core",
+      "crates_io": "https://crates.io/crates/who-fic-core"
     },
     {
       "name": "who-fic-fake",
       "description": "Fake codes with invented titles",
-      "released_on_crates_io": false,
-      "source": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-fake"
+      "version_requirement": "0.1",
+      "docs": "https://docs.rs/who-fic-fake",
+      "crates_io": "https://crates.io/crates/who-fic-fake"
     },
     {
       "name": "who-fic-cli",
       "description": "The who-fic command (who-fic fake)",
-      "released_on_crates_io": false,
-      "source": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-cli"
+      "version_requirement": "0.1",
+      "docs": "https://docs.rs/who-fic-cli",
+      "crates_io": "https://crates.io/crates/who-fic-cli"
     }
   ],
+  "command_line": {
+    "command": "who-fic",
+    "crate": "who-fic-cli",
+    "install": {
+      "homebrew": {
+        "platforms": [
+          "macos",
+          "linux"
+        ],
+        "commands": [
+          "brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust",
+          "brew install who-fic"
+        ]
+      },
+      "winget": {
+        "platforms": [
+          "windows"
+        ],
+        "commands": [
+          "winget install who-fic"
+        ],
+        "package_id": "who-fic-rust.who-fic",
+        "available": false,
+        "note": "Not in Microsoft's repository yet; until it is, use the Windows zip from the releases page."
+      },
+      "cargo": {
+        "platforms": [
+          "any"
+        ],
+        "commands": [
+          "cargo install who-fic-cli"
+        ],
+        "requires": "Rust 1.98 or later"
+      },
+      "binaries": "https://github.com/who-fic-rust/who-fic-rust/releases"
+    }
+  },
   "docs": {
     "site": "https://who-fic-rust.github.io/who-fic-rust/",
     "readme": "README.md",

@@ -26,8 +26,13 @@ needed. `--HEAD` builds `main` from source instead. Its test runs
 
 ## winget
 
+```sh
+winget install who-fic
+```
+
 The Windows package is `who-fic-rust.who-fic` in the community repository
-`microsoft/winget-pkgs`. It installs the prebuilt `who-fic.exe` (x64, arm64)
+`microsoft/winget-pkgs` (submitted, not merged yet). Its name and moniker are both
+`who-fic`, so the short command finds it. It installs the prebuilt `who-fic.exe` (x64, arm64)
 from the same GitHub release as a portable command, checked by SHA-256. The C
 runtime is linked statically, so no redistributable is needed.
 

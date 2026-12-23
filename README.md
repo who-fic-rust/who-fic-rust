@@ -15,15 +15,15 @@ International Classifications (FIC):
 | Crate | | Description |
 |---|---|---|
 | [`who-fic`](who-fic) | [![crates.io](https://img.shields.io/crates/v/who-fic.svg)](https://crates.io/crates/who-fic) | Thin wrapper: every crate behind a feature (ICD, ICF, ICHI by default) |
-| [`who-fic-core`](who-fic-core) | not yet released | Shared logic: `Classification`, `FicError` |
+| [`who-fic-core`](who-fic-core) | [![crates.io](https://img.shields.io/crates/v/who-fic-core.svg)](https://crates.io/crates/who-fic-core) | Shared logic: `Classification`, `FicError` |
 | [`who-fic-icd`](who-fic-icd) | [![crates.io](https://img.shields.io/crates/v/who-fic-icd.svg)](https://crates.io/crates/who-fic-icd) | ICD-10 and ICD-11 code types |
 | [`who-fic-icf`](who-fic-icf) | [![crates.io](https://img.shields.io/crates/v/who-fic-icf.svg)](https://crates.io/crates/who-fic-icf) | ICF code types |
 | [`who-fic-ichi`](who-fic-ichi) | [![crates.io](https://img.shields.io/crates/v/who-fic-ichi.svg)](https://crates.io/crates/who-fic-ichi) | ICHI code types |
 | [`who-fic-linearization`](who-fic-linearization) | [![crates.io](https://img.shields.io/crates/v/who-fic-linearization.svg)](https://crates.io/crates/who-fic-linearization) | Parser for WHO's shared TSV export format (ICD-11/ICF/ICHI) |
 | [`who-fic-claml`](who-fic-claml) | [![crates.io](https://img.shields.io/crates/v/who-fic-claml.svg)](https://crates.io/crates/who-fic-claml) | Parser for ClaML (ISO 13120) XML, used by ICD-10 |
 | [`who-fic-icd-api`](who-fic-icd-api) | [![crates.io](https://img.shields.io/crates/v/who-fic-icd-api.svg)](https://crates.io/crates/who-fic-icd-api) | Async client for hosted or local WHO ICD-API deployments |
-| [`who-fic-fake`](who-fic-fake) | not yet released | Fake codes and invented titles for tests and demos |
-| [`who-fic-cli`](who-fic-cli) | not yet released | The `who-fic` command: `who-fic fake` |
+| [`who-fic-fake`](who-fic-fake) | [![crates.io](https://img.shields.io/crates/v/who-fic-fake.svg)](https://crates.io/crates/who-fic-fake) | Fake codes and invented titles for tests and demos |
+| [`who-fic-cli`](who-fic-cli) | [![crates.io](https://img.shields.io/crates/v/who-fic-cli.svg)](https://crates.io/crates/who-fic-cli) | The `who-fic` command: `who-fic fake` |
 
 Each crate implements code **syntax, structure, and validation** — parsing,
 formatting, hierarchy navigation, and (where applicable) an optional loader
@@ -34,17 +34,31 @@ never vendored by these crates — see
 
 ## Command line
 
-With Homebrew:
+macOS and Linux, with [Homebrew](https://brew.sh):
 
 ```sh
 brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
 brew install who-fic
 ```
 
-Or from a checkout:
+Windows, with [winget](https://learn.microsoft.com/windows/package-manager/winget/):
 
 ```sh
-cargo install --path who-fic-cli
+winget install who-fic
+```
+
+The winget package is not in Microsoft's repository yet. Until it is, download
+the Windows zip from the [releases page](https://github.com/who-fic-rust/who-fic-rust/releases).
+
+Any platform, with Rust 1.98 or later:
+
+```sh
+cargo install who-fic-cli
+```
+
+Then print some fake records:
+
+```sh
 who-fic fake --kind icd11 --count 3 --seed 42
 ```
 

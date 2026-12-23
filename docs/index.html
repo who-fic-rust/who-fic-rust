@@ -345,7 +345,8 @@
               <td>
                 <a href="https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-core">Source</a> ·
                 <a href="./api/who_fic_core/index.html">API docs</a> ·
-                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-core.md">Spec</a> · crates.io release pending
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-core.md">Spec</a> ·
+                <a href="https://crates.io/crates/who-fic-core">crates.io</a>
               </td>
             </tr>
             <tr>
@@ -354,7 +355,8 @@
               <td>
                 <a href="https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-fake">Source</a> ·
                 <a href="./api/who_fic_fake/index.html">API docs</a> ·
-                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-fake.md">Spec</a> · crates.io release pending
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-fake.md">Spec</a> ·
+                <a href="https://crates.io/crates/who-fic-fake">crates.io</a>
               </td>
             </tr>
             <tr>
@@ -363,7 +365,8 @@
               <td>
                 <a href="https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-cli">Source</a> ·
                 <a href="./api/who_fic_cli/index.html">API docs</a> ·
-                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-cli.md">Spec</a> · crates.io release pending
+                <a href="https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-cli.md">Spec</a> ·
+                <a href="https://crates.io/crates/who-fic-cli">crates.io</a>
               </td>
             </tr>
           </tbody>
@@ -390,9 +393,14 @@ let ichi = IchiCode::from_str("KAB.DB.AD")?;</code></pre>
 
     <section aria-labelledby="cli-heading">
       <h2 id="cli-heading">Command Line</h2>
-      <p>Install the <code>who-fic</code> command with Homebrew:</p>
+      <p>Install the <code>who-fic</code> command on macOS or Linux with <a href="https://brew.sh">Homebrew</a>:</p>
       <pre><code>brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
 brew install who-fic</code></pre>
+      <p>On Windows with <a href="https://learn.microsoft.com/windows/package-manager/winget/">winget</a>:</p>
+      <pre><code>winget install who-fic</code></pre>
+      <p>The winget package is not in Microsoft's repository yet. Until it is, download the Windows zip from the <a href="https://github.com/who-fic-rust/who-fic-rust/releases">releases page</a>.</p>
+      <p>On any platform with Rust 1.98 or later:</p>
+      <pre><code>cargo install who-fic-cli</code></pre>
       <p>Print fake records (valid code syntax, invented titles, no WHO content):</p>
       <pre><code>who-fic fake --kind icd11 --count 3 --seed 42</code></pre>
     </section>
