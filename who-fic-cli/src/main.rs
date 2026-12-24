@@ -11,7 +11,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let mut stdout = BufWriter::new(io::stdout().lock());
     let mut stderr = io::stderr();
-    match run(&cli, &mut stdout, &mut stderr) {
+    match run(&cli, &mut io::stdin().lock(), &mut stdout, &mut stderr) {
         Ok(()) => ExitCode::SUCCESS,
         // The reader closed the pipe, as in `who-fic fake | head`.
         Err(CliError::Io(error)) if error.kind() == ErrorKind::BrokenPipe => ExitCode::SUCCESS,

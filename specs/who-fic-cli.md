@@ -71,21 +71,69 @@ who-fic fake [--kind <KIND>] [--count <N>] [--seed <SEED>] [--format <FORMAT>]
 Each kind uses the same generator in turn, so `--seed 1 --kind icf` differs
 from the ICF block of `--seed 1` without `--kind`.
 
+## `who-fic check`
+
+Checks the syntax of codes. It cannot tell whether WHO assigns a code: that
+needs WHO's data, which this project does not include.
+
+```
+who-fic check [--kind <KIND>] [--format <FORMAT>] [CODE]...
+```
+
+| Option | Values | When absent |
+|---|---|---|
+| `CODE` | codes to check | read from stdin, one per line |
+| `--kind`, `-k` | `icd10`, `icd11`, `icf`, `ichi` | try all four, in that order |
+| `--format`, `-f` | `tsv`, `json` | `tsv` |
+
+Accepted syntax per kind:
+
+- `icd10`: `Icd10Code`.
+- `icd11`: `Cluster`, so a stem code or a postcoordinated cluster. An extension
+  code is valid only inside a cluster.
+- `icf`: `IcfCode`, or `QualifiedIcfCode` when the input contains `.` or `+`.
+- `ichi`: `IchiCode`.
+
+Each input gives one record per kind that accepts it, or a single record with
+an error, so no input is dropped:
+
+| Column | Content |
+|---|---|
+| `input` | the input as given |
+| `kind` | the kind that accepts it; for an invalid input, the `--kind` value if any |
+| `code` | the canonical form; absent when invalid |
+| `error` | the reason; absent when valid |
+
+- `tsv`: a header line, then one line per record. An absent value is empty. In
+  `input`, control characters and backslashes are written as Rust escapes
+  (`\t`, `\u{1b}`, `\\`), so a record is always one line of four fields.
+- `json`: one array of objects with those four keys. An absent value is `null`.
+
+Input from stdin is streamed. A line ends with `\n` or `\r\n`; other whitespace
+is part of the input, and an empty line is an invalid input. A line that is not
+UTF-8 or is longer than 64 KiB stops the command with the line number, and
+output already written stays incomplete. Empty stdin checks nothing and
+succeeds.
+
 ## Exit status
 
 - `0`: success, `--help`, `--version`, or the reader closed the pipe early
   (`who-fic fake | head`).
-- `1`: generation or output failed; the reason is on stderr.
+- `1`: `check` found an invalid code, or input, generation or output failed;
+  the reason is on stderr.
 - `2`: invalid arguments. An invalid value is rejected, never replaced by a
   default (RCA-IN-2). Nothing is printed on stdout.
 
 ## Library
 
 The package also has a library, so the binary stays a thin wrapper:
-`Cli` (the `clap::Parser`), `Command`, `FakeArgs`, `Format`, `CliError`, and
-`run(&Cli, stdout, stderr) -> Result<(), CliError>`.
+`Cli` (the `clap::Parser`), `Command`, `FakeArgs`, `CheckArgs`, `Format`,
+`CliError`, and `run(&Cli, stdin, stdout, stderr) -> Result<(), CliError>`.
+`Command` is `#[non_exhaustive]`, so a new subcommand is not a breaking change.
 
 ## Tests
 
 Integration tests run the binary: defaults, each option, both formats,
-seed reproducibility, rejected values and exit statuses.
+seed reproducibility, rejected values and exit statuses. For `check`: every
+kind, ambiguous and invalid codes, stdin line handling, escaping, and that
+everything `fake` prints passes.

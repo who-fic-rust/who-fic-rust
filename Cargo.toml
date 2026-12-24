@@ -31,7 +31,7 @@ who-fic-ichi = { version = "0.7.1", path = "who-fic-ichi" }
 who-fic-linearization = { version = "0.5.1", path = "who-fic-linearization" }
 who-fic-claml = { version = "0.5.0", path = "who-fic-claml" }
 who-fic-fake = { version = "0.2.0", path = "who-fic-fake" }
-who-fic-cli = { version = "0.2.0", path = "who-fic-cli" }
+who-fic-cli = { version = "0.3.0", path = "who-fic-cli" }
 who-fic-icd-api = { version = "0.5.0", path = "who-fic-icd-api" }
 
 [profile.dev]

@@ -7,14 +7,16 @@
 //!
 //! let cli = who_fic_cli::Cli::parse_from(["who-fic", "fake", "-n", "1", "-s", "7"]);
 //! let (mut out, mut err) = (Vec::new(), Vec::new());
-//! who_fic_cli::run(&cli, &mut out, &mut err).unwrap();
+//! who_fic_cli::run(&cli, &mut std::io::empty(), &mut out, &mut err).unwrap();
 //! assert!(out.starts_with(b"kind\tcode\ttitle\n"));
 //! ```
 
 #![warn(missing_docs)]
 
+mod check;
+
 use std::fmt;
-use std::io::{self, Write};
+use std::io::{self, BufRead, Write};
 
 use clap::{Args, Parser, Subcommand, ValueEnum, builder::PossibleValuesParser};
 use who_fic_fake::{Fake, FakeError, Kind, MAX_COUNT, Record};
@@ -40,13 +42,44 @@ pub struct Cli {
 /// use clap::Parser;
 /// use who_fic_cli::{Cli, Command};
 ///
-/// let Command::Fake(args) = Cli::parse_from(["who-fic", "fake"]).command;
+/// let Command::Fake(args) = Cli::parse_from(["who-fic", "fake"]).command else {
+///     unreachable!()
+/// };
 /// assert_eq!(args.count, 10);
 /// ```
+#[non_exhaustive]
 #[derive(Debug, Subcommand)]
 pub enum Command {
     /// Print fake codes with invented titles (no WHO content).
     Fake(FakeArgs),
+    /// Check the syntax of codes (not whether WHO assigns them)
+    Check(CheckArgs),
+}
+
+/// Options of `who-fic check`.
+///
+/// ```
+/// use clap::Parser;
+/// use who_fic_cli::{Cli, Command};
+///
+/// let Command::Check(args) = Cli::parse_from(["who-fic", "check", "A00.0"]).command else {
+///     unreachable!()
+/// };
+/// assert_eq!(args.codes, ["A00.0"]);
+/// ```
+#[derive(Debug, Args)]
+pub struct CheckArgs {
+    /// Codes to check [default: read from stdin, one per line]
+    #[arg(value_name = "CODE")]
+    pub codes: Vec<String>,
+
+    /// Classification the codes must belong to [default: any]
+    #[arg(short, long, value_parser = PossibleValuesParser::new(Kind::ALL.map(|k| k.as_str())))]
+    pub kind: Option<String>,
+
+    /// Output format
+    #[arg(short, long, value_enum, default_value_t = Format::Tsv)]
+    pub format: Format,
 }
 
 /// Options of `who-fic fake`.
@@ -55,7 +88,9 @@ pub enum Command {
 /// use clap::Parser;
 /// use who_fic_cli::{Cli, Command};
 ///
-/// let Command::Fake(args) = Cli::parse_from(["who-fic", "fake", "-k", "icf"]).command;
+/// let Command::Fake(args) = Cli::parse_from(["who-fic", "fake", "-k", "icf"]).command else {
+///     unreachable!()
+/// };
 /// assert_eq!(args.kind.as_deref(), Some("icf"));
 /// ```
 #[derive(Debug, Args)]
@@ -106,8 +141,10 @@ pub enum Format {
 pub enum CliError {
     /// Fake data could not be generated.
     Fake(FakeError),
-    /// Output could not be written.
+    /// Input could not be read or output could not be written.
     Io(io::Error),
+    /// `who-fic check` found an invalid code. The output says which.
+    InvalidCode,
 }
 
 impl fmt::Display for CliError {
@@ -115,6 +152,7 @@ impl fmt::Display for CliError {
         match self {
             CliError::Fake(error) => error.fmt(f),
             CliError::Io(error) => error.fmt(f),
+            CliError::InvalidCode => f.write_str("at least one code is not valid"),
         }
     }
 }
@@ -124,6 +162,7 @@ impl std::error::Error for CliError {
         match self {
             CliError::Fake(error) => Some(error),
             CliError::Io(error) => Some(error),
+            CliError::InvalidCode => None,
         }
     }
 }
@@ -140,20 +179,26 @@ impl From<io::Error> for CliError {
     }
 }
 
-/// Runs a parsed command line, writing results to `stdout` and notices to
-/// `stderr`.
+/// Runs a parsed command line, reading codes from `stdin` when a command needs
+/// them, and writing results to `stdout` and notices to `stderr`.
 ///
 /// ```
 /// use clap::Parser;
 ///
 /// let cli = who_fic_cli::Cli::parse_from(["who-fic", "fake", "-s", "1", "-f", "json"]);
 /// let (mut out, mut err) = (Vec::new(), Vec::new());
-/// who_fic_cli::run(&cli, &mut out, &mut err).unwrap();
+/// who_fic_cli::run(&cli, &mut std::io::empty(), &mut out, &mut err).unwrap();
 /// assert!(out.starts_with(b"["));
 /// assert!(err.is_empty());
 /// ```
-pub fn run(cli: &Cli, stdout: &mut dyn Write, stderr: &mut dyn Write) -> Result<(), CliError> {
+pub fn run(
+    cli: &Cli,
+    stdin: &mut dyn BufRead,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> Result<(), CliError> {
     match &cli.command {
+        Command::Check(args) => check::run(args, stdin, stdout),
         Command::Fake(args) => fake(args, stdout, stderr),
     }
 }

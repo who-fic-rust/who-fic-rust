@@ -11,6 +11,16 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+`who-fic-cli` moves to 0.3.0.
+
+### Added
+
+- `who-fic check` checks the syntax of codes, from arguments or stdin, and prints their canonical form as TSV or JSON.
+
+### Changed (breaking)
+
+- `who-fic-cli` library: `run` takes stdin, and `Command` is `#[non_exhaustive]`.
+
 ## who-fic [0.7.1], who-fic-core [0.7.1], and who-fic-icd [0.7.1] - 2026-12-24
 
 Released to keep the lockstep group on one version. They have no change of their own.

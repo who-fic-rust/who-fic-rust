@@ -95,6 +95,7 @@ fn errors_describe_themselves_and_chain_sources() {
     let io = CliError::from(std::io::Error::other("disk full"));
     assert_eq!(io.to_string(), "disk full");
     assert!(io.source().is_some());
+    assert!(CliError::InvalidCode.source().is_none());
 }
 
 /// Writing to a socket that is connected to nothing fails, and not as a
@@ -126,4 +127,156 @@ fn a_closed_pipe_is_success() {
     let output = child.wait_with_output().unwrap();
     assert!(output.status.success(), "{output:?}");
     assert!(output.stderr.is_empty(), "{output:?}");
+}
+
+/// Runs `who-fic check` as a library, returning the error text and stdout.
+fn check(args: &[&str], mut stdin: &[u8]) -> (Option<String>, String) {
+    use clap::Parser;
+    let cli = who_fic_cli::Cli::parse_from(["who-fic", "check"].iter().chain(args));
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let result = who_fic_cli::run(&cli, &mut stdin, &mut out, &mut err);
+    assert!(err.is_empty());
+    (
+        result.err().map(|error| error.to_string()),
+        String::from_utf8(out).unwrap(),
+    )
+}
+
+const HEADER: &str = "input\tkind\tcode\terror\n";
+const INVALID: &str = "at least one code is not valid";
+
+#[test]
+fn check_prints_the_canonical_form_for_each_kind() {
+    let (error, out) = check(
+        &[
+            "a00.0",
+            "8b20",
+            "2a00.00&xh4xz9",
+            "B280",
+            "b280.3",
+            "e310+2",
+            "kab.db.ad",
+        ],
+        b"not read",
+    );
+    assert_eq!(error, None);
+    assert_eq!(
+        out,
+        format!(
+            "{HEADER}a00.0\ticd10\tA00.0\t\n8b20\ticd11\t8B20\t\n\
+             2a00.00&xh4xz9\ticd11\t2A00.00&XH4XZ9\t\nB280\ticf\tb280\t\n\
+             b280.3\ticf\tb280.3\t\ne310+2\ticf\te310+2\t\nkab.db.ad\tichi\tKAB.DB.AD\t\n"
+        )
+    );
+}
+
+#[test]
+fn check_reports_every_input_and_the_reason() {
+    let (error, out) = check(&["zz!", "A00"], b"");
+    assert_eq!(error.as_deref(), Some(INVALID));
+    assert_eq!(
+        out,
+        format!(
+            "{HEADER}zz!\t\t\tnot a valid ICD-10, ICD-11, ICF or ICHI code\nA00\ticd10\tA00\t\n"
+        )
+    );
+
+    let (error, out) = check(&["-k", "icd10", "8B20", "A00"], b"");
+    assert_eq!(error.as_deref(), Some(INVALID));
+    let reason = "8B20".parse::<who_fic_icd::icd10::Icd10Code>().unwrap_err();
+    assert_eq!(
+        out,
+        format!("{HEADER}8B20\ticd10\t\t{reason}\nA00\ticd10\tA00\t\n")
+    );
+}
+
+#[test]
+fn check_reads_one_code_per_line_from_stdin() {
+    let (error, out) = check(&["-k", "icf"], b"b280\r\nd450");
+    assert_eq!(error, None);
+    assert_eq!(
+        out,
+        format!("{HEADER}b280\ticf\tb280\t\nd450\ticf\td450\t\n")
+    );
+
+    // Nothing to check is success; an empty line is not a code.
+    assert_eq!(check(&[], b""), (None, HEADER.to_owned()));
+    let (error, out) = check(&[], b"b280\n\n");
+    assert_eq!(error.as_deref(), Some(INVALID));
+    assert_eq!(out.lines().count(), 3);
+}
+
+#[test]
+fn check_keeps_a_record_on_one_line() {
+    let (_, out) = check(&["a\tb\n\\\u{1b}[0mé"], b"");
+    assert_eq!(out.lines().count(), 2);
+    let row = out.lines().nth(1).unwrap();
+    assert_eq!(row.split('\t').count(), 4);
+    assert!(row.starts_with("a\\tb\\n\\\\\\u{1b}[0mé\t"), "{row}");
+}
+
+#[test]
+fn check_stops_at_an_unreadable_line() {
+    let (error, out) = check(&["-k", "icf"], b"b280\n\xff\nd450\n");
+    assert_eq!(error.as_deref(), Some("input line 2 is not valid UTF-8"));
+    assert_eq!(out, format!("{HEADER}b280\ticf\tb280\t\n"));
+
+    let longest = vec![b'x'; 65_536];
+    for ending in ["", "\n", "\r\n"] {
+        let (error, _) = check(&["-k", "icf"], &[&longest, ending.as_bytes()].concat());
+        assert_eq!(error.as_deref(), Some(INVALID), "{ending:?}");
+        let (error, _) = check(
+            &["-k", "icf"],
+            &[&longest, &b"x"[..], ending.as_bytes()].concat(),
+        );
+        assert_eq!(
+            error.as_deref(),
+            Some("input line 1 is longer than 65536 bytes"),
+            "{ending:?}"
+        );
+    }
+}
+
+#[test]
+fn check_prints_json_with_null_for_absent_values() {
+    let (error, out) = check(&["-f", "json", "A00", "?"], b"");
+    assert_eq!(error.as_deref(), Some(INVALID));
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        value,
+        serde_json::json!([
+            {"input": "A00", "kind": "icd10", "code": "A00", "error": null},
+            {"input": "?", "kind": null, "code": null,
+             "error": "not a valid ICD-10, ICD-11, ICF or ICHI code"},
+        ])
+    );
+    assert_eq!(check(&["-f", "json"], b""), (None, "[]\n".to_owned()));
+}
+
+#[test]
+fn check_accepts_everything_fake_prints() {
+    for kind in who_fic_fake::Kind::ALL {
+        let fake = stdout(&["fake", "-k", kind.as_str(), "-n", "500", "-s", "3"]);
+        let codes: Vec<&str> = fake
+            .lines()
+            .skip(1)
+            .map(|l| l.split('\t').nth(1).unwrap())
+            .collect();
+        let (error, out) = check(&["-k", kind.as_str()], codes.join("\n").as_bytes());
+        assert_eq!(error, None, "{kind}");
+        assert_eq!(out.lines().count(), 501);
+    }
+}
+
+#[test]
+fn check_exits_1_for_an_invalid_code_and_2_for_an_invalid_kind() {
+    let output = who_fic(&["check", "A00", "nope"]);
+    assert_eq!(output.status.code(), Some(1_i32));
+    assert_eq!(output.stderr, format!("who-fic: {INVALID}\n").as_bytes());
+    assert!(!output.stdout.is_empty());
+    assert_eq!(who_fic(&["check", "A00"]).status.code(), Some(0_i32));
+    assert_eq!(
+        who_fic(&["check", "-k", "icd9", "A00"]).status.code(),
+        Some(2_i32)
+    );
 }
