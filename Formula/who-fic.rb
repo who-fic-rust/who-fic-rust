@@ -13,6 +13,19 @@ class WhoFic < Formula
     "CC-BY-SA-4.0",
   ]
 
+  bottle do
+    root_url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.1.0"
+    sha256 cellar: :any_skip_relocation, arm64_big_sur: "58bc86d4a8054cc51b359f4ce34028540a8c76fffddcb3ddd220ec068e08d7c9"
+    sha256 cellar: :any_skip_relocation, big_sur:       "317368a84ab0b6a636a1f9eab265d1c7b905d2b1bf0661d1958cbf3f1ee339b8"
+    sha256 cellar: :any_skip_relocation, arm64_linux:   "a250cbbc0e2083e874440a9346dacd57f023038a196a9106454f17772e6f50b0"
+    sha256 cellar: :any_skip_relocation, x86_64_linux:  "d0efd698abe4d0a2e732bb1a526498bdb99930ec377a3921a6554086478fb686"
+  end
+
+  head do
+    url "https://github.com/who-fic-rust/who-fic-rust.git", branch: "main"
+    depends_on "rust" => :build
+  end
+
   on_macos do
     on_arm do
       url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.1.0/who-fic-0.1.0-aarch64-apple-darwin.tar.gz"
@@ -33,11 +46,6 @@ class WhoFic < Formula
       url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.1.0/who-fic-0.1.0-x86_64-unknown-linux-musl.tar.gz"
       sha256 "fc026bc741f26d423d7d54933dc32c4d05ee213481056d6f2d057dd35a45b76c"
     end
-  end
-
-  head do
-    url "https://github.com/who-fic-rust/who-fic-rust.git", branch: "main"
-    depends_on "rust" => :build
   end
 
   def install

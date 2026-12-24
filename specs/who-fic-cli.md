@@ -21,8 +21,19 @@ x86_64, statically linked with musl), checked by SHA-256. No Rust toolchain is
 needed. `--HEAD` builds `main` from source instead. Its test runs
 `who-fic fake`.
 
-- `bin/update-formula <VERSION>` writes the formula from the checksums in the
-  release.
+The formula has a bottle for each of the four platforms, holding the same
+binary. Without one, Homebrew counts the formula as a build from source and
+refuses to install it on a Mac whose Command Line Tools are out of date. The
+bottles are assets of the same release. The macOS ones are tagged `big_sur`,
+because the binaries run on macOS 11 or later; Homebrew also uses them on later
+versions.
+
+- `bin/update-formula <VERSION> [BOTTLE_DIRECTORY]` checks the released archives
+  against their checksums, writes the bottles (by default to
+  `target/homebrew/<VERSION>/`) and the formula that pins them. A bottle names no
+  user, and a second run makes the same files. It uses a bottle that the release
+  already has instead of making it, and writes no formula when an archive or
+  checksum is missing or wrong.
 
 ## winget
 

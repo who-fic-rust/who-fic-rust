@@ -17,6 +17,10 @@ crates with their own independent version.
 
 - `who-fic check` checks the syntax of codes, from arguments or stdin, and prints their canonical form as TSV or JSON.
 
+### Fixed
+
+- `Formula/who-fic.rb` has bottles, so Homebrew installs `who-fic` on a Mac whose Command Line Tools are out of date.
+
 ### Changed (breaking)
 
 - `who-fic-cli` library: `run` takes stdin, and `Command` is `#[non_exhaustive]`.
