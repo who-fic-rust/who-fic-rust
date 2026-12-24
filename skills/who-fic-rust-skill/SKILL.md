@@ -15,7 +15,7 @@ are fine as examples. Maintaining the repo is the sibling `who-fic-rust-maintain
 | `who-fic` | Thin wrapper: features `icd` `icf` `ichi` (default) plus `serde`, `claml`, `linearization`, `icd-api`, `fake`, `cli`, `full` |
 | `who-fic-core` | Shared `Classification`/`FicError` (re-exported by `who-fic`) |
 | `who-fic-fake` | Fake codes with invented titles |
-| `who-fic-cli` | The `who-fic` command: `who-fic fake` |
+| `who-fic-cli` | The `who-fic` command: `who-fic check` (code syntax), `who-fic fake` |
 | `who-fic-icd` | `icd10::Icd10Code`, `icd11::Icd11Code` (+ `ExtensionCode`, `Cluster`) |
 | `who-fic-icf` | `IcfCode` (`ancestors()`), `QualifiedIcfCode` |
 | `who-fic-ichi` | `IchiCode`, `Target`/`Action`/`Means` |

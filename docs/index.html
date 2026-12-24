@@ -401,6 +401,8 @@ brew install who-fic</code></pre>
       <p>The winget package is not in Microsoft's repository yet. Until it is, download the Windows zip from the <a href="https://github.com/who-fic-rust/who-fic-rust/releases">releases page</a>.</p>
       <p>On any platform with Rust 1.98 or later:</p>
       <pre><code>cargo install who-fic-cli</code></pre>
+      <p>Check the syntax of codes and print their canonical form (not whether WHO assigns them):</p>
+      <pre><code>who-fic check 8b20 KAB.DB.AD</code></pre>
       <p>Print fake records (valid code syntax, invented titles, no WHO content):</p>
       <pre><code>who-fic fake --kind icd11 --count 3 --seed 42</code></pre>
     </section>

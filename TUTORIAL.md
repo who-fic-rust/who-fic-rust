@@ -265,7 +265,19 @@ Any platform, with Rust 1.98 or later:
 cargo install who-fic-cli
 ```
 
-Then:
+Check the syntax of codes, given as arguments or one per line on stdin:
+
+```sh
+who-fic check 8b20 KAB.DB.AD
+cut -f1 codes.tsv | who-fic check --kind icd11
+```
+
+It prints the canonical form of each code, or why it is invalid, and exits with
+status 1 if any is invalid. It cannot tell whether WHO assigns a code; for that,
+load a WHO export as shown above.
+
+Print fake records. Without `--seed` each run differs, and prints the seed that
+repeats it:
 
 ```sh
 who-fic fake --kind icd11 --count 3 --seed 42

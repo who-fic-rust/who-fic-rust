@@ -11,7 +11,7 @@ crates with their own independent version.
 
 ## [Unreleased]
 
-`who-fic-cli` moves to 0.3.0.
+## who-fic-cli [0.3.0] - 2026-12-24
 
 ### Added
 

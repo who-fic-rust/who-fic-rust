@@ -23,7 +23,7 @@ International Classifications (FIC):
 | [`who-fic-claml`](who-fic-claml) | [![crates.io](https://img.shields.io/crates/v/who-fic-claml.svg)](https://crates.io/crates/who-fic-claml) | Parser for ClaML (ISO 13120) XML, used by ICD-10 |
 | [`who-fic-icd-api`](who-fic-icd-api) | [![crates.io](https://img.shields.io/crates/v/who-fic-icd-api.svg)](https://crates.io/crates/who-fic-icd-api) | Async client for hosted or local WHO ICD-API deployments |
 | [`who-fic-fake`](who-fic-fake) | [![crates.io](https://img.shields.io/crates/v/who-fic-fake.svg)](https://crates.io/crates/who-fic-fake) | Fake codes and invented titles for tests and demos |
-| [`who-fic-cli`](who-fic-cli) | [![crates.io](https://img.shields.io/crates/v/who-fic-cli.svg)](https://crates.io/crates/who-fic-cli) | The `who-fic` command: `who-fic fake` |
+| [`who-fic-cli`](who-fic-cli) | [![crates.io](https://img.shields.io/crates/v/who-fic-cli.svg)](https://crates.io/crates/who-fic-cli) | The `who-fic` command: `who-fic check`, `who-fic fake` |
 
 Each crate implements code **syntax, structure, and validation** — parsing,
 formatting, hierarchy navigation, and (where applicable) an optional loader
@@ -56,9 +56,10 @@ Any platform, with Rust 1.98 or later:
 cargo install who-fic-cli
 ```
 
-Then print some fake records:
+Then check the syntax of some codes, or print fake records:
 
 ```sh
+who-fic check 8b20 KAB.DB.AD
 who-fic fake --kind icd11 --count 3 --seed 42
 ```
 

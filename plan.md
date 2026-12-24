@@ -282,7 +282,8 @@ Added `who-fic-fake` (seeded fake codes with invented titles, no WHO content)
 and `who-fic-cli`, whose `who-fic` command uses `clap` and offers
 `who-fic fake`. Fixed local CI checks that passed without checking anything,
 and ClaML line-ending normalization. Published on 2026-12-23, with prebuilt
-binaries for macOS, Linux and Windows.
+binaries for macOS, Linux and Windows. `who-fic check` followed in
+`who-fic-cli` 0.3.0.
 
 ### Phase 21 — Audit follow-ups
 

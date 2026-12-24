@@ -71,8 +71,8 @@
     },
     {
       "name": "who-fic-cli",
-      "description": "The who-fic command (who-fic fake)",
-      "version_requirement": "0.2",
+      "description": "The who-fic command: who-fic check (check code syntax, print canonical forms) and who-fic fake (fake codes)",
+      "version_requirement": "0.3",
       "docs": "https://docs.rs/who-fic-cli",
       "crates_io": "https://crates.io/crates/who-fic-cli"
     }
