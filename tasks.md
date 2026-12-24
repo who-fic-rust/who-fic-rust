@@ -718,10 +718,9 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
       10,000 ICHI codes parse in under 1 ms
 - [x] Published `who-fic-linearization` 0.5.1, `who-fic-icf` and `who-fic-ichi`
       0.7.1 on 2026-12-23, commit `a9ff362`
-- [ ] Publish `who-fic`, `who-fic-core` and `who-fic-icd` 0.7.1 after
-      2026-12-25 23:20 UTC: they need `who-fic-claml` 0.5.0 and
-      `who-fic-linearization` 0.5.1 to be two days old. Then update
-      `docs/index.html` and `CHANGELOG.md`
+- [x] Published `who-fic`, `who-fic-core` and `who-fic-icd` 0.7.1 on 2026-12-24,
+      commit `85ea15f`. The maintainer approved overriding the two-day minimum
+      age for that one command, as the too-new dependencies were siblings
 
 ## Audit follow-ups (2026-12-10)
 

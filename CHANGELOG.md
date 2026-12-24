@@ -11,7 +11,9 @@ crates with their own independent version.
 
 ## [Unreleased]
 
-`who-fic`, `who-fic-core` and `who-fic-icd` 0.7.1 follow, to keep the lockstep group on one version. They have no change of their own.
+## who-fic [0.7.1], who-fic-core [0.7.1], and who-fic-icd [0.7.1] - 2026-12-24
+
+Released to keep the lockstep group on one version. They have no change of their own.
 
 ## who-fic-linearization [0.5.1], who-fic-icf [0.7.1], and who-fic-ichi [0.7.1] - 2026-12-23
 
