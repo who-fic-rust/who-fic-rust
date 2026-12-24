@@ -3,7 +3,7 @@ name = "who-fic-cli"
 description = "Command-line interface for the WHO Family of International Classifications (FIC)"
 keywords = ["who", "icd", "icf", "ichi", "cli"]
 categories = ["command-line-utilities", "science"]
-version = "0.2.0"
+version = "0.3.0"
 readme = "README.md"
 edition.workspace = true
 rust-version.workspace = true
@@ -13,8 +13,12 @@ authors.workspace = true
 
 [dependencies]
 clap = { version = "4.6", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 who-fic-fake = { workspace = true, features = ["serde"] }
+who-fic-icd = { workspace = true }
+who-fic-icf = { workspace = true }
+who-fic-ichi = { workspace = true }
 
 # `doc = false`: the binary's name would collide with the `who-fic` library's docs.
 [[bin]]

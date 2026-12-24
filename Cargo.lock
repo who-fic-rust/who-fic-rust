@@ -2046,11 +2046,15 @@ dependencies = [
 
 [[package]]
 name = "who-fic-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "clap",
+ "serde",
  "serde_json",
  "who-fic-fake",
+ "who-fic-icd",
+ "who-fic-icf",
+ "who-fic-ichi",
 ]
 
 [[package]]

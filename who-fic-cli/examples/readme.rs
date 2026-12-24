@@ -7,5 +7,10 @@ fn main() -> Result<(), CliError> {
     let cli = Cli::parse_from([
         "who-fic", "fake", "--kind", "icd11", "--count", "3", "--seed", "42",
     ]);
-    run(&cli, &mut std::io::stdout(), &mut std::io::stderr())
+    run(
+        &cli,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout(),
+        &mut std::io::stderr(),
+    )
 }

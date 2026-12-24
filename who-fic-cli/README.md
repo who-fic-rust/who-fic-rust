@@ -43,7 +43,20 @@ who-fic fake --kind icd11 --count 3         # one classification
 who-fic fake --seed 42 --format json        # reproducible JSON
 ```
 
-See `who-fic fake --help` and
+## `who-fic check`
+
+Checks the syntax of codes and prints their canonical form. It cannot tell
+whether WHO assigns a code, because that needs WHO's data.
+
+```sh
+who-fic check a00.0 KAB.DB.AD               # try every classification
+who-fic check --kind icd11 '2A00.00&XH4XZ9' # one classification; clusters work
+cut -f1 codes.tsv | who-fic check -f json   # one code per line from stdin
+```
+
+The exit status is 1 if any code is invalid.
+
+See `who-fic <command> --help` and
 [the specification](https://github.com/who-fic-rust/who-fic-rust/blob/main/specs/who-fic-cli.md).
 
 ## Library example
@@ -56,7 +69,12 @@ fn main() -> Result<(), CliError> {
     let cli = Cli::parse_from([
         "who-fic", "fake", "--kind", "icd11", "--count", "3", "--seed", "42",
     ]);
-    run(&cli, &mut std::io::stdout(), &mut std::io::stderr())
+    run(
+        &cli,
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout(),
+        &mut std::io::stderr(),
+    )
 }
 ```
 
