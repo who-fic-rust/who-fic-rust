@@ -106,7 +106,7 @@ who-fic-ichi ──(feature linearization)▶ who-fic-linearization
 
 who-fic-icd-api ──(non-optional)────▶ who-fic-icd   (typed-code convenience)
 who-fic-fake ──▶ who-fic-icd, who-fic-icf, who-fic-ichi
-who-fic-cli  ──▶ who-fic-fake
+who-fic-cli  ──▶ who-fic-fake, who-fic-icd, who-fic-icf, who-fic-ichi
 ```
 
 With one exception — `who-fic-icd-api`'s direct dependency on

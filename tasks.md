@@ -721,6 +721,14 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
 - [x] Published `who-fic`, `who-fic-core` and `who-fic-icd` 0.7.1 on 2026-12-24,
       commit `85ea15f`. The maintainer approved overriding the two-day minimum
       age for that one command, as the too-new dependencies were siblings
+- [x] `who-fic check` in `who-fic-cli` 0.3.0 (pull request 2), and Homebrew
+      bottles for `who-fic` 0.1.0
+- [ ] Release `who-fic-cli` 0.3.0, on its own, after 2026-12-26 09:07 UTC: it
+      needs `who-fic-icd` 0.7.1 to be two days old. Publish the crate, push the tag
+      `who-fic-cli-v0.3.0`, update the formula and its bottles, and mention
+      `who-fic check` in the root README, `TUTORIAL.md`, the website, `llms.txt`,
+      `llms.json` and the user skill. `who-fic` 0.7.1 keeps using 0.2.0; its next
+      release re-exports 0.3.0, so it takes the lockstep group to 0.8.0
 
 ## Audit follow-ups (2026-12-10)
 
