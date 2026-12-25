@@ -4,12 +4,17 @@ All notable changes to the WHO-FIC-Rust crates are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-The four original crates (`who-fic`, `who-fic-icd`, `who-fic-icf`,
-`who-fic-ichi`) version together (lockstep versioning).
-`who-fic-linearization`, `who-fic-claml`, and `who-fic-icd-api` are newer
-crates with their own independent version.
+The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
+`who-fic-ichi` version together. The other five crates version independently.
 
 ## [Unreleased]
+
+## who-fic* [0.8.0], who-fic-linearization [0.5.2], who-fic-claml [0.5.1], who-fic-icd-api [0.6.0], who-fic-fake [0.3.0], and who-fic-cli [0.4.0] - 2026-12-25
+
+### Changed (breaking)
+
+- `who-fic::cli` now includes `check`. Pass stdin to `run` and handle future `Command` variants with a wildcard arm when migrating from `who-fic` 0.7.1.
+- `who-fic-icd-api` and `who-fic-fake` now use 0.8 classification types in their public APIs. `who-fic-cli` exposes the updated `FakeError`.
 
 ### Added
 

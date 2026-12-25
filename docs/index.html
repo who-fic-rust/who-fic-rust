@@ -41,51 +41,72 @@
             {
               "@type": "SoftwareSourceCode",
               "name": "who-fic",
-              "version": "0.7.1",
+              "version": "0.8.0",
               "url": "https://crates.io/crates/who-fic",
               "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic"
             },
             {
               "@type": "SoftwareSourceCode",
               "name": "who-fic-icd",
-              "version": "0.7.1",
+              "version": "0.8.0",
               "url": "https://crates.io/crates/who-fic-icd",
               "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-icd"
             },
             {
               "@type": "SoftwareSourceCode",
               "name": "who-fic-icf",
-              "version": "0.7.1",
+              "version": "0.8.0",
               "url": "https://crates.io/crates/who-fic-icf",
               "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-icf"
             },
             {
               "@type": "SoftwareSourceCode",
               "name": "who-fic-ichi",
-              "version": "0.7.1",
+              "version": "0.8.0",
               "url": "https://crates.io/crates/who-fic-ichi",
               "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-ichi"
             },
             {
               "@type": "SoftwareSourceCode",
               "name": "who-fic-linearization",
-              "version": "0.5.1",
+              "version": "0.5.2",
               "url": "https://crates.io/crates/who-fic-linearization",
               "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-linearization"
             },
             {
               "@type": "SoftwareSourceCode",
               "name": "who-fic-claml",
-              "version": "0.5.0",
+              "version": "0.5.1",
               "url": "https://crates.io/crates/who-fic-claml",
               "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-claml"
             },
             {
               "@type": "SoftwareSourceCode",
               "name": "who-fic-icd-api",
-              "version": "0.5.0",
+              "version": "0.6.0",
               "url": "https://crates.io/crates/who-fic-icd-api",
               "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-icd-api"
+            },
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic-core",
+              "version": "0.8.0",
+              "url": "https://crates.io/crates/who-fic-core",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-core"
+            },
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic-fake",
+              "version": "0.3.0",
+              "url": "https://crates.io/crates/who-fic-fake",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-fake"
+            },
+            {
+              "@type": "SoftwareSourceCode",
+              "name": "who-fic-cli",
+              "version": "0.4.0",
+              "url": "https://crates.io/crates/who-fic-cli",
+              "codeRepository": "https://github.com/who-fic-rust/who-fic-rust/tree/main/who-fic-cli"
             }
           ]
         },
@@ -138,7 +159,7 @@
               "name": "What is the Minimum Supported Rust Version (MSRV) and SemVer policy?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "The workspace targets Rust 2024 edition with MSRV 1.98 (N-2 policy), pinned in the root Cargo.toml and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example who-fic = \"0.7\")."
+                "text": "The workspace targets Rust 2024 edition with MSRV 1.98 (N-2 policy), pinned in the root Cargo.toml and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example who-fic = \"0.8\")."
               }
             }
           ]
@@ -378,7 +399,7 @@
       <h2 id="quickstart-heading">Quick Start</h2>
       <p>Add the umbrella crate or pick an individual classification crate:</p>
       <pre><code>[dependencies]
-who-fic = "0.7"</code></pre>
+who-fic = "0.8"</code></pre>
       <pre><code>use std::str::FromStr;
 use who_fic::icd::icd10::Icd10Code;
 use who_fic::icd::icd11::Icd11Code;
@@ -440,7 +461,7 @@ let ichi = IchiCode::from_str("KAB.DB.AD")?;</code></pre>
       </p>
       <h3>What is the Minimum Supported Rust Version (MSRV) and SemVer policy?</h3>
       <p>
-        The workspace targets Rust 2024 edition with MSRV <code>1.98</code> (N-2 policy), pinned in the root <code>Cargo.toml</code> and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example <code>who-fic = "0.7"</code>).
+        The workspace targets Rust 2024 edition with MSRV <code>1.98</code> (N-2 policy), pinned in the root <code>Cargo.toml</code> and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example <code>who-fic = "0.8"</code>).
       </p>
     </section>
   </main>

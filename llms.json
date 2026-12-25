@@ -9,28 +9,28 @@
     {
       "name": "who-fic",
       "description": "Thin wrapper re-exporting every crate behind features icd/icf/ichi (default), serde, claml, linearization, icd-api, fake, cli, full",
-      "version_requirement": "0.7",
+      "version_requirement": "0.8",
       "docs": "https://docs.rs/who-fic",
       "crates_io": "https://crates.io/crates/who-fic"
     },
     {
       "name": "who-fic-icd",
       "description": "ICD-10 and ICD-11 code types (modules icd10, icd11), clusters, optional data-loading indexes",
-      "version_requirement": "0.7",
+      "version_requirement": "0.8",
       "docs": "https://docs.rs/who-fic-icd",
       "crates_io": "https://crates.io/crates/who-fic-icd"
     },
     {
       "name": "who-fic-icf",
       "description": "ICF code types, components, qualifiers",
-      "version_requirement": "0.7",
+      "version_requirement": "0.8",
       "docs": "https://docs.rs/who-fic-icf",
       "crates_io": "https://crates.io/crates/who-fic-icf"
     },
     {
       "name": "who-fic-ichi",
       "description": "ICHI code types: Target.Action.Means axes and section enum",
-      "version_requirement": "0.7",
+      "version_requirement": "0.8",
       "docs": "https://docs.rs/who-fic-ichi",
       "crates_io": "https://crates.io/crates/who-fic-ichi"
     },
@@ -51,28 +51,28 @@
     {
       "name": "who-fic-icd-api",
       "description": "Async client for hosted (OAuth2) or local WHO ICD-API deployments (TLS via rustls + aws-lc-rs)",
-      "version_requirement": "0.5",
+      "version_requirement": "0.6",
       "docs": "https://docs.rs/who-fic-icd-api",
       "crates_io": "https://crates.io/crates/who-fic-icd-api"
     },
     {
       "name": "who-fic-core",
       "description": "Shared logic: Classification and FicError",
-      "version_requirement": "0.7",
+      "version_requirement": "0.8",
       "docs": "https://docs.rs/who-fic-core",
       "crates_io": "https://crates.io/crates/who-fic-core"
     },
     {
       "name": "who-fic-fake",
       "description": "Fake codes with invented titles",
-      "version_requirement": "0.2",
+      "version_requirement": "0.3",
       "docs": "https://docs.rs/who-fic-fake",
       "crates_io": "https://crates.io/crates/who-fic-fake"
     },
     {
       "name": "who-fic-cli",
       "description": "The who-fic command: who-fic check (check code syntax, print canonical forms) and who-fic fake (fake codes)",
-      "version_requirement": "0.3",
+      "version_requirement": "0.4",
       "docs": "https://docs.rs/who-fic-cli",
       "crates_io": "https://crates.io/crates/who-fic-cli"
     }
