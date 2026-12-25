@@ -33,7 +33,7 @@ who-fic-icd = "0.7"        # or who-fic-icf / who-fic-ichi; or `who-fic = "0.7"`
 # independent crates: who-fic-linearization = "0.5", who-fic-claml = "0.5", who-fic-icd-api = "0.5"
 ```
 
-The `who-fic` command: `brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust && brew install who-fic`
+The `who-fic` command: `brew install who-fic-rust/tap/who-fic`
 (macOS, Linux), `winget install who-fic` (Windows; not in Microsoft's repository yet, so use the zip from
 <https://github.com/who-fic-rust/who-fic-rust/releases> until it is), or `cargo install who-fic-cli`.
 

@@ -19,7 +19,7 @@ Licensed under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-o
 
 ## Install the `who-fic` command
 
-- macOS and Linux, Homebrew: `brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust && brew install who-fic`
+- macOS and Linux, Homebrew: `brew install who-fic-rust/tap/who-fic`
 - Windows, winget: `winget install who-fic` (package ID `who-fic-rust.who-fic`). Not in Microsoft's repository yet; until it is, use the Windows zip from the releases page
 - Any platform, Rust 1.98 or later: `cargo install who-fic-cli`
 - [Prebuilt binaries](https://github.com/who-fic-rust/who-fic-rust/releases): macOS, Linux and Windows, arm64 and x86_64

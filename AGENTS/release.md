@@ -139,7 +139,8 @@ To release the command (`specs/who-fic-cli.md`): tag the commit
 `who-fic-cli-v<VERSION>` and push the tag, wait for the "Release binaries"
 workflow, then point the formula at the new binaries. Attach the bottles before
 pushing the formula, because it names them; never replace an attached one. Their
-download links can answer 404 for a minute or so after the upload.
+download links can answer 404 for a minute or so after the upload. Then copy the
+formula to the tap that people install from, `who-fic-rust/homebrew-tap`.
 
 ```sh
 git push origin who-fic-cli-v<VERSION>
@@ -147,6 +148,9 @@ gh run watch --repo who-fic-rust/who-fic-rust   # pick "Release binaries"
 bin/update-formula <VERSION>                    # prints the bottle directory
 gh release upload who-fic-cli-v<VERSION> target/homebrew/<VERSION>/*.bottle.tar.gz --repo who-fic-rust/who-fic-rust
 git commit -am "Point the formula at who-fic <VERSION>" && git push origin main
+tap="$(mktemp -d)" && git clone git@github.com:who-fic-rust/homebrew-tap.git "$tap"
+cp Formula/who-fic.rb "$tap/Formula/who-fic.rb"
+git -C "$tap" commit -am "Update who-fic to <VERSION>" && git -C "$tap" push origin main
 brew update && brew upgrade who-fic && brew test who-fic   # must say "Pouring"
 ```
 

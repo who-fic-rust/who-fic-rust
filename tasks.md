@@ -636,8 +636,8 @@ docs already promised, adding no new API surface.
 - [x] Push tag `who-fic-cli-v0.1.0`, publish the website, publish
       `who-fic-claml` 0.4.1
 - [x] Release build job; formula installs prebuilt binaries
-- [ ] Run `brew install who-fic` and `brew test who-fic` (not yet run: needs
-      the account that owns Homebrew)
+- [ ] Run `brew install who-fic-rust/tap/who-fic` and `brew test who-fic` on
+      the maintainer's Mac (not yet run: needs the account that owns Homebrew)
 - [x] Windows binaries in the release workflow; `bin/winget-manifests`
 - [x] Build the Windows binaries of `who-fic-cli-v0.1.0`, then submit
       `who-fic-rust.who-fic` 0.1.0 to `microsoft/winget-pkgs`
@@ -727,6 +727,8 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
       `who-fic-cli-v0.3.0`, with binaries and bottles. The maintainer approved
       overriding the two-day minimum age. `who-fic` 0.7.1 keeps using 0.2.0; its
       next release re-exports 0.3.0, so it takes the lockstep group to 0.8.0
+- [x] Homebrew tap `who-fic-rust/homebrew-tap` on 2026-12-25, so that
+      `brew install who-fic-rust/tap/who-fic` works
 
 ## Audit follow-ups (2026-12-10)
 

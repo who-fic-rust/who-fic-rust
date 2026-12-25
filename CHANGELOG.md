@@ -11,6 +11,10 @@ crates with their own independent version.
 
 ## [Unreleased]
 
+### Added
+
+- Homebrew tap [who-fic-rust/homebrew-tap](https://github.com/who-fic-rust/homebrew-tap): `brew install who-fic-rust/tap/who-fic` installs the command. The tap in this repository keeps working.
+
 ## who-fic-cli [0.3.0] - 2026-12-24
 
 ### Added

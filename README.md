@@ -37,8 +37,7 @@ never vendored by these crates — see
 macOS and Linux, with [Homebrew](https://brew.sh):
 
 ```sh
-brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
-brew install who-fic
+brew install who-fic-rust/tap/who-fic
 ```
 
 Windows, with [winget](https://learn.microsoft.com/windows/package-manager/winget/):

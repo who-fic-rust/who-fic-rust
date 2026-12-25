@@ -7,8 +7,16 @@ Versions independently, starting at 0.1.0.
 
 ## Homebrew
 
-`Formula/who-fic.rb` installs the `who-fic` command. This repository is its
-own tap; it is not named `homebrew-*`, so the URL is required:
+The tap is <https://github.com/who-fic-rust/homebrew-tap>:
+
+```sh
+brew install who-fic-rust/tap/who-fic
+```
+
+Its `Formula/who-fic.rb` is a copy of the one here, which
+`bin/update-formula` writes; each release updates both. This repository also
+stays a tap, for those who already use it. It is not named `homebrew-*`, so it
+needs the URL:
 
 ```sh
 brew tap who-fic-rust/who-fic https://github.com/who-fic-rust/who-fic-rust
