@@ -353,7 +353,7 @@ Reduce any panic to a synthetic regression test in the appropriate crate
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) on push/PR, one job per
-concern: `fmt` (`cargo fmt --all --check`), `clippy` (`cargo clippy
+concern: `fmt` (`cargo fmt --all --check`, `bin/test-ci-local` and `bin/test-release-scripts`), `clippy` (`cargo clippy
 --workspace --all-targets --all-features -- -D warnings`), `test` (matrix
 over `--all-features` / `--no-default-features` / default features),
 `test-windows` (`cargo test -p who-fic-cli -p who-fic-fake --all-features

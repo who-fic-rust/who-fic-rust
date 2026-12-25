@@ -741,6 +741,36 @@ async fn concurrently_rejected_token_is_refreshed_once() {
 }
 
 #[tokio::test]
+async fn the_next_call_does_not_reuse_a_rejected_retry_token() {
+    let server = MockServer::start().await;
+    for token in ["first", "second", "third"] {
+        Mock::given(method("POST"))
+            .and(path("/connect/token"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "access_token": token, "expires_in": 3600_u64,
+            })))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        let response = if token == "third" {
+            ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY)
+        } else {
+            ResponseTemplate::new(401)
+        };
+        Mock::given(header("Authorization", format!("Bearer {token}").as_str()))
+            .respond_with(response)
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    let client = test_client(&server);
+    assert_eq!(client.entity("1").await.unwrap_err().status(), Some(401));
+    assert_eq!(token_hits(&server).await, 2);
+    assert_eq!(client.entity("1").await.unwrap().title.value, "Example");
+    assert_eq!(token_hits(&server).await, 3);
+}
+
+#[tokio::test]
 async fn permanent_401_is_retried_once_when_hosted_and_never_when_local() {
     let server = MockServer::start().await;
     mount_token_endpoint(&server, 3600).await;

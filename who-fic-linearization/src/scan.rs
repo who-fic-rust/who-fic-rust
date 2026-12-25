@@ -29,18 +29,19 @@ type Scanned<'a> = (Cow<'a, str>, Option<&'a str>);
 /// fields along the way. An empty line yields a single empty field, mirroring
 /// how an empty bare field is scanned. A field borrows from `line` unless it
 /// holds an escaped quote.
-pub(crate) fn split_tab_csv_line(line: &str) -> Result<Vec<Cow<'_, str>>, ScanErrorKind> {
-    let mut fields = Vec::new();
+pub(crate) fn fields(line: &str) -> impl Iterator<Item = Result<Cow<'_, str>, ScanErrorKind>> {
     let mut rest = Some(line);
-    while let Some(input) = rest {
-        let (field, after) = match input.strip_prefix('"') {
-            Some(body) => scan_quoted_field(body)?,
-            None => scan_bare_field(input),
+    std::iter::from_fn(move || {
+        let input = rest.take()?;
+        let scanned = match input.strip_prefix('"') {
+            Some(body) => scan_quoted_field(body),
+            None => Ok(scan_bare_field(input)),
         };
-        fields.push(field);
-        rest = after;
-    }
-    Ok(fields)
+        Some(scanned.map(|(field, after)| {
+            rest = after;
+            field
+        }))
+    })
 }
 
 /// Scans a bare (unquoted) field: everything up to the next tab or end of
@@ -87,6 +88,10 @@ fn scan_quoted_field(body: &str) -> Result<Scanned<'_>, ScanErrorKind> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn split_tab_csv_line(line: &str) -> Result<Vec<Cow<'_, str>>, ScanErrorKind> {
+        fields(line).collect()
+    }
 
     #[test]
     fn splits_bare_fields() {

@@ -44,9 +44,16 @@ impl Layout {
             "Grouping4",
             "Grouping5",
         ];
-        let Ok(mut fields) = scan::split_tab_csv_line(header_line) else {
+        // LIN-3: even MMS has only 19 names plus an optional version.
+        let mut header = scan::fields(header_line);
+        let mut fields = header
+            .by_ref()
+            .take(20)
+            .collect::<Result<Vec<_>, _>>()
+            .ok()?;
+        if header.next().is_some() {
             return None;
-        };
+        }
         if fields
             .last()
             .is_some_and(|name| name.trim().starts_with("Version:"))
@@ -296,22 +303,41 @@ fn parse_u32(field: &str, name: &'static str, line: usize) -> Result<u32, Linear
         })
 }
 
-/// Parses one non-header, non-blank line into a [`LinearizationRow`].
-pub(crate) fn parse_row(
+fn row_fields(
     line: &str,
     layout: Layout,
     line_no: usize,
-) -> Result<LinearizationRow, LinearizationError> {
-    let mut fields = scan::split_tab_csv_line(line)
-        .map_err(|kind| match kind {
+) -> Result<Vec<Cow<'_, str>>, LinearizationError> {
+    // LIN-3: keep only modeled fields. Check surplus quoting before
+    // interpreting any values so an unterminated quote still ends the stream.
+    let width = match layout {
+        Layout::Common => 13,
+        Layout::Mms => 19,
+    };
+    let mut fields = Vec::with_capacity(width);
+    for field in scan::fields(line) {
+        let field = field.map_err(|kind| match kind {
             ScanErrorKind::UnterminatedQuote => {
                 LinearizationError::UnterminatedQuotedField { line: line_no }
             }
             ScanErrorKind::TrailingDataAfterQuotedField => {
                 LinearizationError::TrailingDataAfterQuotedField { line: line_no }
             }
-        })?
-        .into_iter();
+        })?;
+        if fields.len() < width {
+            fields.push(field);
+        }
+    }
+    Ok(fields)
+}
+
+/// Parses one non-header, non-blank line into a [`LinearizationRow`].
+pub(crate) fn parse_row(
+    line: &str,
+    layout: Layout,
+    line_no: usize,
+) -> Result<LinearizationRow, LinearizationError> {
+    let mut fields = row_fields(line, layout, line_no)?.into_iter();
     // The columns in order. RCA-IN-3: a short line omits its last ones; spec
     // LIN-1 (specs/who-fic-linearization.md) declares omitted = empty.
     let mut next = || fields.next().unwrap_or(Cow::Borrowed(""));
@@ -360,6 +386,16 @@ pub(crate) fn parse_row(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn storage_is_bounded_by_the_layout_even_for_surplus_fields() {
+        let line = "value\t".repeat(1000);
+        for (layout, width) in [(Layout::Common, 13_usize), (Layout::Mms, 19)] {
+            let fields = row_fields(&line, layout, 2).unwrap();
+            assert_eq!(fields.len(), width);
+            assert_eq!(fields.capacity(), width);
+        }
+    }
 
     #[test]
     fn strips_repeated_depth_markers() {

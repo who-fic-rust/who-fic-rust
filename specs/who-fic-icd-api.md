@@ -251,7 +251,8 @@ tells hosted callers to set `redirect::Policy::none()` on it.
 
 **API-4. Rejected token.** WHO can reject a token before it expires. In hosted
 mode a 401 from the API discards the token that was sent, fetches a new one and
-repeats the request once. A second 401 is returned as `Status`. The cached
+repeats the request once. A second 401 also discards the rejected token before
+reading the response body and returns `Status` without a third request. The cached
 token is discarded only if it is still the rejected one, so concurrent
 rejections share one refresh. Local mode never repeats a request.
 

@@ -127,6 +127,12 @@ input can take. The reader buffers at most two bytes more, for `\r\n`. A longer
 line returns `LineTooLong { line, limit }` and ends iteration. Nothing is
 truncated.
 
+Retain at most 13 fields for a common row and 19 for MMS. Surplus
+columns are ignored after checking their quoting, including the terminal
+error rule in LIN-4. The header accepts at most 20 fields including the
+optional version field. These bounds also limit field storage for dense
+runs of delimiters (RCA-LEN-4).
+
 ## End of iteration (LIN-4)
 
 Iteration ends after an I/O error, `InvalidHeader`, `LineNumberOverflow`,

@@ -280,7 +280,53 @@ mod tests {
     }
 
     #[test]
-    fn io_failure_reports_attempted_line_and_stops() {
+    fn partial_read_failure_reports_attempted_line_and_stops() {
+        struct FailedRead;
+        impl Read for FailedRead {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("interrupted row"))
+            }
+        }
+        let prefix = format!("{ICF_HEADER}u\tv\tb280");
+        let mut reader = LinearizationReader::from_reader(prefix.as_bytes().chain(FailedRead));
+        assert_eq!(
+            reader.next(),
+            Some(Err(LinearizationError::Io {
+                line: 2,
+                message: "interrupted row".to_string()
+            }))
+        );
+        assert!(reader.next().is_none());
+    }
+
+    #[test]
+    fn surplus_fields_are_ignored_but_their_quoting_is_checked() {
+        let prefix = "u\tv\t1A00";
+        let dense = format!("{prefix}{}", "\t".repeat(MAX_LINE_BYTES - prefix.len()));
+        for header in [ICF_HEADER, MMS_HEADER] {
+            let input = format!(
+                "{header}{dense}\n{prefix}{}\"unfinished\nu\tv\t1A01",
+                "\t".repeat(20)
+            );
+            let mut reader = LinearizationReader::from_str(&input);
+            assert_eq!(reader.next().unwrap().unwrap().code(), Some("1A00"));
+            assert_eq!(
+                reader.next(),
+                Some(Err(LinearizationError::UnterminatedQuotedField { line: 3 }))
+            );
+            assert!(reader.next().is_none());
+        }
+        let input = format!("{}\textra\n{prefix}", MMS_HEADER.trim_end());
+        let mut reader = LinearizationReader::from_str(&input);
+        assert_eq!(
+            reader.next(),
+            Some(Err(LinearizationError::InvalidHeader { line: 1 }))
+        );
+        assert!(reader.next().is_none());
+    }
+
+    #[test]
+    fn invalid_utf8_reports_attempted_line_and_stops() {
         for (prefix, expected) in [
             (String::new(), 1usize),
             (ICF_HEADER.to_string(), 2),

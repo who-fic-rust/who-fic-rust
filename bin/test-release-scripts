@@ -1,0 +1,93 @@
+#!/bin/sh
+# Exercise both release generators in a throwaway tap, with no network access.
+set -eu
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/Formula" "$work/assets"
+cp "$root/bin/update-formula" "$root/bin/winget-manifests" "$work/bin/"
+cd "$work"
+export PATH="$work/bin:$PATH" ASSETS="$work/assets" COPYFILE_DISABLE=1
+
+cat > bin/curl <<'CURL'
+#!/bin/sh
+set -eu
+case "$1" in
+  -fsSL) cp "$ASSETS/${2##*/}" "$4" ;;
+  -sSL)
+    if [ -f "$ASSETS/${6##*/}" ]; then
+      cp "$ASSETS/${6##*/}" "$3"
+      printf 200
+    else
+      printf 404
+    fi ;;
+  *) exit 2 ;;
+esac
+CURL
+chmod +x bin/curl
+
+reject() {
+  if "$@" > log 2>&1; then
+    echo "unexpected success: $*" >&2
+    exit 1
+  fi
+}
+
+# Exercise both already-published and newly built bottles.
+for platform in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
+  name="who-fic-1.2.3-$platform.tar.gz"
+  printf '%s\n' "$platform" > who-fic
+  chmod +x who-fic
+  tar -czf "assets/$name" who-fic
+  (cd assets && shasum -a 256 "$name" > "$name.sha256")
+done
+bin/update-formula 1.2.3 first >/dev/null
+cp Formula/who-fic.rb original.rb
+cp first/* assets/
+bin/update-formula 1.2.3 second >/dev/null
+cmp original.rb Formula/who-fic.rb
+for file in first/*; do
+  cmp "$file" "second/${file##*/}"
+done
+bottle=assets/who-fic-1.2.3.x86_64_linux.bottle.tar.gz
+printf 'not a bottle' > "$bottle"
+reject bin/update-formula 1.2.3 rejected
+cmp original.rb Formula/who-fic.rb
+cp first/who-fic-1.2.3.arm64_linux.bottle.tar.gz "$bottle"
+reject bin/update-formula 1.2.3 rejected
+cmp original.rb Formula/who-fic.rb
+# The matching bytes in a non-executable member must also be rejected.
+mkdir -p keg/who-fic/1.2.3/bin
+cp who-fic keg/who-fic/1.2.3/bin/who-fic
+chmod 0644 keg/who-fic/1.2.3/bin/who-fic
+tar -czf "$bottle" -C keg who-fic
+reject bin/update-formula 1.2.3 rejected
+cmp original.rb Formula/who-fic.rb
+test ! -e rejected
+
+# Each architecture must have a single record for its own archive.
+digest="$(printf '%064d' 1)"
+for arch in x86_64 aarch64; do
+  name="who-fic-1.2.3-$arch-pc-windows-msvc.zip"
+  printf '%s  %s\n' "$digest" "$name" > "assets/$name.sha256"
+done
+out="$(bin/winget-manifests 1.2.3 manifests)"
+test "$(grep -c "InstallerSha256: $digest$" "$out"/*.installer.yaml)" = 2
+cp -R manifests original
+for file in assets/*.zip.sha256; do
+  mv "$file" saved
+  reject bin/winget-manifests 1.2.3 manifests
+  printf '%s  wrong.zip\n' "$digest" > "$file"
+  reject bin/winget-manifests 1.2.3 manifests
+  printf 'bad  %s\n' "$(basename "$file" .sha256)" > "$file"
+  reject bin/winget-manifests 1.2.3 manifests
+  cat saved saved > "$file"
+  reject bin/winget-manifests 1.2.3 manifests
+  { cat saved; echo extra; } > "$file"
+  reject bin/winget-manifests 1.2.3 manifests
+  reject bin/winget-manifests 1.2.3 missing
+  test ! -e missing
+  diff -r original manifests
+  mv saved "$file"
+done
+echo "Release script tests passed"

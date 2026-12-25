@@ -15,6 +15,16 @@ crates with their own independent version.
 
 - Homebrew tap [who-fic-rust/homebrew-tap](https://github.com/who-fic-rust/homebrew-tap): `brew install who-fic-rust/tap/who-fic` installs the command. The tap in this repository keeps working.
 
+### Fixed
+
+- ClaML rejects duplicate attributes even after all requested attributes have been read.
+- The TSV reader bounds field storage by the layout and checks surplus fields for quoting errors.
+- ICD-11 cluster errors count characters from the start of the complete input.
+- The API client discards a token rejected on the retry before the next call.
+- The CLI treats a broken pipe as success only on stdout. Library callers receive `CliError::Input` for stdin failures and `CliError::SeedNotice` for failed seed notices.
+- The release scripts compare existing bottles with their platform binaries and reject malformed winget checksum files.
+- Local documentation checks propagate JSON failures. The pre-push hook distinguishes different mirror ranges.
+
 ## who-fic-cli [0.3.0] - 2026-12-24
 
 ### Added

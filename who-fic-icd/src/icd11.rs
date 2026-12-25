@@ -711,7 +711,8 @@ pub enum Icd11ParseError {
     },
     /// A specific character was not valid at its position.
     InvalidCharacter {
-        /// The zero-based character position of the offending character.
+        /// The zero-based character position in the complete input, including
+        /// earlier stems, extensions and separators in a cluster.
         position: usize,
         /// The offending character.
         found: char,
@@ -827,18 +828,36 @@ impl<'de> serde::Deserialize<'de> for ClusterStem {
                 },
             ));
         }
-        parse_cluster_stem_segment(&s).map_err(serde::de::Error::custom)
+        parse_cluster_stem_segment(&s, &s).map_err(serde::de::Error::custom)
     }
 }
 
-fn parse_cluster_stem_segment(segment: &str) -> Result<ClusterStem, Icd11ParseError> {
+// The preceding components have already passed ASCII validation, so
+// the byte offset of the component is also its character offset.
+fn cluster_error(input: &str, part: &str, error: Icd11ParseError) -> Icd11ParseError {
+    let Icd11ParseError::InvalidCharacter { position, found } = error else {
+        return error;
+    };
+    match input
+        .as_bytes()
+        .subslice_range(part.as_bytes())
+        .and_then(|range| range.start.checked_add(position))
+    {
+        Some(position) => Icd11ParseError::InvalidCharacter { position, found },
+        None => Icd11ParseError::InvalidStructure {
+            reason: "cannot compute cluster character position",
+        },
+    }
+}
+
+fn parse_cluster_stem_segment(input: &str, segment: &str) -> Result<ClusterStem, Icd11ParseError> {
     let mut parts = segment.split('&');
     let Some(stem_str) = parts.next().filter(|s| !s.is_empty()) else {
         return Err(Icd11ParseError::InvalidStructure {
             reason: "cluster stem before '&' separator must not be empty",
         });
     };
-    let stem = Icd11Code::from_str(stem_str)?;
+    let stem = Icd11Code::from_str(stem_str).map_err(|e| cluster_error(input, stem_str, e))?;
     let mut extensions = Vec::new();
     for extension_str in parts {
         if extension_str.is_empty() {
@@ -846,7 +865,10 @@ fn parse_cluster_stem_segment(segment: &str) -> Result<ClusterStem, Icd11ParseEr
                 reason: "cluster extension after '&' separator must not be empty",
             });
         }
-        extensions.push(ExtensionCode::from_str(extension_str)?);
+        extensions.push(
+            ExtensionCode::from_str(extension_str)
+                .map_err(|e| cluster_error(input, extension_str, e))?,
+        );
     }
     Ok(ClusterStem { stem, extensions })
 }
@@ -1004,7 +1026,7 @@ impl FromStr for Cluster {
                     reason: "cluster segment between '/' separators must not be empty",
                 });
             }
-            groups.push(parse_cluster_stem_segment(segment)?);
+            groups.push(parse_cluster_stem_segment(s, segment)?);
         }
         Ok(Cluster { groups })
     }
@@ -2034,6 +2056,22 @@ mod tests {
                 ),
                 "expected {bad:?} to fail with InvalidStructure, got {:?}",
                 Cluster::from_str(bad)
+            );
+        }
+    }
+
+    #[test]
+    fn cluster_positions_count_from_the_start_of_the_input() {
+        for (input, position, found) in [
+            ("8B20&XK!J", 7, '!'),
+            ("NA07.1/8!20", 8, '!'),
+            ("8B20&XK8G/NA07.1&XK8G&XAéH", 24, 'é'),
+            ("8B20/8B20/8B!0", 12, '!'),
+        ] {
+            assert_eq!(
+                input.parse::<Cluster>(),
+                Err(Icd11ParseError::InvalidCharacter { position, found }),
+                "{input}"
             );
         }
     }

@@ -24,8 +24,14 @@ pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
             {
                 return Err(ClamlError::UnexpectedRoot { position });
             }
-            Event::Start(_) if doc.is_none() => doc = Some(parse_root_children(&mut reader)?),
-            Event::Empty(_) if doc.is_none() => doc = Some(ClamlDocument::default()),
+            Event::Start(e) if doc.is_none() => {
+                attributes(&e, [], &reader)?;
+                doc = Some(parse_root_children(&mut reader)?);
+            }
+            Event::Empty(e) if doc.is_none() => {
+                attributes(&e, [], &reader)?;
+                doc = Some(ClamlDocument::default());
+            }
             Event::Decl(_) | Event::DocType(_) if doc.is_none() => {}
             Event::Comment(_) | Event::PI(_) => {}
             Event::Text(t)
@@ -45,24 +51,28 @@ fn read_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, ClamlError
         .map_err(|source| ClamlError::xml(source, reader.error_position()))
 }
 
-/// Looks up a named attribute on a start/empty tag, decoding and
-/// unescaping its value.
-fn attr_value(
+/// Drain the iterator even after finding every requested key. quick-xml
+/// detects duplicate and malformed attributes only as they are visited.
+fn attributes<const N: usize>(
     element: &BytesStart<'_>,
-    key: &str,
+    keys: [&str; N],
     reader: &Reader<&[u8]>,
-) -> Result<Option<String>, ClamlError> {
+) -> Result<[Option<String>; N], ClamlError> {
+    let mut values = [const { None }; N];
     for result in element.attributes() {
         let attribute =
             result.map_err(|source| ClamlError::xml(source.into(), reader.buffer_position()))?;
-        if attribute.key.as_ref() == key {
-            let value = attribute
-                .normalized_value(XmlVersion::Implicit1_0)
-                .map_err(|source| ClamlError::xml(source, reader.buffer_position()))?;
-            return Ok(Some(value.into_owned()));
+        for (key, slot) in keys.iter().zip(&mut values) {
+            if attribute.key.as_ref() == *key {
+                let value = attribute
+                    .normalized_value(XmlVersion::Implicit1_0)
+                    .map_err(|source| ClamlError::xml(source, reader.buffer_position()))?;
+                *slot = Some(value.into_owned());
+                break;
+            }
         }
     }
-    Ok(None)
+    Ok(values)
 }
 
 /// The required `code` of an element that refers to another one.
@@ -71,8 +81,8 @@ fn reference_code(
     name: &'static str,
     reader: &Reader<&[u8]>,
 ) -> Result<String, ClamlError> {
-    attr_value(element, "code", reader)?
-        .ok_or_else(|| ClamlError::missing_attribute(name, "code", reader.buffer_position()))
+    let [code] = attributes(element, ["code"], reader)?;
+    code.ok_or_else(|| ClamlError::missing_attribute(name, "code", reader.buffer_position()))
 }
 
 /// Appends the resolved text of a `GeneralRef` event (`&name;` or
@@ -234,13 +244,19 @@ fn parse_root_children(reader: &mut Reader<&[u8]>) -> Result<ClamlDocument, Clam
                 ));
             }
             Event::Start(e) => match e.local_name().as_ref() {
-                "Title" => title = Some(read_flattened_text(reader, "Title")?),
+                "Title" => {
+                    attributes(&e, [], reader)?;
+                    title = Some(read_flattened_text(reader, "Title")?);
+                }
                 "Class" => classes.push(parse_class(reader, &e)?),
                 "Modifier" => modifiers.push(parse_modifier(reader, &e)?),
                 "ModifierClass" => modifier_classes.push(parse_modifier_class(reader, &e)?),
                 _ => skip_element(reader)?,
             },
             Event::Empty(e) => match e.local_name().as_ref() {
+                "Title" => {
+                    attributes(&e, [], reader)?;
+                }
                 "Class" => classes.push(finish_class(reader, &e)?),
                 "Modifier" => modifiers.push(finish_modifier(reader, &e)?),
                 "ModifierClass" => modifier_classes.push(finish_modifier_class(reader, &e)?),
@@ -261,10 +277,11 @@ fn parse_root_children(reader: &mut Reader<&[u8]>) -> Result<ClamlDocument, Clam
 /// Builds a `Class` with no children, from a self-closing `<Class .../>`
 /// tag.
 fn finish_class(reader: &Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Class, ClamlError> {
-    let code = attr_value(start, "code", reader)?
+    let [code, kind] = attributes(start, ["code", "kind"], reader)?;
+    let code = code
         .ok_or_else(|| ClamlError::missing_attribute("Class", "code", reader.buffer_position()))?;
     // RCA-IN-3: absent only; documented on `Class::kind` / `Label::lang` (absent attribute).
-    let kind = attr_value(start, "kind", reader)?.unwrap_or_else(|| "".to_owned());
+    let kind = kind.unwrap_or_else(|| "".to_owned());
     Ok(Class {
         code,
         kind,
@@ -328,9 +345,10 @@ fn parse_class(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Cla
 /// Builds a `Rubric` with no labels, from a self-closing `<Rubric .../>`
 /// tag.
 fn finish_rubric(reader: &Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Rubric, ClamlError> {
+    let [kind] = attributes(start, ["kind"], reader)?;
     Ok(Rubric {
         // RCA-IN-3: absent only; documented on `Class::kind` (absent attribute).
-        kind: attr_value(start, "kind", reader)?.unwrap_or_else(|| "".to_owned()),
+        kind: kind.unwrap_or_else(|| "".to_owned()),
         labels: Vec::new(),
     })
 }
@@ -338,10 +356,7 @@ fn finish_rubric(reader: &Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Rubri
 /// Parses a `Rubric` element and its `Label` children, up to its own end
 /// tag.
 fn parse_rubric(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Rubric, ClamlError> {
-    // RCA-IN-3: absent only; documented on `Class::kind` / `Label::lang` (absent attribute).
-    let kind = attr_value(start, "kind", reader)?.unwrap_or_else(|| "".to_owned());
-    let mut labels = Vec::new();
-
+    let mut rubric = finish_rubric(reader, start)?;
     loop {
         match read_event(reader)? {
             Event::End(_) => break,
@@ -352,24 +367,25 @@ fn parse_rubric(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Ru
                 ));
             }
             Event::Start(e) => match e.local_name().as_ref() {
-                "Label" => labels.push(parse_label(reader, &e)?),
+                "Label" => rubric.labels.push(parse_label(reader, &e)?),
                 _ => skip_element(reader)?,
             },
             Event::Empty(e) if e.local_name().as_ref() == "Label" => {
-                labels.push(finish_label(reader, &e)?);
+                rubric.labels.push(finish_label(reader, &e)?);
             }
             _ => {}
         }
     }
 
-    Ok(Rubric { kind, labels })
+    Ok(rubric)
 }
 
 /// Builds a `Label` with empty text, from a self-closing `<Label .../>`
 /// tag.
 fn finish_label(reader: &Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Label, ClamlError> {
     // RCA-IN-3: absent only; documented on `Class::kind` / `Label::lang` (absent attribute).
-    let lang = attr_value(start, "xml:lang", reader)?.unwrap_or_else(|| "en".to_string());
+    let [lang] = attributes(start, ["xml:lang"], reader)?;
+    let lang = lang.unwrap_or_else(|| "en".to_string());
     Ok(Label {
         lang,
         text: String::new(),
@@ -379,10 +395,9 @@ fn finish_label(reader: &Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Label,
 /// Parses a `Label` element, flattening any nested markup into its text
 /// (see [`crate::Label`]'s docs for the rationale).
 fn parse_label(reader: &mut Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Label, ClamlError> {
-    // RCA-IN-3: absent only; documented on `Class::kind` / `Label::lang` (absent attribute).
-    let lang = attr_value(start, "xml:lang", reader)?.unwrap_or_else(|| "en".to_string());
-    let text = read_flattened_text(reader, "Label")?;
-    Ok(Label { lang, text })
+    let mut label = finish_label(reader, start)?;
+    label.text = read_flattened_text(reader, "Label")?;
+    Ok(label)
 }
 
 /// Builds a `ModifierClass` with no children, from a self-closing
@@ -391,11 +406,12 @@ fn finish_modifier_class(
     reader: &Reader<&[u8]>,
     start: &BytesStart<'_>,
 ) -> Result<ModifierClass, ClamlError> {
-    let code = attr_value(start, "code", reader)?.ok_or_else(|| {
+    let [code, modifier] = attributes(start, ["code", "modifier"], reader)?;
+    let code = code.ok_or_else(|| {
         ClamlError::missing_attribute("ModifierClass", "code", reader.buffer_position())
     })?;
     Ok(ModifierClass {
-        modifier: attr_value(start, "modifier", reader)?,
+        modifier,
         code,
         rubrics: Vec::new(),
         modifiers: Vec::new(),
@@ -408,12 +424,7 @@ fn parse_modifier_class(
     reader: &mut Reader<&[u8]>,
     start: &BytesStart<'_>,
 ) -> Result<ModifierClass, ClamlError> {
-    let code = attr_value(start, "code", reader)?.ok_or_else(|| {
-        ClamlError::missing_attribute("ModifierClass", "code", reader.buffer_position())
-    })?;
-    let mut rubrics = Vec::new();
-    let mut modifiers = Vec::new();
-
+    let mut class = finish_modifier_class(reader, start)?;
     loop {
         match read_event(reader)? {
             Event::End(_) => break,
@@ -424,33 +435,26 @@ fn parse_modifier_class(
                 ));
             }
             Event::Start(e) => match e.local_name().as_ref() {
-                "Rubric" => rubrics.push(parse_rubric(reader, &e)?),
-                "Modifier" => modifiers.push(parse_modifier(reader, &e)?),
+                "Rubric" => class.rubrics.push(parse_rubric(reader, &e)?),
+                "Modifier" => class.modifiers.push(parse_modifier(reader, &e)?),
                 _ => skip_element(reader)?,
             },
             Event::Empty(e) => match e.local_name().as_ref() {
-                "Rubric" => rubrics.push(finish_rubric(reader, &e)?),
-                "Modifier" => modifiers.push(finish_modifier(reader, &e)?),
+                "Rubric" => class.rubrics.push(finish_rubric(reader, &e)?),
+                "Modifier" => class.modifiers.push(finish_modifier(reader, &e)?),
                 _ => {}
             },
             _ => {}
         }
     }
 
-    Ok(ModifierClass {
-        modifier: attr_value(start, "modifier", reader)?,
-        code,
-        rubrics,
-        modifiers,
-    })
+    Ok(class)
 }
 
 /// Builds a `Modifier` with no rubrics, from a self-closing
 /// `<Modifier .../>` tag.
 fn finish_modifier(reader: &Reader<&[u8]>, start: &BytesStart<'_>) -> Result<Modifier, ClamlError> {
-    let code = attr_value(start, "code", reader)?.ok_or_else(|| {
-        ClamlError::missing_attribute("Modifier", "code", reader.buffer_position())
-    })?;
+    let code = reference_code(start, "Modifier", reader)?;
     Ok(Modifier {
         code,
         rubrics: Vec::new(),
@@ -463,11 +467,7 @@ fn parse_modifier(
     reader: &mut Reader<&[u8]>,
     start: &BytesStart<'_>,
 ) -> Result<Modifier, ClamlError> {
-    let code = attr_value(start, "code", reader)?.ok_or_else(|| {
-        ClamlError::missing_attribute("Modifier", "code", reader.buffer_position())
-    })?;
-    let mut rubrics = Vec::new();
-
+    let mut modifier = finish_modifier(reader, start)?;
     loop {
         match read_event(reader)? {
             Event::End(_) => break,
@@ -478,17 +478,17 @@ fn parse_modifier(
                 ));
             }
             Event::Start(e) => match e.local_name().as_ref() {
-                "Rubric" => rubrics.push(parse_rubric(reader, &e)?),
+                "Rubric" => modifier.rubrics.push(parse_rubric(reader, &e)?),
                 _ => skip_element(reader)?,
             },
             Event::Empty(e) if e.local_name().as_ref() == "Rubric" => {
-                rubrics.push(finish_rubric(reader, &e)?);
+                modifier.rubrics.push(finish_rubric(reader, &e)?);
             }
             _ => {}
         }
     }
 
-    Ok(Modifier { code, rubrics })
+    Ok(modifier)
 }
 
 #[cfg(test)]
@@ -556,6 +556,7 @@ mod tests {
             ("<Para>one</Para>\n<Para>two</Para>", "one\ntwo"),
             ("<Para>one</Para><Para></Para><Para>two</Para>", "one two"),
             ("one<Para/>two", "one two"),
+            ("one<Para/><![CDATA[]]>two", "one two"),
             ("<Para/>one<Para/>", "one"),
             (
                 "<Para>one</Para><Para>&amp;</Para><Para><![CDATA[two]]></Para>",
@@ -789,6 +790,33 @@ mod tests {
                     assert_eq!((found, attribute), (element, "code"));
                 }
                 other => panic!("{xml}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn duplicate_attributes_are_rejected_in_any_order() {
+        for content in [
+            "<Class code='A00' kind='category' code='B00'/>",
+            "<Class code='A00' code='B00' kind='category'></Class>",
+            "<Class kind='a' code='A00' kind='b'/>",
+            "<ModifierClass code='M' modifier='X' code='N'></ModifierClass>",
+            "<Modifier code='M' code='N'/>",
+            "<Class code='A00'><Rubric kind='a' kind='b'/></Class>",
+            "<Class code='A00'><Rubric><Label xml:lang='en' xml:lang='fr'/></Rubric></Class>",
+            "<Class code='A00' kind='category' broken/>",
+            "<Class code='&#xZZ;'/>",
+            "<Title a='1' a='2'/>",
+        ] {
+            let xml = format!("<ClaML>{content}</ClaML>");
+            assert!(matches!(parse(&xml), Err(ClamlError::Xml { .. })), "{xml}");
+        }
+        for tag in ["SuperClass", "SubClass", "ModifiedBy"] {
+            for end in ["/>".to_string(), format!("></{tag}>")] {
+                let xml = format!(
+                    "<ClaML><Class code='A00'><{tag} code='B00' code='C00'{end}</Class></ClaML>"
+                );
+                assert!(matches!(parse(&xml), Err(ClamlError::Xml { .. })), "{xml}");
             }
         }
     }

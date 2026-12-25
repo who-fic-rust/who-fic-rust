@@ -41,7 +41,7 @@ POSIX `sh` script supporting `--stdin`, `--base REF`, working-tree + untracked d
 POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fast`, `--full`), `--list`, `--keep-going`, `CARGO_NEXTEST=0` fallback, and clean-room `kache`/wrapper sanitization (unless `CI_KEEP_CACHE=1`).
 
 - **`--smoke`** (default, cheap-first fail-fast):
-  1. Fast doc/link checks (relative Markdown links, `llms.json` syntax, no literal dot-local hostnames, spec size guard).
+  1. Fast doc/link checks (relative Markdown links, `llms.json` syntax, no literal dot-local hostnames, spec size guard). Each failed check sets a failing exit status, even under `--keep-going`.
   2. `bin/test-ci-local` self-tests (skipped when `CI_SKIP_SELF_TEST=1` to avoid recursion).
   3. Policy checks (`RCA-ENF-5` unchecked arithmetic grep and `#![warn(missing_docs)]` in every `who-fic*/src/lib.rs`).
   4. `cargo fmt --all -- --check`.
@@ -54,7 +54,7 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
 ### Git pre-push hook (`.githooks/pre-push` and `bin/install-hooks`)
 
 - `bin/install-hooks` sets `git config core.hooksPath .githooks` and ensures executable bits on all hook/CI scripts.
-- `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, pushed ref/SHA pairs, and working-tree signature so pushing `origin` across all three mirrors runs `bin/ci-local` once instead of three times.
+- `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, effective command and range, pushed ref/SHA pairs, and working-tree signature. Mirrors that need the same checks share one run.
 - In `changed` mode the hook passes the pushed range only when exactly one ref is updated and the clone has the remote's commit; a new branch, several refs or an unknown remote commit run `--smoke`.
 - Environment controls:
   - `CI_PRE_PUSH_MODE=smoke|changed|fast|full|off` (default `smoke`)
@@ -63,7 +63,7 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
 
 ### Self-tests (`bin/test-ci-local`)
 
-Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, crates that `fuzz/` builds, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, rejection of an unknown base ref, scoping of renames, the hook's range fallback, and multi-mirror `.githooks/pre-push` stamp deduplication in an isolated multi-pushurl temp repository. The temporary repositories turn off commit signing, so a locked signing key cannot fail the tests.
+Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, crates that `fuzz/` builds, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, rejection of an unknown base ref, scoping of renames, the hook's range fallback, failures of JSON and JSON-LD validation, and multi-mirror `.githooks/pre-push` stamp deduplication for equivalent ranges only in an isolated multi-pushurl temp repository. The temporary repositories turn off commit signing, so a locked signing key cannot fail the tests.
 
 ## Measured before/after timings
 
@@ -90,7 +90,7 @@ Items intentionally deferred from `--smoke` (default local loop) to `--fast`, `-
 
 | Check | `--smoke` | `--changed` | `--fast` | `--full` | GitHub Actions CI |
 | --- | --- | --- | --- | --- | --- |
-| Doc/link/JSON/policy checks + `bin/test-ci-local` | Yes | When docs/scripts/ci | Yes | Yes | `clippy` job runs `RCA-ENF-5` + `missing_docs` |
+| Doc/link/JSON/policy checks + `bin/test-ci-local` | Yes | When docs/scripts/ci | Yes | Yes | `fmt` runs `bin/test-ci-local` and `bin/test-release-scripts`, `clippy` runs `RCA-ENF-5` + `missing_docs` |
 | `cargo fmt --all -- --check` | Yes | When `rust=true` | Yes | Yes | `fmt` job |
 | `cargo clippy` default features `-D warnings` | Yes | Scoped (`$crates`) | Upgraded | Upgraded | — |
 | `cargo clippy --all-targets --all-features -- -D warnings` | Deferred | Deferred | Yes | Yes | `clippy` job |

@@ -355,14 +355,18 @@ impl IcdApiClient {
         let response = match &self.oauth {
             None => self.send(url, None).await?,
             Some(oauth) => {
-                let token = oauth.access_token(&self.token_http).await?;
-                let response = self.send(url, Some(&token)).await?;
-                if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-                    oauth.discard(&token).await;
+                let mut retried = false;
+                loop {
                     let token = oauth.access_token(&self.token_http).await?;
-                    self.send(url, Some(&token)).await?
-                } else {
-                    response
+                    let response = self.send(url, Some(&token)).await?;
+                    if response.status() != reqwest::StatusCode::UNAUTHORIZED {
+                        break response;
+                    }
+                    oauth.discard(&token).await;
+                    if retried {
+                        break response;
+                    }
+                    retried = true;
                 }
             }
         };

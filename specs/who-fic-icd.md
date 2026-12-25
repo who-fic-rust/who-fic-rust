@@ -165,6 +165,12 @@ function returning `Icd11Chapter::ChapterX`.
 
 ### Postcoordination clusters
 
+An invalid character position in a cluster counts Unicode scalar values
+from zero in the entire input, including separators (RCA-DECL-1).
+The exact position fits in a `usize` within the input. An unrepresentable
+offset fails with `InvalidStructure`. Length errors still describe the
+individual stem or extension.
+
 ICD-11 codes combine into clusters:
 
 - `&` joins a stem code with extension code(s): `8B20&XK9J`

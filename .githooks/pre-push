@@ -52,8 +52,18 @@ else
   REFS_KEY="HEAD=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo none)"
 fi
 
+if [ "$MODE" = "changed" ]; then
+  if [ -n "$FIRST_RANGE" ]; then
+    set -- --changed "$FIRST_RANGE"
+  else
+    set -- --smoke
+  fi
+else
+  set -- "--$MODE"
+fi
+
 TREE_SIG="$({ git -C "$ROOT" status --porcelain; git -C "$ROOT" diff; } | cksum | awk '{ print $1 ":" $2 }')"
-STAMP_KEY="${MODE}|${REFS_KEY}|${TREE_SIG}"
+STAMP_KEY="${MODE}|$*|${REFS_KEY}|${TREE_SIG}"
 
 NOW="$(date +%s)"
 if [ "$NO_CACHE" != "1" ] && [ -f "$STAMP_FILE" ]; then
@@ -69,23 +79,11 @@ if [ "$NO_CACHE" != "1" ] && [ -f "$STAMP_FILE" ]; then
   fi
 fi
 
-if [ "$MODE" = "changed" ]; then
-  if [ -n "$FIRST_RANGE" ]; then
-    CMD_ARGS="--changed $FIRST_RANGE"
-  else
-    CMD_ARGS="--smoke"
-  fi
-else
-  CMD_ARGS="--$MODE"
-fi
-
 if [ "$DRY_RUN" = "1" ]; then
-  echo "[pre-push] DRY RUN: would run bin/ci-local $CMD_ARGS (remote=$REMOTE_NAME url=${REMOTE_URL:-none})"
+  echo "[pre-push] DRY RUN: would run bin/ci-local $* (remote=$REMOTE_NAME url=${REMOTE_URL:-none})"
   exit 0
 fi
 
-# Word-split CMD_ARGS (`--changed <range>` or `--<mode>`).
-set -- $CMD_ARGS
 "$ROOT/bin/ci-local" "$@"
 
 if [ "$NO_CACHE" != "1" ]; then

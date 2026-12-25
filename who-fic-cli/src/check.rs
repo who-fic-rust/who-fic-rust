@@ -146,7 +146,7 @@ pub(crate) fn run(
         Format::Tsv => {
             writeln!(stdout, "input\tkind\tcode\terror")?;
             for input in inputs {
-                let input = input?;
+                let input = input.map_err(CliError::Input)?;
                 for row in rows(&input, only) {
                     all_valid &= row.error.is_none();
                     writeln!(
@@ -164,7 +164,7 @@ pub(crate) fn run(
             let mut json = serde_json::Serializer::pretty(&mut *stdout);
             let mut array = json.serialize_seq(None).map_err(io::Error::from)?;
             for input in inputs {
-                let input = input?;
+                let input = input.map_err(CliError::Input)?;
                 for row in rows(&input, only) {
                     all_valid &= row.error.is_none();
                     array.serialize_element(&row).map_err(io::Error::from)?;

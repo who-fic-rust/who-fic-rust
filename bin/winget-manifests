@@ -34,12 +34,17 @@ EOF
 installer() {
   name="who-fic-$version-$2.zip"
   curl -fsSL "$base/$name.sha256" -o "$work/$1.sha256"
-  sha="$(cut -d ' ' -f 1 "$work/$1.sha256")"
-  echo "$sha" | grep -Eqx '[0-9a-f]{64}' || { echo "winget-manifests: bad checksum for $name" >&2; exit 1; }
+  # Validate the entire file before interpolating a single value into YAML.
+  sha="$(LC_ALL=C awk -v archive="$name" '
+    { sub(/\r$/, "") }
+    NR != 1 || NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-fA-F]/ || $2 != archive { exit 1 }
+    { print toupper($1) }
+    END { if (NR != 1) exit 1 }
+  ' "$work/$1.sha256")" || { echo "winget-manifests: bad checksum for $name" >&2; exit 1; }
   cat <<EOF
 - Architecture: $1
   InstallerUrl: $base/$name
-  InstallerSha256: $(echo "$sha" | tr 'a-f' 'A-F')
+  InstallerSha256: $sha
 EOF
 }
 

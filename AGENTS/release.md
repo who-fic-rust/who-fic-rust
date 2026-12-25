@@ -137,7 +137,10 @@ requirements to dodge it; stop and ask the maintainer.
 
 To release the command (`specs/who-fic-cli.md`): tag the commit
 `who-fic-cli-v<VERSION>` and push the tag, wait for the "Release binaries"
-workflow, then point the formula at the new binaries. Attach the bottles before
+workflow, then point the formula at the new binaries. The updater uses
+the Python 3 standard library to compare existing bottles with their platform
+archives. Run `bin/test-release-scripts` to check the formula and winget
+generators offline. Attach the bottles before
 pushing the formula, because it names them; never replace an attached one. Their
 download links can answer 404 for a minute or so after the upload. Then copy the
 formula to the tap that people install from, `who-fic-rust/homebrew-tap`.

@@ -41,7 +41,9 @@ versions.
   `target/homebrew/<VERSION>/`) and the formula that pins them. A bottle names no
   user, and a second run makes the same files. It uses a bottle that the release
   already has instead of making it, and writes no formula when an archive or
-  checksum is missing or wrong.
+  checksum is missing or wrong. A downloaded bottle must have exactly one
+  regular executable at the expected path with the same bytes as the
+  verified archive for that platform. A mismatch leaves the formula intact.
 
 ## winget
 
@@ -58,8 +60,9 @@ runtime is linked statically, so no redistributable is needed.
 - `bin/winget-manifests <VERSION>` writes the version, installer and locale
   manifests from the checksums in the release, to
   `target/winget/manifests/w/who-fic-rust/who-fic/<VERSION>/`. It writes
-  nothing when a checksum is missing or malformed. The manifests are not
-  committed here; `microsoft/winget-pkgs` holds the published ones.
+  nothing when a checksum is missing or malformed. Each checksum file
+  must contain exactly one SHA-256 record naming the expected archive.
+  The published manifests live in `microsoft/winget-pkgs`.
 
 ## Release binaries
 
@@ -109,7 +112,8 @@ Accepted syntax per kind:
 
 - `icd10`: `Icd10Code`.
 - `icd11`: `Cluster`, so a stem code or a postcoordinated cluster. An extension
-  code is valid only inside a cluster.
+  code is valid only inside a cluster. Invalid character positions
+  count from zero across the entire input, including separators.
 - `icf`: `IcfCode`, or `QualifiedIcfCode` when the input contains `.` or `+`.
 - `ichi`: `IchiCode`.
 
@@ -136,10 +140,11 @@ succeeds.
 
 ## Exit status
 
-- `0`: success, `--help`, `--version`, or the reader closed the pipe early
+- `0`: success, `--help`, `--version`, or the reader closed stdout early
   (`who-fic fake | head`).
 - `1`: `check` found an invalid code, or input, generation or output failed;
-  the reason is on stderr.
+  the reason is on stderr when available. A broken pipe during stdin reads
+  or the seed notice on stderr counts as a failure.
 - `2`: invalid arguments. An invalid value is rejected, never replaced by a
   default (RCA-IN-2). Nothing is printed on stdout.
 
@@ -148,6 +153,8 @@ succeeds.
 The package also has a library, so the binary stays a thin wrapper:
 `Cli` (the `clap::Parser`), `Command`, `FakeArgs`, `CheckArgs`, `Format`,
 `CliError`, and `run(&Cli, stdin, stdout, stderr) -> Result<(), CliError>`.
+`CliError::Input` wraps a stdin error, `SeedNotice` wraps a failed seed
+notice and `Io` covers stdout. Only a broken stdout pipe maps to success.
 `Command` is `#[non_exhaustive]`, so a new subcommand is not a breaking change.
 
 ## Tests

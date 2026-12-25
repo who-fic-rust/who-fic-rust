@@ -95,6 +95,11 @@ fn errors_describe_themselves_and_chain_sources() {
     let io = CliError::from(std::io::Error::other("disk full"));
     assert_eq!(io.to_string(), "disk full");
     assert!(io.source().is_some());
+    let notice = CliError::SeedNotice(std::io::Error::other("closed"));
+    assert_eq!(notice.to_string(), "could not report seed: closed");
+    assert!(notice.source().is_some());
+    let input = CliError::Input(std::io::ErrorKind::BrokenPipe.into());
+    assert!(input.source().is_some());
     assert!(CliError::InvalidCode.source().is_none());
 }
 
@@ -113,6 +118,19 @@ fn a_failed_write_is_reported_and_exits_1() {
     assert_eq!(output.status.code(), Some(1_i32), "{output:?}");
     let notice = String::from_utf8(output.stderr).unwrap();
     assert!(notice.starts_with("who-fic: "), "{notice}");
+}
+
+#[test]
+fn a_closed_stderr_pipe_fails_when_reporting_the_seed() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_who-fic"))
+        .args(["fake", "-n", "1"])
+        .stderr(writer)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(1_i32), "{output:?}");
+    assert!(output.stdout.is_empty());
 }
 
 #[test]
@@ -191,6 +209,20 @@ fn check_reports_every_input_and_the_reason() {
 }
 
 #[test]
+fn check_reports_whole_cluster_positions_in_both_formats() {
+    for (code, position) in [("8B20&XK!J", 7_usize), ("NA07.1/8!20", 8)] {
+        let reason = format!("invalid character '!' at position {position}");
+        let (error, tsv) = check(&["-k", "icd11", code], b"");
+        assert_eq!(error.as_deref(), Some(INVALID));
+        assert_eq!(tsv, format!("{HEADER}{code}\ticd11\t\t{reason}\n"));
+        let (error, json) = check(&["-k", "icd11", "-f", "json", code], b"");
+        assert_eq!(error.as_deref(), Some(INVALID));
+        let rows: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(rows[0]["error"], reason);
+    }
+}
+
+#[test]
 fn check_reads_one_code_per_line_from_stdin() {
     let (error, out) = check(&["-k", "icf"], b"b280\r\nd450");
     assert_eq!(error, None);
@@ -213,6 +245,32 @@ fn check_keeps_a_record_on_one_line() {
     let row = out.lines().nth(1).unwrap();
     assert_eq!(row.split('\t').count(), 4);
     assert!(row.starts_with("a\\tb\\n\\\\\\u{1b}[0mé\t"), "{row}");
+}
+
+#[test]
+fn a_broken_input_pipe_is_distinct_from_a_closed_output_pipe() {
+    use clap::Parser;
+    use std::io::{self, BufReader};
+    use who_fic_cli::{Cli, CliError};
+
+    struct BrokenInput;
+    impl io::Read for BrokenInput {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+    }
+    for format in ["tsv", "json"] {
+        let cli = Cli::parse_from(["who-fic", "check", "-f", format]);
+        let result = who_fic_cli::run(
+            &cli,
+            &mut BufReader::new(BrokenInput),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
+        assert!(
+            matches!(result, Err(CliError::Input(err)) if err.kind() == io::ErrorKind::BrokenPipe)
+        );
+    }
 }
 
 #[test]

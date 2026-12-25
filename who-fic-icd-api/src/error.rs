@@ -118,6 +118,15 @@ mod tests {
 
     #[test]
     fn displays_and_chains_sources() {
+        let http = IcdApiError::Http(
+            reqwest::Client::new()
+                .get("invalid url")
+                .build()
+                .unwrap_err(),
+        );
+        assert_eq!(http.to_string(), "WHO ICD-API request failed");
+        assert!(http.source().is_some());
+
         let auth = IcdApiError::Auth("nope".into());
         assert_eq!(auth.to_string(), "WHO ICD-API authentication failed: nope");
         assert_eq!(format!("{auth:?}"), auth.to_string());

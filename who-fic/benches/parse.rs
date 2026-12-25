@@ -79,6 +79,17 @@ fn parse(c: &mut Criterion) {
     group.bench_function("linearization_tsv_1000_rows", |b| {
         b.iter(|| LinearizationReader::from_reader(black_box(export.as_bytes())).count())
     });
+    let mut wide = linearization_export(0);
+    wide.push('u');
+    wide.push_str(&"\t".repeat(1_048_575));
+    assert!(
+        LinearizationReader::from_reader(wide.as_bytes())
+            .next()
+            .is_some_and(|row| row.is_ok())
+    );
+    group.bench_function("linearization_tsv_dense_tabs", |b| {
+        b.iter(|| LinearizationReader::from_reader(black_box(wide.as_bytes())).next())
+    });
     group.finish();
 }
 

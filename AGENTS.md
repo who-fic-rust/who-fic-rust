@@ -73,6 +73,8 @@ before considering work done:
 
 ```sh
 cargo fmt --all --check
+bin/test-ci-local
+bin/test-release-scripts
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 cargo test --workspace --no-default-features

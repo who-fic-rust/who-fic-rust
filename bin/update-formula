@@ -108,7 +108,33 @@ bottle() {
   name="who-fic-$version.$1.bottle.tar.gz"
   status="$(curl -sSL -o "$work/$name" -w '%{http_code}' "$base/$name")"
   case "$status" in
-    200) ;;
+    200)
+      # Inspect the downloaded bottle in place. Keep its original bytes and
+      # only pin it if the executable matches the checked platform archive.
+      python3 - "$work/$2.tar.gz" "$work/$name" "who-fic/$version/bin/who-fic" <<'PYTHON'
+import pathlib, sys, tarfile
+
+def executable(archive, path):
+    matches = [member for member in archive
+               if pathlib.PurePosixPath(member.name) == pathlib.PurePosixPath(path)]
+    if len(matches) != 1 or not matches[0].isfile() or not matches[0].mode & 0o111:
+        sys.exit(f"update-formula: expected one executable {path} in {archive.name}")
+    return archive.extractfile(matches[0])
+
+try:
+    with tarfile.open(sys.argv[1], "r:gz") as release, tarfile.open(sys.argv[2], "r:gz") as bottle:
+        expected = executable(release, "who-fic")
+        actual = executable(bottle, sys.argv[3])
+        while True:
+            chunk = expected.read(65536)
+            if chunk != actual.read(65536):
+                sys.exit(f"update-formula: {bottle.name} does not match its platform archive")
+            if not chunk:
+                break
+except (tarfile.TarError, OSError, EOFError) as error:
+    sys.exit(f"update-formula: cannot read archive: {error}")
+PYTHON
+      ;;
     404)
       keg="$work/$1/who-fic/$version"
       mkdir -p "$keg/bin" "$keg/.brew"
@@ -128,7 +154,6 @@ bottle() {
     *) echo "update-formula: HTTP status $status for $name" >&2; exit 1 ;;
   esac
   sha="$(sha256 "$work/$name")"
-  mv "$work/$name" "$bottles/$name"
   printf '    sha256 cellar: :any_skip_relocation, %-14s "%s"\n' "$1:" "$sha"
 }
 
@@ -138,7 +163,6 @@ case "$(tar --version)" in
   *) owner="--owner=0 --group=0 --numeric-owner" ;;
 esac
 formula "" > "$work/unbottled.rb"
-mkdir -p "$bottles"
 # The macOS binaries run on macOS 11 (Big Sur) or later, and Homebrew uses a
 # bottle on every later version too.
 arm64_big_sur="$(bottle arm64_big_sur aarch64-apple-darwin)"
@@ -155,6 +179,8 @@ $arm64_linux
 $x86_64_linux
   end
 " > "$work/who-fic.rb"
+mkdir -p "$bottles"
+mv "$work"/*.bottle.tar.gz "$bottles/"
 mv "$work/who-fic.rb" "$root/Formula/who-fic.rb"
 chmod 0644 "$root/Formula/who-fic.rb"
 echo "$bottles"

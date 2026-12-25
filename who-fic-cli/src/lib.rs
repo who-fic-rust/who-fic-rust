@@ -141,8 +141,12 @@ pub enum Format {
 pub enum CliError {
     /// Fake data could not be generated.
     Fake(FakeError),
-    /// Input could not be read or output could not be written.
+    /// Output could not be written to stdout.
     Io(io::Error),
+    /// Reading stdin failed.
+    Input(io::Error),
+    /// Writing the random seed to stderr failed.
+    SeedNotice(io::Error),
     /// `who-fic check` found an invalid code. The output says which.
     InvalidCode,
 }
@@ -151,7 +155,8 @@ impl fmt::Display for CliError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CliError::Fake(error) => error.fmt(f),
-            CliError::Io(error) => error.fmt(f),
+            CliError::Io(error) | CliError::Input(error) => error.fmt(f),
+            CliError::SeedNotice(error) => write!(f, "could not report seed: {error}"),
             CliError::InvalidCode => f.write_str("at least one code is not valid"),
         }
     }
@@ -161,7 +166,9 @@ impl std::error::Error for CliError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             CliError::Fake(error) => Some(error),
-            CliError::Io(error) => Some(error),
+            CliError::Io(error) | CliError::Input(error) | CliError::SeedNotice(error) => {
+                Some(error)
+            }
             CliError::InvalidCode => None,
         }
     }
@@ -208,7 +215,7 @@ fn fake(args: &FakeArgs, stdout: &mut dyn Write, stderr: &mut dyn Write) -> Resu
         Some(seed) => seed,
         None => {
             let seed = who_fic_fake::random_seed();
-            writeln!(stderr, "seed: {seed}")?;
+            writeln!(stderr, "seed: {seed}").map_err(CliError::SeedNotice)?;
             seed
         }
     };

@@ -22,6 +22,10 @@ jobs:
           toolchain: stable
           components: rustfmt
       - run: cargo fmt --all --check
+      - name: Test local checks and packaging with offline fixtures
+        run: |
+          bin/test-ci-local
+          bin/test-release-scripts
 
   clippy:
     name: clippy

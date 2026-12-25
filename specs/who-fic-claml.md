@@ -29,6 +29,11 @@ instructions may follow the root. Reject extra roots, non-whitespace text
 outside the root, and malformed trailers. An XML declaration and doctype
 may precede the root.
 
+Read the full attribute list on each modeled start or empty tag. Duplicate
+attributes and malformed attribute syntax are XML errors regardless of
+attribute order, including on hierarchy references. Unknown attributes
+remain unmodeled.
+
 ```xml
 <Class code="A00" kind="category">
   <SuperClass code="A00-A09"/>
