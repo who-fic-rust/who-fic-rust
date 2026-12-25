@@ -62,6 +62,7 @@ runtime is linked statically, so no redistributable is needed.
   `target/winget/manifests/w/who-fic-rust/who-fic/<VERSION>/`. It writes
   nothing when a checksum is missing or malformed. Each checksum file
   must contain exactly one SHA-256 record naming the expected archive.
+  The filename may have the binary marker `*` used by Windows `sha256sum`.
   The published manifests live in `microsoft/winget-pkgs`.
 
 ## Release binaries

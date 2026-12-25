@@ -69,7 +69,10 @@ test ! -e rejected
 digest="$(printf '%064d' 1)"
 for arch in x86_64 aarch64; do
   name="who-fic-1.2.3-$arch-pc-windows-msvc.zip"
-  printf '%s  %s\n' "$digest" "$name" > "assets/$name.sha256"
+  case "$arch" in
+    x86_64) printf '%s *%s\r\n' "$digest" "$name" ;;
+    aarch64) printf '%s  %s\n' "$digest" "$name" ;;
+  esac > "assets/$name.sha256"
 done
 out="$(bin/winget-manifests 1.2.3 manifests)"
 test "$(grep -c "InstallerSha256: $digest$" "$out"/*.installer.yaml)" = 2
@@ -78,6 +81,8 @@ for file in assets/*.zip.sha256; do
   mv "$file" saved
   reject bin/winget-manifests 1.2.3 manifests
   printf '%s  wrong.zip\n' "$digest" > "$file"
+  reject bin/winget-manifests 1.2.3 manifests
+  printf '%s **%s\n' "$digest" "$(basename "$file" .sha256)" > "$file"
   reject bin/winget-manifests 1.2.3 manifests
   printf 'bad  %s\n' "$(basename "$file" .sha256)" > "$file"
   reject bin/winget-manifests 1.2.3 manifests

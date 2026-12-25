@@ -37,7 +37,9 @@ installer() {
   # Validate the entire file before interpolating a single value into YAML.
   sha="$(LC_ALL=C awk -v archive="$name" '
     { sub(/\r$/, "") }
-    NR != 1 || NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-fA-F]/ || $2 != archive { exit 1 }
+    NR != 1 || NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-fA-F]/ { exit 1 }
+    # Windows sha256sum marks binary input with an asterisk.
+    $2 != archive && $2 != ("*" archive) { exit 1 }
     { print toupper($1) }
     END { if (NR != 1) exit 1 }
   ' "$work/$1.sha256")" || { echo "winget-manifests: bad checksum for $name" >&2; exit 1; }
