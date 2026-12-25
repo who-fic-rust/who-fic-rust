@@ -725,10 +725,19 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
       bottles for `who-fic` 0.1.0
 - [x] Released `who-fic-cli` 0.3.0 on 2026-12-24, commit `b1322f1`, tag
       `who-fic-cli-v0.3.0`, with binaries and bottles. The maintainer approved
-      overriding the two-day minimum age. `who-fic` 0.7.1 keeps using 0.2.0; its
-      next release re-exports 0.3.0, so it takes the lockstep group to 0.8.0
+      overriding the two-day minimum age. `who-fic` 0.7.1 kept using 0.2.0
 - [x] Homebrew tap `who-fic-rust/homebrew-tap` on 2026-12-25, so that
       `brew install who-fic-rust/tap/who-fic` works
+- [x] Fixed [audit findings A23–A31](docs/audits/2026-12-25.md) in `4329931`.
+      The winget generator also accepts the Windows binary checksum marker
+      (follow-up `a132408`).
+- [x] Published all ten crates on 2026-12-25 from `dcd35cb`. The lockstep
+      group is 0.8.0, `who-fic-linearization` 0.5.2, `who-fic-claml` 0.5.1,
+      `who-fic-icd-api` 0.6.0, `who-fic-fake` 0.3.0 and `who-fic-cli` 0.4.0.
+      The maintainer approved a minimum-age exception for this release.
+      Only the registry comparisons and installation checks needed it.
+- [x] Released [six binaries and four Homebrew bottles](https://github.com/who-fic-rust/who-fic-rust/releases/tag/who-fic-cli-v0.4.0)
+      and submitted [winget 0.4.0](https://github.com/microsoft/winget-pkgs/pull/517201).
 
 ## Audit follow-ups (2026-12-10)
 
