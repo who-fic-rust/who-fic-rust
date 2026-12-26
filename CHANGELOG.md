@@ -9,6 +9,15 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ## [Unreleased]
 
+### Changed
+
+- Raised declared minimum dependency versions to match `Cargo.lock`: `rand` `0.10.5` (`who-fic-fake`), `tokio` `1.55.0` (`who-fic-icd-api`), and `clap` `4.6.10` (`who-fic-cli`).
+
+### Fixed
+
+- `who-fic-claml` now treats a self-closing `<Title/>` identically to `<Title></Title>` (`Some("")`) instead of leaving `title()` unset or stale.
+- `bin/ci-changes` reads workspace metadata offline, and `bin/test-ci-local` isolates throwaway repositories from host Git configuration and verifies static closure parity across all ten crates.
+
 ## who-fic* [0.8.0], who-fic-linearization [0.5.2], who-fic-claml [0.5.1], who-fic-icd-api [0.6.0], who-fic-fake [0.3.0], and who-fic-cli [0.4.0] - 2026-12-25
 
 ### Changed (breaking)

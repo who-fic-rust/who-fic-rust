@@ -125,6 +125,8 @@ mod tests {
                 .unwrap_err(),
         );
         assert_eq!(http.to_string(), "WHO ICD-API request failed");
+        assert_eq!(format!("{http:?}"), http.to_string());
+        assert_eq!(http.status(), None);
         assert!(http.source().is_some());
 
         let auth = IcdApiError::Auth("nope".into());
@@ -169,6 +171,7 @@ mod tests {
             segment.to_string(),
             "a path argument must not be empty, \".\" or \"..\""
         );
+        assert_eq!(format!("{segment:?}"), segment.to_string());
         assert_eq!(segment.status(), None);
         assert!(segment.source().is_none());
     }

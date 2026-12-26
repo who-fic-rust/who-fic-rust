@@ -200,8 +200,8 @@ Per subcrate:
   document types are plain data structs — no single canonical string to
   round-trip through — so they derive directly too. `who-fic-icd`'s
   `Cluster`/`ClusterStem` serialize and deserialize as canonical strings
-  too, leaving only error types (and `who-fic`'s own `Classification`)
-  without `serde` impls.
+  too, leaving only error types (and `who-fic-core`'s `Classification`,
+  re-exported by `who-fic`) without `serde` impls.
   `who-fic-icd-api` is the odd one out: it has no `[features]` table —
   `serde` is a required dependency there and its response types are
   `Deserialize`-only.
@@ -214,23 +214,30 @@ Per subcrate:
 
 Umbrella crate `who-fic`:
 
-- `icd`, `icf`, `ichi` — each pulls in and re-exports the matching subcrate.
-  All three are default features.
-- `serde`, `claml`, `linearization` — each forwards to every enabled
-  *classification* subcrate's matching feature (`"who-fic-icd?/serde"`
-  syntax). The classification crates' own `serde` features in turn
-  weakly forward to their optional parser deps
-  (`"who-fic-linearization?/serde"`, `"who-fic-claml?/serde"`), so
-  `serde` + `linearization`/`claml` through the umbrella makes
-  `LinearizationRow`/`ClamlDocument` serializable too (a real gap
-  through 0.3.1, fixed in 0.3.2). `who-fic`'s own
-  `Classification`/`FicError` types have no serde impls.
+- `icd`, `icf`, `ichi` — each pulls in and re-exports the matching subcrate
+  and enables `who-fic-core`'s matching conversion feature
+  (`who-fic-core/icd`, etc.). All three are default features.
+- `serde` — forwards to every enabled classification, parser, and fake
+  subcrate (`who-fic-icd?/serde`, `who-fic-icf?/serde`,
+  `who-fic-ichi?/serde`, `who-fic-claml?/serde`,
+  `who-fic-linearization?/serde`, `who-fic-fake?/serde`). The
+  classification crates' own `serde` features also weakly forward to their
+  optional parser deps, so `serde` + `linearization`/`claml` composes
+  either way (fixed in 0.3.2). `who-fic-core`'s `Classification` and
+  `FicError` types have no serde impls.
+- `claml`, `linearization` — pull in and re-export the matching parser
+  crate and enable data loading on each enabled classification subcrate.
+- `icd-api`, `fake`, `cli` — pull in and re-export `who-fic-icd-api`,
+  `who-fic-fake`, and `who-fic-cli`'s library respectively.
+- `full` — enables all of the above.
 
 ## Dependencies
 
-- Core crates (`who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`,
-  `who-fic-linearization`): zero required dependencies. `serde` (with
-  `derive`) optional.
+- Core crates (`who-fic-core`, `who-fic-icd`, `who-fic-icf`,
+  `who-fic-ichi`, `who-fic-linearization`): zero required dependencies
+  (`who-fic` itself holds no logic and requires only `who-fic-core`).
+  `serde` (with `derive`) optional on the classification and linearization
+  crates.
 - No `regex` dependency for code parsing — the grammars are small and fixed;
   hand-written matchers are faster to compile, dependency-free, and give
   better error positions. `who-fic-linearization`'s tab/quote-aware field
@@ -263,8 +270,9 @@ Umbrella crate `who-fic`:
   - `who-fic-fake` depends on the classification crates, whose code types it
     generates, and on `rand`, because the checked-arithmetic policy
     requires a vetted random generator (RCA-EXC-3, RCA-ENF-6).
-  - `who-fic-cli` depends on `who-fic-fake`, `clap` for argument parsing and `serde_json` for
-    JSON output.
+  - `who-fic-cli` depends on the classification crates (for `who-fic
+    check`) and `who-fic-fake`, `clap` for argument parsing, and
+    `serde`/`serde_json` for JSON output.
 - Dependency versions are checked to be current (`cargo update
   --dry-run`) and audited (`cargo audit`, `cargo deny check` against
   `deny.toml`) — see "CI" below.

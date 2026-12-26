@@ -256,6 +256,7 @@ fn parse_root_children(reader: &mut Reader<&[u8]>) -> Result<ClamlDocument, Clam
             Event::Empty(e) => match e.local_name().as_ref() {
                 "Title" => {
                     attributes(&e, [], reader)?;
+                    title = Some(String::new());
                 }
                 "Class" => classes.push(finish_class(reader, &e)?),
                 "Modifier" => modifiers.push(finish_modifier(reader, &e)?),
@@ -713,6 +714,17 @@ mod tests {
         assert_eq!(labels[0].text(), "");
         assert_eq!(doc.modifier_classes()[1].modifiers()[0].rubrics().len(), 0);
         assert_eq!(doc.modifier_classes()[1].rubrics()[0].kind(), "r");
+        assert_eq!(parse("<ClaML><Title/></ClaML>").unwrap().title(), Some(""));
+        assert_eq!(
+            parse("<ClaML><Title/></ClaML>").unwrap().title(),
+            parse("<ClaML><Title></Title></ClaML>").unwrap().title()
+        );
+        assert_eq!(
+            parse("<ClaML><Title>First</Title><Title/></ClaML>")
+                .unwrap()
+                .title(),
+            Some("")
+        );
     }
 
     #[test]

@@ -205,7 +205,7 @@ compute_closure() {
 
   # Prefer `cargo metadata --no-deps --format-version=1` when available in a Cargo workspace.
   if [ -f "$ROOT/Cargo.toml" ] && command -v cargo >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
-    if metadata_json="$(cd "$ROOT" && cargo metadata --no-deps --format-version=1 2>/dev/null)"; then
+    if metadata_json="$(cd "$ROOT" && cargo metadata --no-deps --offline --format-version=1 2>/dev/null)"; then
       printf '%s' "$metadata_json" | python3 -c '
 import json, sys
 
@@ -234,8 +234,7 @@ while queue:
 if len(closure) == len(members):
     print("all")
 else:
-    ordered = [p["name"] for p in data["packages"] if p["name"] in closure]
-    print(" ".join(f"-p {c}" for c in ordered))
+    print(" ".join(f"-p {c}" for c in sorted(closure)))
 ' "$seeds" 2>/dev/null && return 0
     fi
   fi
@@ -248,7 +247,7 @@ else:
   #   who-fic-ichi -> who-fic-linearization
   #   who-fic-icd-api -> who-fic-icd
   #   who-fic-fake -> who-fic-icd, who-fic-icf, who-fic-ichi
-  #   who-fic-cli -> who-fic-fake
+  #   who-fic-cli -> who-fic-fake, who-fic-icd, who-fic-icf, who-fic-ichi
   closure=""
   add_c() {
     for c in "$@"; do

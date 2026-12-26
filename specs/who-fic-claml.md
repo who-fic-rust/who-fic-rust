@@ -87,7 +87,9 @@ remain unmodeled.
 
 ## Types
 
-- `ClamlDocument` — top-level parsed document: `title() -> Option<&str>`,
+- `ClamlDocument` — top-level parsed document: `title() -> Option<&str>`
+  (`None` when no `Title` element is present; an empty or self-closing
+  `Title` yields `Some("")`),
   `classes() -> &[Class]`, `modifiers() -> &[Modifier]`, `modifier_classes() -> &[ModifierClass]`; also
   derives `Default` (an empty document). Parsed via `from_str` — the
   `std::str::FromStr` trait impl, so callers `use std::str::FromStr`

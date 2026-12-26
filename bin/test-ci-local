@@ -5,6 +5,22 @@ set -eu
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
+# Isolate throwaway test repositories from host system and global Git configs
+# (e.g. locked signing keys, global hooksPath, or inaccessible include paths).
+GIT_CONFIG_NOSYSTEM=1
+GIT_CONFIG_GLOBAL=/dev/null
+export GIT_CONFIG_NOSYSTEM GIT_CONFIG_GLOBAL
+
+if [ "${CI_TEST_ISOLATION_PROBE:-0}" = "1" ]; then
+  probe_dir="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-git-probe.XXXXXX")"
+  git -C "$probe_dir" init -q -b main
+  git -C "$probe_dir" config user.email "ci-test@example.invalid"
+  git -C "$probe_dir" config user.name "CI Test"
+  git -C "$probe_dir" commit -q --allow-empty -m "probe"
+  rm -rf "$probe_dir"
+  exit 0
+fi
+
 PASS=0
 FAIL=0
 
@@ -147,6 +163,44 @@ done
 eval "$(printf 'Cargo.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
 assert_eq "$fuzz" "true" "Cargo.toml sets fuzz=true"
 
+if command -v cargo >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  metadata_json="$(cd "$ROOT" && cargo metadata --no-deps --offline --format-version=1)"
+  parity_rows="$(printf '%s' "$metadata_json" | python3 -c '
+import json, sys
+data = json.load(sys.stdin)
+members = {p["name"]: p for p in data["packages"]}
+rdeps = {name: set() for name in members}
+for name, pkg in members.items():
+    for dep in pkg.get("dependencies", []):
+        d = dep.get("name")
+        if d in members:
+            rdeps[d].add(name)
+for seed in sorted(members):
+    closure = {seed}
+    q = [seed]
+    while q:
+        cur = q.pop()
+        for nxt in rdeps[cur]:
+            if nxt not in closure:
+                closure.add(nxt)
+                q.append(nxt)
+    expected = "all" if len(closure) == len(members) else " ".join(
+        "-p " + c for c in sorted(closure)
+    )
+    print(f"{seed}|{expected}")
+')"
+  OLD_IFS="$IFS"
+  IFS='
+'
+  for row in $parity_rows; do
+    seed_crate="${row%%|*}"
+    expected_crates="${row#*|}"
+    eval "$(printf '%s/src/lib.rs\n' "$seed_crate" | PATH="/usr/bin:/bin" "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+    assert_eq "$crates" "$expected_crates" "static fallback matches cargo metadata for $seed_crate"
+  done
+  IFS="$OLD_IFS"
+fi
+
 echo "2. Testing bin/ci-local --list and CARGO_NEXTEST=0 fallback..."
 
 smoke_list="$("$SCRIPT_DIR/ci-local" --smoke --list)"
@@ -170,6 +224,14 @@ assert_contains "$full_list" "fuzz/Cargo.toml" "full list includes fuzz check"
 assert_contains "$full_list" "cargo bench --workspace --all-features -- --test" "full list includes bench smoke test"
 
 echo "3. Testing docs-only zero-Cargo skip in isolated repo..."
+
+POISON_GITCONFIG="$TMP_ROOT/poison.gitconfig"
+printf '[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = %s/no-such-gpg\n' "$TMP_ROOT" > "$POISON_GITCONFIG"
+if CI_TEST_ISOLATION_PROBE=1 GIT_CONFIG_GLOBAL="$POISON_GITCONFIG" "$SCRIPT_DIR/test-ci-local" >/dev/null 2>&1; then
+  pass
+else
+  fail "test-ci-local leaked caller GIT_CONFIG_GLOBAL into throwaway repo"
+fi
 
 DOCS_REPO="$TMP_ROOT/docs-repo"
 FAKE_BIN="$TMP_ROOT/fake-bin"
