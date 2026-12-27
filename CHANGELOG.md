@@ -9,7 +9,12 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ## [Unreleased]
 
-### Changed
+## who-fic* [0.9.0], who-fic-claml [0.6.0], who-fic-icd-api [0.7.0], who-fic-fake [0.4.0], and who-fic-cli [0.5.0] - 2026-12-27
+
+### Changed (breaking)
+
+- `ClamlError::Xml` now exposes `quick_xml::Error` from quick-xml 0.43. Upgrade the classification crates together to 0.9 and use matching API, fake and CLI crates when sharing public types. `who-fic-linearization` remains at 0.5.2.
+- Updated the workspace and fuzz lockfiles, including cc, proc-macro2, rustix, thiserror and the wasm-bindgen family.
 
 - Raised declared minimum dependency versions to match `Cargo.lock`: `rand` `0.10.5` (`who-fic-fake`), `tokio` `1.55.0` (`who-fic-icd-api`), and `clap` `4.6.10` (`who-fic-cli`).
 

@@ -25,7 +25,7 @@ Means — combined as `TARGET.ACTION.MEANS`, e.g. `KAB.DB.AD`.
 
 ```toml
 [dependencies]
-who-fic-ichi = "0.8"
+who-fic-ichi = "0.9"
 ```
 
 ## Example

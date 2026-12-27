@@ -22,7 +22,7 @@ descriptions); see the crate's rustdoc for details.
 
 ```toml
 [dependencies]
-who-fic-icd = "0.8"
+who-fic-icd = "0.9"
 ```
 
 ## Example
