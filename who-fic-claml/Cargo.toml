@@ -12,7 +12,7 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
-quick-xml = "0.42.0"
+quick-xml = "0.43.0"
 serde = { version = "1.0.230", features = ["derive"], optional = true }
 
 [features]
