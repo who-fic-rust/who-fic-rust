@@ -1,0 +1,9 @@
+#!/bin/sh
+# Keep each parser's serde feature reachable only through the adapter under test.
+# A workspace build unifies features with the umbrella and the other adapters.
+set -eu
+cd "$(dirname "$0")/.."
+cargo check --locked --tests -p who-fic-icd --no-default-features --features serde,claml
+for crate in who-fic-icd who-fic-icf who-fic-ichi; do
+  cargo check --locked --tests -p "$crate" --no-default-features --features serde,linearization
+done

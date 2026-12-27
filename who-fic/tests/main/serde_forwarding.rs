@@ -1,9 +1,6 @@
-//! Regression tests: the umbrella `serde` feature must reach the parser
-//! crates via weak forwarding through the classification crates
-//! (`who-fic-icd/serde = [..., "who-fic-linearization?/serde", ...]`), so
-//! the parser types callers pair with the adapter indexes are
-//! serializable when both features are on. This was a real gap once —
-//! see specs/who-fic.md and tasks.md Phase 17.
+//! Round trips with the umbrella's parser and classification features.
+//! The umbrella enables parser serde directly. See bin/test-serde-forwarding
+//! for the independent checks of each classification crate.
 
 #![cfg(feature = "serde")]
 

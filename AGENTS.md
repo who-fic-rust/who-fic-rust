@@ -83,6 +83,7 @@ RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps
 cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets # cargo install cargo-hack if missing
 cargo hack check -p who-fic --each-feature --all-targets
 cargo hack check -p who-fic-core --feature-powerset --all-targets
+bin/test-serde-forwarding
 bin/test-coverage --check                            # at least 99% of lines; cargo install cargo-llvm-cov if missing
 cargo check --manifest-path fuzz/Cargo.toml --locked
 cargo audit                                          # cargo install cargo-audit if missing

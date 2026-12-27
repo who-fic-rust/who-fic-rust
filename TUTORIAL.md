@@ -213,8 +213,9 @@ async fn example() -> Result<(), Box<dyn std::error::Error>> {
 The same example is available in
 [`who-fic-icd-api/examples/lookup_code.rs`](who-fic-icd-api/examples/lookup_code.rs)
 and also accepts a quoted cluster such as `'DD51&XK8G/ME24.2&XT5R'`.
-For an unauthenticated local deployment, pass `WHO_ICD_API_BASE_URL=http://localhost:8080`
-instead of `WHO_ICD_API_CLIENT_ID` / `WHO_ICD_API_CLIENT_SECRET`:
+Both API examples reject mixed settings. For hosted access, unset
+`WHO_ICD_API_BASE_URL`. For an unauthenticated local deployment, unset
+`WHO_ICD_API_CLIENT_ID` and `WHO_ICD_API_CLIENT_SECRET` first.
 
 ```sh
 WHO_ICD_API_CLIENT_ID=... WHO_ICD_API_CLIENT_SECRET=... \

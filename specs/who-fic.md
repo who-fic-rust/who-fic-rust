@@ -26,8 +26,12 @@ forwarding lists.
 `serde` + data loading compose: the classification crates' own `serde`
 features weakly forward to the parser crates, so `["serde",
 "linearization"]` (or `"claml"`) makes the parser crates' types
-serializable too. (This was a real gap through 0.3.1, fixed in 0.3.2;
-`tests/main/serde_forwarding.rs` is the regression test.)
+serializable too. This was a real gap through 0.3.1, fixed in 0.3.2.
+The umbrella also enables parser serde directly. To test forwarding,
+`bin/test-serde-forwarding` compiles the four adapter tests in separate
+Cargo invocations, each with only its classification crate selected and
+only `serde` and the adapter feature enabled. Each test requires both
+serialization and deserialization of its parser type.
 `Classification` and `FicError` have no serde impls under any feature.
 
 ## Re-export surface

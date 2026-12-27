@@ -22,7 +22,7 @@ Modes:
   --changed [BASE]  Scope checks via bin/ci-changes (0 Cargo invocations for docs-only).
   --fast            Adds --all-features clippy, all 3 CI test feature matrices
                     (including integration tests and doctests), and cargo doc.
-  --full            Adds feature-powerset (cargo-hack), cargo-deny, cargo-audit
+  --full            Adds isolated serde checks, cargo-hack, cargo-deny, cargo-audit
                     (if local advisory DB exists), fuzz check, and bench smoke test.
 
 Options:
@@ -331,6 +331,7 @@ run_fast() {
 
 run_full() {
   run_fast
+  run_step "isolated serde forwarding" "$SCRIPT_DIR/test-serde-forwarding"
 
   if command -v cargo-hack >/dev/null 2>&1; then
     run_step "cargo hack feature powerset (who-fic)" cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets

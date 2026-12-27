@@ -891,6 +891,13 @@ pub mod claml {
     mod tests {
         use super::*;
 
+        #[cfg(feature = "serde")]
+        #[test]
+        fn forwards_serde_to_parser() {
+            fn check<T: serde::Serialize + serde::de::DeserializeOwned>() {}
+            check::<ClamlDocument>();
+        }
+
         /// Mixes a `kind="category"` class with a valid ICD-10 code with a
         /// `kind="block"` class whose code is a range, not a single ICD-10
         /// code — the normal shape of a real ClaML document.

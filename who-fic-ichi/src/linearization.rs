@@ -411,6 +411,13 @@ mod tests {
     use super::*;
     use who_fic_linearization::LinearizationReader;
 
+    #[cfg(feature = "serde")]
+    #[test]
+    fn forwards_serde_to_parser() {
+        fn check<T: serde::Serialize + serde::de::DeserializeOwned>() {}
+        check::<LinearizationRow>();
+    }
+
     /// A small hand-written fixture in the "Simplified Linearization
     /// Output" TSV shape (13-column common layout shared by ICF/ICHI
     /// exports): a chapter row, a block row, two real-shaped category

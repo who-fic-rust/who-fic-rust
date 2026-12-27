@@ -644,8 +644,8 @@ impl IcdApiClientBuilder {
     ///
     /// # Panics
     ///
-    /// Like [`reqwest::Client::new`], when the TLS backend cannot be
-    /// initialized. A client supplied through
+    /// If either configured HTTP client cannot be built, for example when
+    /// TLS initialization fails. A client supplied through
     /// [`IcdApiClientBuilder::http_client`] avoids this.
     ///
     /// ```
@@ -683,13 +683,15 @@ impl IcdApiClientBuilder {
     }
 }
 
-/// Builds a client from this crate's own settings.
-///
-/// Timeouts and a redirect policy cannot make `build` fail; only TLS setup
-/// can. `reqwest::Client::default` panics on that same failure, so the
-/// fallback never yields a working client without these settings.
+/// A default client would lose the timeouts and the token redirect policy.
+#[expect(
+    clippy::expect_used,
+    reason = "RCA-EXC-6: build documents a panic on HTTP initialization failure"
+)]
 fn default_client(builder: reqwest::ClientBuilder) -> reqwest::Client {
-    builder.build().unwrap_or_default()
+    builder
+        .build()
+        .expect("failed to build configured HTTP client")
 }
 
 fn trim_trailing_slash(mut s: String) -> String {
@@ -763,6 +765,14 @@ fn form_urlencode(pairs: &[(&str, &str)]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[should_panic(expected = "failed to build configured HTTP client")]
+    fn failed_client_build_does_not_fall_back_to_defaults() {
+        // An invalid header fails just this builder. A fresh default would succeed.
+        let builder = reqwest::Client::builder().user_agent("invalid\nheader");
+        let _ = default_client(builder);
+    }
 
     #[test]
     fn token_expiry_subtracts_the_margin() {

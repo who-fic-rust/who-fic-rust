@@ -58,7 +58,10 @@ For a runnable version chaining this crate with `who-fic-icd` — parse a
 code offline, then resolve it live — see
 [`examples/lookup_code.rs`](examples/lookup_code.rs) (or pass
 `WHO_ICD_API_BASE_URL=http://localhost:8080` for an unauthenticated local
-deployment):
+deployment). Both runnable examples require exactly one mode. Unset the
+base URL for hosted access. For local access, unset both credential variables
+and use an HTTP or HTTPS base URL without credentials, query or fragment.
+Empty settings count as errors.
 
 ```sh
 WHO_ICD_API_CLIENT_ID=... WHO_ICD_API_CLIENT_SECRET=... \

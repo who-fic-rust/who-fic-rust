@@ -418,6 +418,13 @@ mod tests {
     use std::str::FromStr;
     use who_fic_linearization::LinearizationReader;
 
+    #[cfg(feature = "serde")]
+    #[test]
+    fn forwards_serde_to_parser() {
+        fn check<T: serde::Serialize + serde::de::DeserializeOwned>() {}
+        check::<LinearizationRow>();
+    }
+
     const HEADER: &str = "Foundation URI\tLinearization (release) URI\tCode\tBlockId\tTitle\tClassKind\tDepthInKind\tIsResidual\tPrimaryLocation\tChapterNo\tBrowserLink\tisLeaf\tnoOfNonResidualChildren\tVersion:x\n";
 
     /// A tiny fixture: a chapter row (no code), two valid category rows, and

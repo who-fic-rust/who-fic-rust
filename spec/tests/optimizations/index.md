@@ -49,7 +49,7 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
   6. `cargo nextest run --profile smoke --workspace --lib` (or `cargo test --workspace --lib` when `CARGO_NEXTEST=0` or `cargo-nextest` is absent).
 - **`--changed [BASE]`**: runs `bin/ci-changes` (falling back to `@{upstream}..HEAD` when working tree is clean and upstream exists) and scopes clippy + lib unit tests to the reverse-dependent closure (or runs 0 Cargo invocations when `rust=false`). If `bin/ci-changes` fails, so does the run.
 - **`--fast`**: upgrades to `--all-features` clippy, all three CI test feature matrices (`--all-features`, `--no-default-features`, default) including integration tests and doctests, and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`.
-- **`--full`**: runs `--fast` plus the `cargo hack` feature checks (`specs/architecture.md`, "CI"), `cargo deny check`, `cargo audit --deny warnings --no-fetch` (when local advisory DB exists), `cargo check --manifest-path fuzz/Cargo.toml`, and `cargo bench --workspace --all-features -- --test`.
+- **`--full`**: runs `--fast` plus `bin/test-serde-forwarding`, the `cargo hack` feature checks (`specs/architecture.md`, "CI"), `cargo deny check`, `cargo audit --deny warnings --no-fetch` (when local advisory DB exists), `cargo check --manifest-path fuzz/Cargo.toml`, and `cargo bench --workspace --all-features -- --test`.
 
 ### Git pre-push hook (`.githooks/pre-push` and `bin/install-hooks`)
 

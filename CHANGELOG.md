@@ -15,6 +15,10 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ### Fixed
 
+- Release reruns now verify archive/checksum pairs and stop on incomplete or conflicting uploads. Homebrew packaging checks that the command is executable before building or reusing a bottle.
+- `who-fic-icd-api` now stops on the first HTTP client construction failure, preserving the documented timeout and redirect policies.
+- CI now checks serde forwarding independently for each of the four classification adapters.
+- The `who-fic-icd-api` examples now reject mixed hosted credentials and local deployment URLs before sending any request. Unset both credential variables when running an example locally.
 - `who-fic-claml` now treats a self-closing `<Title/>` identically to `<Title></Title>` (`Some("")`) instead of leaving `title()` unset or stale.
 - `bin/ci-changes` reads workspace metadata offline, and `bin/test-ci-local` isolates throwaway repositories from host Git configuration and verifies static closure parity across all ten crates.
 

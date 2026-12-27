@@ -2,6 +2,7 @@
 # Exercise both release generators in a throwaway tap, with no network access.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
+"$root/bin/test-release-upload"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/Formula" "$work/assets"
@@ -43,6 +44,19 @@ for platform in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-m
 done
 bin/update-formula 1.2.3 first >/dev/null
 cp Formula/who-fic.rb original.rb
+# The platform archive can match its checksum but lack an executable.
+mv "assets/$name" original.tar.gz
+mv "assets/$name.sha256" original.sha256
+chmod 0644 who-fic
+tar -czf "assets/$name" who-fic
+(cd assets && shasum -a 256 "$name" > "$name.sha256")
+printf 'unchanged\n' > Formula/who-fic.rb
+reject bin/update-formula 1.2.3 rejected
+test ! -e rejected
+test "$(cat Formula/who-fic.rb)" = unchanged
+mv original.tar.gz "assets/$name"
+mv original.sha256 "assets/$name.sha256"
+chmod 0755 who-fic
 cp first/* assets/
 bin/update-formula 1.2.3 second >/dev/null
 cmp original.rb Formula/who-fic.rb

@@ -1505,6 +1505,13 @@ pub mod linearization {
         use std::str::FromStr;
         use who_fic_linearization::LinearizationReader;
 
+        #[cfg(feature = "serde")]
+        #[test]
+        fn forwards_serde_to_parser() {
+            fn check<T: serde::Serialize + serde::de::DeserializeOwned>() {}
+            check::<LinearizationRow>();
+        }
+
         /// A tiny MMS-layout fixture: a chapter row (no code), a category
         /// row with a real code, and a residual (`.Y`) category row — the
         /// normal shape of a real MMS export.

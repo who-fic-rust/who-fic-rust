@@ -5,7 +5,8 @@
 //! Either set `WHO_ICD_API_CLIENT_ID` and `WHO_ICD_API_CLIENT_SECRET`
 //! (register for free at <https://icd.who.int/icdapi>) for hosted access,
 //! or set `WHO_ICD_API_BASE_URL` (e.g. `http://localhost:8080`) for an
-//! unauthenticated local deployment:
+//! unauthenticated local deployment. Unset variables from the other mode
+//! first. Both examples reject mixed settings, including inherited values.
 //!
 //! ```sh
 //! WHO_ICD_API_CLIENT_ID=... WHO_ICD_API_CLIENT_SECRET=... \
@@ -14,8 +15,9 @@
 //!     cargo run --example search_and_traverse -p who-fic-icd-api -- cholera
 //! ```
 
+mod common;
+
 use std::env;
-use who_fic_icd_api::IcdApiClient;
 
 fn foundation_id_from_uri(uri: &str) -> Option<&str> {
     let trimmed = uri.trim_end_matches('/');
@@ -28,44 +30,10 @@ fn foundation_id_from_uri(uri: &str) -> Option<&str> {
         .filter(|segment| !segment.is_empty())
 }
 
-fn client_from_env() -> Result<IcdApiClient, Box<dyn std::error::Error>> {
-    let client_id = env::var("WHO_ICD_API_CLIENT_ID")
-        .ok()
-        .filter(|v| !v.is_empty());
-    let client_secret = env::var("WHO_ICD_API_CLIENT_SECRET")
-        .ok()
-        .filter(|v| !v.is_empty());
-    let base_url = env::var("WHO_ICD_API_BASE_URL")
-        .ok()
-        .filter(|v| !v.is_empty());
-
-    match (client_id, client_secret) {
-        (Some(id), Some(secret)) => {
-            let mut builder = IcdApiClient::builder(id, secret);
-            if let Some(url) = base_url {
-                builder = builder.api_base_url(url);
-            }
-            Ok(builder.build())
-        }
-        (Some(_), None) | (None, Some(_)) => Err(
-            "set both WHO_ICD_API_CLIENT_ID and WHO_ICD_API_CLIENT_SECRET for hosted access (register at https://icd.who.int/icdapi)".into(),
-        ),
-        (None, None) => {
-            if let Some(url) = base_url {
-                Ok(IcdApiClient::local(url).build())
-            } else {
-                Err(
-                    "set WHO_ICD_API_CLIENT_ID and WHO_ICD_API_CLIENT_SECRET for hosted access, or WHO_ICD_API_BASE_URL for a local deployment".into(),
-                )
-            }
-        }
-    }
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let query = env::args().nth(1).unwrap_or_else(|| "cholera".to_string());
-    let client = client_from_env()?;
+    let client = common::builder_from_env(env::var)?.build();
 
     // Search the MMS linearization for the query text.
     let results = client.search("2024-01", "mms", &query).await?;

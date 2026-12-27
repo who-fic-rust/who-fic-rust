@@ -1,0 +1,101 @@
+#!/bin/sh
+# Exercise the actual release step offline. Two writers see the same empty
+# listing, and the fake asset store accepts only the first upload of each name.
+set -eu
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+mkdir bin assets
+export PATH="$work/bin:$PATH" ASSETS="$work/assets"
+export TAG=who-fic-cli-v1.2.3 TARGET=x86_64-unknown-linux-musl
+name="who-fic-1.2.3-$TARGET.tar.gz"
+
+ruby -ryaml -e '
+  workflow = YAML.load_file(ARGV.fetch(0))
+  concurrency = workflow.fetch("concurrency")
+  abort "release runs must serialize by tag" unless
+    concurrency.fetch("group").include?(workflow.fetch("env").fetch("TAG")) &&
+    concurrency.fetch("cancel-in-progress") == false
+  steps = workflow.fetch("jobs").fetch("build").fetch("steps")
+  puts steps.find { |step| step["name"] == "Package and attach to the release" }.fetch("run")
+' "$root/.github/workflows/release.yml" > attach.sh
+
+cat > bin/gh <<'GH'
+#!/bin/sh
+set -eu
+test "$1" = release && test "$3" = "$TAG" || exit 2
+case "$2" in
+  view)
+    case "$LIST" in
+      error) exit 1 ;;
+      empty) exit 0 ;;
+      current) for file in "$ASSETS"/*; do basename "$file"; done ;;
+    esac ;;
+  download)
+    test "$4" = --pattern && test "$6" = --pattern && test "$8" = --dir || exit 2
+    mkdir -p "$9"
+    cp "$ASSETS/$5" "$ASSETS/$7" "$9/" ;;
+  upload)
+    echo "$4" >> "$ASSETS/../uploads"
+    test "$#" -eq 4 || exit 2
+    ln "$4" "$ASSETS/$4" ;;
+  *) exit 2 ;;
+esac
+GH
+chmod +x bin/gh
+
+attach() (
+  export LIST="$1"
+  mkdir -p "$2/target/$TARGET/release" "$2/who-fic-cli"
+  cd "$2"
+  touch LICENSE.md who-fic-cli/README.md
+  echo "$2" > "target/$TARGET/release/who-fic"
+  bash -eo pipefail ../attach.sh
+)
+
+reject() {
+  if attach "$1" "$2" > log 2>&1; then
+    echo "unexpected success: $2" >&2
+    exit 1
+  fi
+  test ! -e uploads || { echo "unexpected upload: $2" >&2; exit 1; }
+}
+
+reject error listing-failed
+attach empty writer1 > first.log 2>&1 & first=$!
+attach empty writer2 > second.log 2>&1 & second=$!
+winners=0
+if wait "$first"; then winners=1; fi
+if wait "$second"; then winners=$((winners + 1)); fi
+test "$winners" = 1 || { cat first.log second.log >&2; exit 1; }
+(cd assets && shasum -a 256 -c "$name.sha256")
+mv uploads initial-uploads
+attach current verified
+test ! -e uploads
+mv "assets/$name" archive
+reject current checksum-only
+mv archive "assets/$name"
+mv "assets/$name.sha256" checksum
+reject current archive-only
+sed "s/$name/wrong-name/" checksum > "assets/$name.sha256"
+reject current wrong-name
+cat checksum checksum > "assets/$name.sha256"
+reject current duplicate-record
+mv checksum "assets/$name.sha256"
+printf 'changed\n' > "assets/$name"
+reject current wrong-digest
+
+# Windows sha256sum may mark binary files and use CRLF.
+TARGET=x86_64-pc-windows-msvc
+name="who-fic-1.2.3-$TARGET.zip"
+printf 'archive\n' > "assets/$name"
+digest="$(shasum -a 256 "assets/$name")"
+printf '%s *%s\r\n' "${digest%% *}" "$name" > "assets/$name.sha256"
+if ! command -v sha256sum >/dev/null 2>&1; then
+  printf '%s\n' '#!/bin/sh' 'exec shasum -a 256 "$@"' > bin/sha256sum
+  chmod +x bin/sha256sum
+fi
+attach current windows
+test ! -e uploads
+echo "Release upload tests passed"

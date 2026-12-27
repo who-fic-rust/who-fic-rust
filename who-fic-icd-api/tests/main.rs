@@ -4,10 +4,117 @@
 //! self-contained. See `specs/who-fic-icd-api.md`'s "Testing" section for
 //! what this suite is required to cover.
 
+use std::env::VarError;
 use std::time::Duration;
 use who_fic_icd_api::{IcdApiClient, IcdApiError, Residual};
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+
+#[path = "../examples/common/mod.rs"]
+mod example_config;
+
+const ID: &str = "WHO_ICD_API_CLIENT_ID";
+const SECRET: &str = "WHO_ICD_API_CLIENT_SECRET";
+const BASE: &str = "WHO_ICD_API_BASE_URL";
+
+#[test]
+fn example_config_rejects_mixed_or_incomplete_modes() {
+    let id = (ID, "synthetic-id");
+    let secret = (SECRET, "synthetic-secret");
+    let base = (BASE, "http://localhost:8080");
+    for vars in [
+        &[id, secret, base][..],
+        &[id, base],
+        &[secret, base],
+        &[id],
+        &[secret],
+        &[],
+    ] {
+        let error = example_config::builder_from_env(|key| {
+            vars.iter()
+                .find(|(name, _)| *name == key)
+                .map(|(_, value)| value.to_string())
+                .ok_or(VarError::NotPresent)
+        })
+        .unwrap_err();
+        assert!(!error.to_string().contains("synthetic"));
+    }
+}
+
+#[test]
+fn example_config_rejects_invalid_values_instead_of_switching_modes() {
+    for invalid in [
+        Ok(String::new()),
+        Ok("  ".into()),
+        Err(VarError::NotUnicode("synthetic".into())),
+    ] {
+        for key in [ID, SECRET, BASE] {
+            let result = example_config::builder_from_env(|name| match name {
+                _ if name == key => invalid.clone(),
+                BASE => Ok("http://localhost:8080".into()),
+                _ if key == BASE => Ok("synthetic".into()),
+                _ => Err(VarError::NotPresent),
+            });
+            assert!(result.is_err(), "{key}");
+        }
+    }
+    for base in [
+        "invalid",
+        "file:///tmp",
+        "http://user:pass@localhost",
+        "http://localhost/?q=x",
+        "http://localhost/#frag",
+    ] {
+        assert!(
+            example_config::builder_from_env(|name| match name {
+                BASE => Ok(base.into()),
+                _ => Err(VarError::NotPresent),
+            })
+            .is_err()
+        );
+    }
+}
+
+#[tokio::test]
+async fn example_config_selects_local_or_hosted_authentication() {
+    let server = MockServer::start().await;
+    mount_token_endpoint(&server, 3600).await;
+    Mock::given(method("GET"))
+        .and(path("/deployment/icd/entity/900000003"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
+        .mount(&server)
+        .await;
+    let base = format!("{}/deployment/", server.uri());
+    let token_url = format!("{}/connect/token", server.uri());
+    let local = example_config::builder_from_env(|key| match key {
+        BASE => Ok(base.clone()),
+        _ => Err(VarError::NotPresent),
+    })
+    .unwrap()
+    .token_url(&token_url)
+    .build();
+    local.entity("900000003").await.unwrap();
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 1);
+    assert!(!requests[0].headers.contains_key("authorization"));
+
+    let hosted = example_config::builder_from_env(|key| match key {
+        ID | SECRET => Ok("synthetic".into()),
+        _ => Err(VarError::NotPresent),
+    })
+    .unwrap()
+    .token_url(token_url)
+    .api_base_url(base)
+    .build();
+    hosted.entity("900000003").await.unwrap();
+    let requests = server.received_requests().await.unwrap();
+    assert_eq!(requests.len(), 3);
+    assert_eq!(token_hits(&server).await, 1);
+    assert_eq!(
+        requests[2].headers["authorization"],
+        "Bearer test-access-token"
+    );
+}
 
 /// Mounts a token endpoint that always succeeds, returning `expires_in`
 /// seconds of validity, and returns the mock's own request-matching guard

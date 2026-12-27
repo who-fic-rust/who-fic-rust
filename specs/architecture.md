@@ -366,7 +366,7 @@ concern: `fmt` (`cargo fmt --all --check`, `bin/test-ci-local` and `bin/test-rel
 over `--all-features` / `--no-default-features` / default features),
 `test-windows` (`cargo test -p who-fic-cli -p who-fic-fake --all-features
 --locked` on Windows, where the `who-fic` command ships),
-`feature-powerset` (the three commands below), `coverage`
+`feature-powerset` (the three cargo-hack commands and isolated serde checks below), `coverage`
 (`bin/test-coverage --check`: at least 99% of lines, all features, without
 doctests; unreachable lines count as uncovered rather than being excluded),
 `fuzz` (`cargo check --manifest-path fuzz/Cargo.toml --locked`),
@@ -382,6 +382,7 @@ against `deny.toml`). For fast local verification, use `bin/ci-local`
 cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets
 cargo hack check -p who-fic --each-feature --all-targets
 cargo hack check -p who-fic-core --feature-powerset --all-targets
+bin/test-serde-forwarding
 ```
 
 `.github/workflows/scheduled.yml` runs `audit` and `deny` every week, to find

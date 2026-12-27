@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release-binaries-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
 env:
   CARGO_TERM_COLOR: always
   TAG: ${{ inputs.tag || github.ref_name }}
@@ -98,13 +102,31 @@ jobs:
         run: |
           base="who-fic-${TAG#who-fic-cli-v}-$TARGET"
           case "$TARGET" in
-            *-windows-*) name="$base.zip" exe=who-fic.exe ;;
-            *) name="$base.tar.gz" exe=who-fic ;;
+            *-windows-*) name="$base.zip" exe=who-fic.exe hash=(sha256sum) ;;
+            *) name="$base.tar.gz" exe=who-fic hash=(shasum -a 256) ;;
           esac
           # The Homebrew formula and the winget manifests pin the checksum of a
           # published archive, so never replace one.
-          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -Fx "$name"; then
-            echo "Already attached; keeping it."
+          # Keep the listing outside the condition so a failed read stops Bash.
+          assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          archive=false
+          checksum=false
+          if grep -Fxq "$name" <<< "$assets"; then archive=true; fi
+          if grep -Fxq "$name.sha256" <<< "$assets"; then checksum=true; fi
+          if [[ "$archive" != "$checksum" ]]; then
+            echo "Incomplete release pair for $name. Inspect the release before retrying." >&2
+            exit 1
+          fi
+          if [[ "$archive" == true ]]; then
+            gh release download "$TAG" --pattern "$name" --pattern "$name.sha256" --dir existing
+            actual="$("${hash[@]}" "existing/$name")"
+            # Only accept one record naming this archive, including Windows binary mode.
+            awk -v file="$name" -v digest="${actual%% *}" '
+              { sub(/\r$/, "") }
+              NR != 1 || ($0 != digest "  " file && $0 != digest " *" file) { exit 1 }
+              END { if (NR != 1) exit 1 }
+            ' "existing/$name.sha256" || { echo "Invalid published checksum for $name" >&2; exit 1; }
+            echo "Verified existing $name and checksum."
             exit 0
           fi
           mkdir package
@@ -112,13 +134,12 @@ jobs:
           case "$TARGET" in
             *-windows-*)
               (cd package && 7z a -tzip "../$name" "$exe" LICENSE.md README.md)
-              sha256sum "$name" > "$name.sha256"
               ;;
             *)
               tar -C package -czf "$name" "$exe" LICENSE.md README.md
-              shasum -a 256 "$name" > "$name.sha256"
               ;;
           esac
-          # The checksum goes first: an archive that is attached always has one.
-          gh release upload "$TAG" "$name.sha256" --clobber
+          "${hash[@]}" "$name" > "$name.sha256"
+          # A conflicting checksum upload must stop us before we attach the archive.
+          gh release upload "$TAG" "$name.sha256"
           gh release upload "$TAG" "$name"

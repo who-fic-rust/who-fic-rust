@@ -107,11 +107,9 @@ EOF
 bottle() {
   name="who-fic-$version.$1.bottle.tar.gz"
   status="$(curl -sSL -o "$work/$name" -w '%{http_code}' "$base/$name")"
-  case "$status" in
-    200)
-      # Inspect the downloaded bottle in place. Keep its original bytes and
-      # only pin it if the executable matches the checked platform archive.
-      python3 - "$work/$2.tar.gz" "$work/$name" "who-fic/$version/bin/who-fic" <<'PYTHON'
+  # Both branches need a usable release executable. A published bottle
+  # must also contain the very same bytes, without being repacked.
+  python3 - "$work/$2.tar.gz" "$work/$name" "who-fic/$version/bin/who-fic" "$status" <<'PYTHON'
 import pathlib, sys, tarfile
 
 def executable(archive, path):
@@ -122,19 +120,23 @@ def executable(archive, path):
     return archive.extractfile(matches[0])
 
 try:
-    with tarfile.open(sys.argv[1], "r:gz") as release, tarfile.open(sys.argv[2], "r:gz") as bottle:
+    with tarfile.open(sys.argv[1], "r:gz") as release:
         expected = executable(release, "who-fic")
-        actual = executable(bottle, sys.argv[3])
-        while True:
-            chunk = expected.read(65536)
-            if chunk != actual.read(65536):
-                sys.exit(f"update-formula: {bottle.name} does not match its platform archive")
-            if not chunk:
-                break
+        if sys.argv[4] != "200":
+            sys.exit(0)
+        with tarfile.open(sys.argv[2], "r:gz") as bottle:
+            actual = executable(bottle, sys.argv[3])
+            while True:
+                chunk = expected.read(65536)
+                if chunk != actual.read(65536):
+                    sys.exit(f"update-formula: {bottle.name} does not match its platform archive")
+                if not chunk:
+                    break
 except (tarfile.TarError, OSError, EOFError) as error:
     sys.exit(f"update-formula: cannot read archive: {error}")
 PYTHON
-      ;;
+  case "$status" in
+    200) ;;
     404)
       keg="$work/$1/who-fic/$version"
       mkdir -p "$keg/bin" "$keg/.brew"

@@ -159,9 +159,10 @@ brew update && brew upgrade who-fic && brew test who-fic   # must say "Pouring"
 
 To build an existing tag again:
 `gh workflow run release.yml -f tag=who-fic-cli-v<VERSION>`. It adds the
-archives that the release lacks and keeps the others, because the formula and
-the winget manifests pin their checksums. To replace an archive, release a new
-version.
+missing archive/checksum pairs and verifies existing ones. A listing error,
+upload conflict, partial pair or mismatched checksum stops that target.
+Inspect any incomplete pair before retrying. The formula and winget manifests
+pin published checksums. To replace an archive, release a new version.
 
 ## winget package
 

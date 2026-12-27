@@ -34,6 +34,20 @@ URIs unchanged. All paths, language and version headers, decoding and
 errors are shared with hosted mode. Overriding the hosted builder's base
 URL alone still requires OAuth2.
 
+### Example configuration
+
+`lookup_code` and `search_and_traverse` share one environment parser.
+Hosted mode requires both `WHO_ICD_API_CLIENT_ID` and
+`WHO_ICD_API_CLIENT_SECRET` with `WHO_ICD_API_BASE_URL` unset.
+Local mode requires only `WHO_ICD_API_BASE_URL` and uses `IcdApiClient::local`.
+The deployment URL must use HTTP or HTTPS with a host and may include a path
+prefix. Reject embedded credentials, queries and fragments.
+
+Reject mixed or incomplete settings and any blank or non-Unicode value
+before building a client or making a request. Errors must omit the values.
+Test both modes with synthetic inputs and verify a local deployment receives
+only an unauthenticated GET. These rules apply only to the examples.
+
 ### Hosted authentication
 
 - Token endpoint: `POST https://icdaccessmanagement.who.int/connect/token`
@@ -203,7 +217,8 @@ cached `access_token`.
 provider (if no process-wide provider is installed yet) and builds
 its own `reqwest` clients: one for the API and one, which follows no
 redirects, for the token endpoint. If `reqwest` cannot build a client, `build`
-panics, as `reqwest::Client::new` does. TLS 1.3 then prefers the post-quantum hybrid
+panics immediately without retrying with default settings. Test this with
+a builder that rejects an invalid header. TLS 1.3 then prefers the post-quantum hybrid
 `X25519MLKEM768`; see "Cryptography" in [architecture.md](architecture.md).
 The crate never links `ring`.
 

@@ -41,9 +41,12 @@ versions.
   `target/homebrew/<VERSION>/`) and the formula that pins them. A bottle names no
   user, and a second run makes the same files. It uses a bottle that the release
   already has instead of making it, and writes no formula when an archive or
-  checksum is missing or wrong. A downloaded bottle must have exactly one
+  checksum is missing or wrong. Before either creating or reusing a bottle,
+  require exactly one regular executable named `who-fic` at the root of
+  its platform archive. A downloaded bottle must have exactly one
   regular executable at the expected path with the same bytes as the
-  verified archive for that platform. A mismatch leaves the formula intact.
+  verified archive for that platform. Validation failures leave both the
+  formula and the output directory intact.
 
 ## winget
 
@@ -71,7 +74,12 @@ runtime is linked statically, so no redistributable is needed.
 (`.zip` for Windows) and its `.sha256` from the tag and attaches both to the
 release. It runs on the tag, or by hand for an existing tag. The formula and
 the winget manifests pin the checksums, so it never replaces an archive that is
-already attached.
+already attached. Runs for a tag are serialized. For each target, a failed
+asset listing, an incomplete pair, or a checksum that does not match the
+published archive's name and bytes stops the job without uploading anything.
+Skip a verified pair. If both files are absent, upload the checksum first
+and then the archive, without overwriting either. An upload conflict fails
+the job. A partial pair requires manual review before another release attempt.
 
 ## `who-fic fake`
 

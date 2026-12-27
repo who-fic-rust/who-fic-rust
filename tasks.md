@@ -739,6 +739,42 @@ their tests: [spec/audit-follow-ups](spec/audit-follow-ups/index.md)
 - [x] Released [six binaries and four Homebrew bottles](https://github.com/who-fic-rust/who-fic-rust/releases/tag/who-fic-cli-v0.4.0)
       and submitted [winget 0.4.0](https://github.com/microsoft/winget-pkgs/pull/517201).
 
+## Phase 22 — API examples and regression review (2026-12-27)
+
+Priorities and reproductions follow the [December 26 audit](docs/audits/2026-12-26.md).
+The P0 predates the Claude-coauthored changes reviewed below.
+
+### P0 — Keep hosted credentials out of local deployments
+
+- [x] A32 (`1e1d62a`) — Share configuration between `lookup_code` and
+      `search_and_traverse`. Reject mixed, incomplete or invalid settings
+      before any request. Verify local requests carry no bearer token.
+
+### P1 — Regressions in Claude-coauthored changes
+
+- [x] A33 (`7cf0071`) — Stop a release rerun on an asset listing error.
+      Serialize uploads by tag and verify existing archive/checksum pairs
+      without overwriting either file. Test partial and concurrent uploads.
+- [x] A34 (`50d4bd9`) — Validate the executable before creating or reusing
+      a Homebrew bottle. A correctly hashed non-executable input must fail
+      without changing the formula or output directory.
+- [x] A38 (`980a920`) — Preserve the configured HTTP timeouts and token
+      redirect policy. A forced client construction failure now triggers
+      the documented panic without retrying with defaults.
+- [x] A40 (`9d798e7`) — Check all four adapters in isolation with
+      `bin/test-serde-forwarding`. Removing each forwarding dependency in
+      turn broke its check for both serialization and deserialization.
+
+### Already fixed in `4329931`
+
+The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
+
+- [x] A24 — Report a failed seed notice on stderr instead of silently
+      returning success with no fake records.
+- [x] A26 — Discard a rejected OAuth token even on the second 401.
+- [x] A28 — Verify that a reused Homebrew bottle contains the same
+      executable bytes as its platform archive.
+
 ## Audit follow-ups (2026-12-10)
 
 Assessed from two external audits, then removed from `docs/audits/`:

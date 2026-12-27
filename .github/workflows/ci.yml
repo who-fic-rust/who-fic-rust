@@ -117,6 +117,7 @@ jobs:
       - run: cargo hack check -p who-fic --feature-powerset --exclude-features full --group-features icd-api,fake,cli --all-targets
       - run: cargo hack check -p who-fic --each-feature --all-targets
       - run: cargo hack check -p who-fic-core --feature-powerset --all-targets
+      - run: bin/test-serde-forwarding
 
   coverage:
     name: coverage
