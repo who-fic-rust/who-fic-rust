@@ -775,6 +775,48 @@ The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
 - [x] A28 — Verify that a reused Homebrew bottle contains the same
       executable bytes as its platform archive.
 
+### Release and handoff (2026-12-27)
+
+- [x] Committed the fixes in `af45f16` and updated both lockfiles and
+      `quick-xml` in `9bfb18f`. The maintainer authorized skipping the
+      publish-age wait for this release. GitHub reported no open
+      Dependabot alerts or pull requests in this repository.
+- [x] Published nine crates from `fa5fdd2` after the locked dry run.
+      The lockstep group is 0.9.0, `who-fic-claml` 0.6.0,
+      `who-fic-icd-api` 0.7.0, `who-fic-fake` 0.4.0 and `who-fic-cli`
+      0.5.0. The unchanged `who-fic-linearization` remains at 0.5.2.
+      All nine crates.io index checksums matched the local packages.
+- [x] Verified the nine tags on all three mirrors, [CI](https://github.com/who-fic-rust/who-fic-rust/actions/runs/52038535742),
+      [Pages](https://who-fic-rust.github.io/who-fic-rust/) and the live API docs.
+      Removed merged branches `cli-check` and `import-diagnostics` where
+      present. Kept `apt-package` because it contains unpublished work.
+- [x] Released [six binaries and four Homebrew bottles](https://github.com/who-fic-rust/who-fic-rust/releases/tag/who-fic-cli-v0.5.0).
+      Verified the published bottles against the platform archives and
+      updated the [tap](https://github.com/who-fic-rust/homebrew-tap/commit/d6f0c121fada492c00819d7fb5a448f590a584ab).
+      A clean arm64 macOS installation poured 0.5.0 and passed `brew test`.
+- [x] Pushed the [signed winget 0.5.0 manifests](https://github.com/joelparkerhenderson/winget-pkgs/commit/389cebdf51c8d6144491e387fb675c5e9738b58d).
+      Verified all three schemas, both ZIP checksums and both PE
+      architectures. The [binary workflow](https://github.com/who-fic-rust/who-fic-rust/actions/runs/52038833345)
+      ran the command on Windows x64 and arm64.
+- [ ] [Submit winget 0.5.0 to Microsoft](https://github.com/microsoft/winget-pkgs/compare/master...joelparkerhenderson:winget-pkgs:who-fic-rust.who-fic-0.5.0?expand=1).
+      GitHub denied `CreatePullRequest` for the maintainer account and
+      returned HTTP 404 on the REST retry. No PR was created. Check
+      permissions and submit the existing three-file branch once.
+      Follow the validation results and verify `winget install --id
+      who-fic-rust.who-fic --exact --version 0.5.0` on Windows after
+      acceptance. The local release host was macOS.
+
+### Other December 26 findings to reassess after the release
+
+Use the [audit's regression checks](docs/audits/2026-12-26.md#minimal-fix-plan-and-red-first-checks)
+to confirm each remaining finding against the updated dependencies.
+
+- [ ] P1 — A35–A37, A39 and A41 cover compiler selection, pre-push cache
+      reuse, ClaML syntax, OAuth request assertions and TLS policy checks.
+- [ ] P2 — A42–A48 cover score precision, CLI argument validation, traversal
+      documentation, coverage claims, compiler wrappers, library URL handling
+      and request allocation.
+
 ## Audit follow-ups (2026-12-10)
 
 Assessed from two external audits, then removed from `docs/audits/`:
