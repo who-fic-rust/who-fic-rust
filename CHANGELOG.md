@@ -17,6 +17,7 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ### Fixed
 
+- `cargo install` of the command builds with integer overflow checks again: the published crate now repeats the release profile, which crates.io drops from the workspace root.
 - Resolved the remaining 2026-12-26 audit P1 and P2 findings (`A35–A37`, `A39`, `A41`, `A42–A48`):
   - `bin/make-ci-minimum-supported-rust-version` now invokes `rustup run <toolchain>` and checks resolved `rustc -V`, `cargo -V`, and `RUSTC` (`A35`).
   - `.githooks/pre-push` now caches only clean working trees or isolated commit trees and checks pushed commits that differ from `HEAD` in a temporary detached worktree (`A36`).
