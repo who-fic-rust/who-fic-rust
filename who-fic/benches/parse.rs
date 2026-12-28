@@ -33,6 +33,15 @@ uri:chapter\turi:chapter\t\t\t\"Example chapter\"\tchapter\t1\tFalse\tTrue\t01\t
 uri:cat\turi:cat\t1A00\t\t\"- Example category\"\tcategory\t1\tFalse\tTrue\t01\t\"link\"\tTrue\t0\tTrue\tBlockL1-1A0\n";
 
 fn parse(c: &mut Criterion) {
+    assert!("A00.0".parse::<Icd10Code>().is_ok());
+    assert!("1A00.0".parse::<Icd11Code>().is_ok());
+    assert!("XA9HN5".parse::<ExtensionCode>().is_ok());
+    assert!("DD51&XK8G/ME24.2&XT5R".parse::<Cluster>().is_ok());
+    assert!("b28010".parse::<IcfCode>().is_ok());
+    assert!("s730.357".parse::<QualifiedIcfCode>().is_ok());
+    assert!("KAB.DB.AD".parse::<IchiCode>().is_ok());
+    assert!("1I00".parse::<Icd11Code>().is_err());
+
     let mut group = c.benchmark_group("parse");
     group.bench_function("icd10", |b| {
         b.iter(|| black_box("A00.0").parse::<Icd10Code>())
@@ -114,6 +123,7 @@ fn linearization_export(rows: usize) -> String {
 fn hierarchy(c: &mut Criterion) {
     let chapter: IcfCode = "b2".parse().expect("valid ICF code");
     let leaf: IcfCode = "b28010".parse().expect("valid ICF code");
+    assert!(chapter.is_ancestor_of(&leaf));
     c.bench_function("hierarchy/icf_is_ancestor_of", |b| {
         b.iter(|| black_box(&chapter).is_ancestor_of(black_box(&leaf)))
     });
@@ -163,6 +173,8 @@ fn index_and_serde(c: &mut Criterion) {
         )]
         let claml_index = who_fic::icd::icd10::claml::Icd10ClamlIndex::from_document(&claml_doc)
             .expect("valid ClaML index");
+        assert!(claml_index.contains(&a00));
+        assert_eq!(claml_index.title(&a00), Some("Example category"));
 
         let mut group = c.benchmark_group("index");
         group.bench_function("icd10_claml_build", |b| {
@@ -249,6 +261,27 @@ uri:cat\turi:cat\tKAB.DB.AD\t\t\"Example intervention\"\tcategory\t1\tFalse\tTru
             reason = "RCA-SCOPE-4: fixed benchmark inputs must parse"
         )]
         let ichi: IchiCode = "KAB.DB.AD".parse().expect("valid ICHI code");
+        #[expect(
+            clippy::expect_used,
+            reason = "RCA-SCOPE-4: fixed benchmark inputs must round-trip"
+        )]
+        {
+            let cluster_json = serde_json::to_string(&cluster).expect("cluster json");
+            assert_eq!(
+                serde_json::from_str::<Cluster>(&cluster_json).expect("cluster parse"),
+                cluster
+            );
+            let icf_json = serde_json::to_string(&icf_qualified).expect("icf json");
+            assert_eq!(
+                serde_json::from_str::<QualifiedIcfCode>(&icf_json).expect("icf parse"),
+                icf_qualified
+            );
+            let ichi_json = serde_json::to_string(&ichi).expect("ichi json");
+            assert_eq!(
+                serde_json::from_str::<IchiCode>(&ichi_json).expect("ichi parse"),
+                ichi
+            );
+        }
 
         let mut group = c.benchmark_group("serde");
         group.bench_function("icd11_cluster_json", |b| {

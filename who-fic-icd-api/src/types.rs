@@ -410,13 +410,15 @@ mod tests {
             ("-0.0", -0.0_f64),
             ("12.5", 12.5_f64),
             ("-3.25", -3.25_f64),
+            ("0.12345678901234561", 0.12345678901234561_f64),
             ("1.7976931348623157e308", f64::MAX),
         ] {
             let json = format!(r#"{{"score":{raw}}}"#);
             let hit: SearchResultEntity = serde_json::from_str(&json).unwrap();
             assert!(
-                hit.score.is_some_and(|s| s.total_cmp(&expected).is_eq()),
-                "failed for {raw}"
+                hit.score.is_some_and(|s| s.to_bits() == expected.to_bits()),
+                "failed for {raw}: got {:?}, expected {expected:?}",
+                hit.score
             );
         }
     }

@@ -1,0 +1,212 @@
+#!/usr/bin/env python3
+"""Verify workspace cryptographic/TLS dependencies match specs/architecture.md."""
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+
+# Documented inventory allowlist (specs/architecture.md "Cryptography").
+TLS_INVENTORY = {
+    "aws-lc-rs",
+    "aws-lc-sys",
+    "hyper-rustls",
+    "openssl-probe",
+    "rustls",
+    "rustls-native-certs",
+    "rustls-pki-types",
+    "rustls-platform-verifier",
+    "rustls-platform-verifier-android",
+    "rustls-webpki",
+    "schannel",
+    "security-framework",
+    "security-framework-sys",
+    "subtle",
+    "tokio-rustls",
+    "untrusted",
+    "webpki-root-certs",
+    "zeroize",
+}
+PRNG_INVENTORY = {
+    "chacha20",
+    "cpufeatures",
+    "getrandom",
+    "rand",
+    "rand_core",
+}
+ALLOWED_INVENTORY = TLS_INVENTORY | PRNG_INVENTORY
+
+PURE_CRATES = (
+    "who-fic-core",
+    "who-fic-icd",
+    "who-fic-icf",
+    "who-fic-ichi",
+    "who-fic-linearization",
+    "who-fic-claml",
+)
+
+CRYPTO_TOKENS = {
+    "tls",
+    "ssl",
+    "crypto",
+    "cipher",
+    "kem",
+    "dsa",
+    "rsa",
+    "ecdsa",
+    "ed25519",
+    "x25519",
+    "p256",
+    "p384",
+    "k256",
+    "secp",
+    "sha1",
+    "sha2",
+    "sha3",
+    "digest",
+    "hmac",
+    "hkdf",
+    "aead",
+    "aes",
+    "chacha",
+    "poly1305",
+    "rustls",
+    "webpki",
+    "ring",
+    "openssl",
+    "boring",
+    "wolfssl",
+    "mbedtls",
+    "aws-lc",
+    "libcrux",
+    "oqs",
+    "ml-kem",
+    "ml-dsa",
+    "slh-dsa",
+    "pqcrypto",
+    "kyber",
+    "dilithium",
+    "native-tls",
+    "schannel",
+    "security-framework",
+}
+
+CRYPTO_NAME_RE = re.compile(
+    r"(^|[-_])("
+    + "|".join(re.escape(tok) for tok in sorted(CRYPTO_TOKENS, key=len, reverse=True))
+    + r")($|[-_0-9])",
+    re.IGNORECASE,
+)
+
+
+def parse_tree_names(text: str) -> set[str]:
+    names = set()
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        names.add(line.split()[0])
+    return names
+
+
+def cargo_tree_names(extra_args: list[str]) -> set[str]:
+    cmd = [
+        "cargo",
+        "tree",
+        *extra_args,
+        "--all-features",
+        "--edges",
+        "normal,build",
+        "--target",
+        "all",
+        "--prefix",
+        "none",
+        "--format",
+        "{p}",
+    ]
+    out = subprocess.check_output(cmd, text=True)
+    return parse_tree_names(out)
+
+
+def is_crypto_suspect(name: str, categories: list[str], keywords: list[str]) -> bool:
+    if any(cat.lower() == "cryptography" for cat in categories):
+        return True
+    if CRYPTO_NAME_RE.search(name):
+        return True
+    for kw in keywords:
+        low = kw.lower()
+        if low in CRYPTO_TOKENS or CRYPTO_NAME_RE.search(low):
+            return True
+    return False
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--tree-file", help="Path to saved cargo tree output")
+    parser.add_argument("--metadata-file", help="Path to saved cargo metadata JSON")
+    args = parser.parse_args()
+
+    if args.metadata_file:
+        with open(args.metadata_file, encoding="utf-8") as fh:
+            meta = json.load(fh)
+    else:
+        meta = json.loads(
+            subprocess.check_output(
+                ["cargo", "metadata", "--format-version=1"], text=True
+            )
+        )
+
+    ws_ids = set(meta.get("workspace_members", []))
+    ws_names = {
+        pkg["name"] for pkg in meta.get("packages", []) if pkg.get("id") in ws_ids
+    }
+    pkg_info: dict[str, tuple[list[str], list[str]]] = {}
+    for pkg in meta.get("packages", []):
+        name = pkg["name"]
+        cats = list(pkg.get("categories") or [])
+        kws = list(pkg.get("keywords") or [])
+        prev_cats, prev_kws = pkg_info.get(name, ([], []))
+        pkg_info[name] = (
+            list(dict.fromkeys(prev_cats + cats)),
+            list(dict.fromkeys(prev_kws + kws)),
+        )
+
+    if args.tree_file:
+        with open(args.tree_file, encoding="utf-8") as fh:
+            resolved_names = parse_tree_names(fh.read())
+    else:
+        resolved_names = cargo_tree_names(["--workspace"])
+
+    errors: list[str] = []
+    for name in sorted(resolved_names):
+        if name in ws_names or name in ALLOWED_INVENTORY:
+            continue
+        cats, kws = pkg_info.get(name, ([], []))
+        if is_crypto_suspect(name, cats, kws):
+            errors.append(
+                f"unlisted cryptographic/TLS dependency '{name}' "
+                f"(categories={cats}, keywords={kws})"
+            )
+
+    if not args.tree_file:
+        for crate in PURE_CRATES:
+            if crate not in ws_names:
+                continue
+            crate_deps = cargo_tree_names(["-p", crate])
+            forbidden = sorted(crate_deps & ALLOWED_INVENTORY)
+            if forbidden:
+                errors.append(
+                    f"pure crate '{crate}' unexpectedly depends on crypto/TLS/PRNG crates: "
+                    + ", ".join(forbidden)
+                )
+
+    if errors:
+        for err in errors:
+            print(f"check-crypto-inventory: {err}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -295,6 +295,10 @@ The package also has a library, so the binary stays a thin wrapper:
 `CliError`, and `run(&Cli, stdin, stdout, stderr) -> Result<(), CliError>`.
 `CliError::Input` wraps a stdin error, `SeedNotice` wraps a failed seed
 notice and `Io` covers stdout. Only a broken stdout pipe maps to success.
+`run` validates `FakeArgs` (`kind` in `Kind::ALL`, `count` in `1..=10_000`) and
+`CheckArgs` (`kind` in `Kind::ALL`) before reading `stdin` or writing any seed
+notice or `stdout`, returning `CliError::UnknownKind` or
+`CliError::InvalidCount { count }`.
 `Command` is `#[non_exhaustive]`, so a new subcommand is not a breaking change.
 
 ## Tests

@@ -1010,3 +1010,5 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       `Icd11Chapter`, `IcfCode::ancestors()`, `Section`/`Axis` `Ord` +
       `Axis::as_str`/`AsRef<str>` + `IchiParseError::axis()`, and
       `IcdApiError::status()`.
+- [x] Resolved remaining 2026-12-26 audit P1 (`A35–A37`, `A39`, `A41`) and P2
+      (`A42–A48`) findings with spec updates and regression tests.

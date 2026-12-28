@@ -29,7 +29,25 @@ fuzz_target!(|input: &str| {
     if let Some(stem) = round_trip::check_code::<Icd11Code>(input) {
         let lower = input.to_ascii_lowercase();
         assert_eq!(lower.parse::<Icd11Code>().ok().as_ref(), Some(&stem));
-        let _ = stem.chapter();
+        let first = stem.as_str().chars().next().expect("non-empty stem");
+        let chapter = stem.chapter();
+        assert_eq!(chapter, Icd11Chapter::from_leading_char(first));
+        let expected_assigned = matches!(
+            first,
+            '1'..='9' | 'A'..='H' | 'J'..='N' | 'P'..='S' | 'V'
+        );
+        assert_eq!(chapter.is_some(), expected_assigned);
+        if let Some(ch) = chapter {
+            assert_eq!(ch.leading_char(), first);
+            assert_ne!(ch, Icd11Chapter::ChapterX);
+        }
+        assert_eq!(
+            stem.stem()
+                .parse::<Icd11Code>()
+                .expect("stem prefix is a valid code")
+                .chapter(),
+            chapter
+        );
         let cluster = Cluster::try_from(stem.as_str()).expect("valid stem forms singleton cluster");
         assert_eq!(Cluster::from(stem.clone()), cluster);
         assert_eq!((&cluster).into_iter().count(), cluster.groups().len());

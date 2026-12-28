@@ -90,7 +90,10 @@ done
 
 # Clean-room compiler/test-runner wrapper sanitization unless CI_KEEP_CACHE=1.
 if [ "${CI_KEEP_CACHE:-0}" != "1" ]; then
-  unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER || true
+  unset RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER || true
+  CARGO_BUILD_RUSTC_WRAPPER=""
+  CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER=""
+  export CARGO_BUILD_RUSTC_WRAPPER CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER
   for runner_var in $(env | awk -F= '/^CARGO_TARGET_.*_RUNNER=.*kache/ { print $1 }'); do
     unset "$runner_var" || true
   done
@@ -219,6 +222,10 @@ check_rust_policy() {
       return 1
     fi
   done
+
+  if [ -x "$SCRIPT_DIR/check-crypto-inventory" ]; then
+    "$SCRIPT_DIR/check-crypto-inventory" || return 1
+  fi
 }
 
 run_self_tests() {

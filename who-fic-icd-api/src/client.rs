@@ -25,6 +25,14 @@ const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The default limit on a whole request, from connecting to the last byte of
 /// the response body (API-2).
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
+/// Maximum permitted encoded byte length of an API request URL (API-7).
+const MAX_REQUEST_URL_BYTES: usize = 8 * 1024;
+/// Maximum permitted encoded byte length of an OAuth2 token form body (API-7).
+const MAX_TOKEN_BODY_BYTES: usize = 16 * 1024;
+/// Uppercase hexadecimal digits for percent-encoding without per-byte `format!`.
+const HEX_UPPER: [char; 16] = [
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F',
+];
 
 /// The instant a token fetched at `now` with a lifetime of `expires_in_secs` should be
 /// refetched: its lifetime minus [`TOKEN_SAFETY_MARGIN`].
@@ -106,7 +114,7 @@ impl fmt::Debug for OAuth {
             Err(_) => "<locked>",
         };
         f.debug_struct("OAuth")
-            .field("token_url", &self.token_url)
+            .field("token_url", &sanitize_url_for_debug(&self.token_url))
             .field("client_id", &"<redacted>")
             .field("client_secret", &"<redacted>")
             .field("token", &token_state)
@@ -117,7 +125,7 @@ impl fmt::Debug for OAuth {
 impl fmt::Debug for IcdApiClient {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("IcdApiClient")
-            .field("api_base_url", &self.api_base_url)
+            .field("api_base_url", &sanitize_url_for_debug(&self.api_base_url))
             .field("language", &self.language)
             .field("oauth", &self.oauth)
             .finish_non_exhaustive()
@@ -187,41 +195,58 @@ impl IcdApiClient {
     /// `foundation_id` is passed through as a plain string, unvalidated —
     /// see `specs/who-fic-icd-api.md` for why (this crate does not model
     /// Foundation IDs as a typed code).
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let client = who_fic_icd_api::IcdApiClient::local("http://localhost:8080").build();
+    /// let entity = client.entity("900000003").await?;
+    /// println!("{}", entity.title.value);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn entity(&self, foundation_id: &str) -> Result<Entity, IcdApiError> {
-        let url = format!(
-            "{}/icd/entity/{}",
-            self.api_base_url,
-            percent_encode_path_segment(foundation_id)?
-        );
+        let url = self.build_api_url("/icd/entity", &[(foundation_id, true)], None)?;
         self.get_json(&url).await
     }
 
     /// Searches the ICD-11 Foundation (`GET /icd/entity/search?q=...`).
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let client = who_fic_icd_api::IcdApiClient::local("http://localhost:8080").build();
+    /// let results = client.entity_search("example").await?;
+    /// println!("{}", results.destination_entities.len());
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn entity_search(&self, query: &str) -> Result<SearchResults, IcdApiError> {
-        let url = format!(
-            "{}/icd/entity/search?q={}",
-            self.api_base_url,
-            percent_encode_query_value(query)
-        );
+        let url = self.build_api_url("/icd/entity/search", &[], Some(query))?;
         self.get_json(&url).await
     }
 
     /// Fetches an ICD-11 linearization entity (`GET
     /// /icd/release/11/{releaseId}/{linearizationname}/{id}`), e.g.
     /// `release_id = "2024-01"` (or `"latest"`), `linearization = "mms"`.
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let client = who_fic_icd_api::IcdApiClient::local("http://localhost:8080").build();
+    /// let entity = client.linearization_entity("2024-01", "mms", "900000003").await?;
+    /// println!("{}", entity.title.value);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn linearization_entity(
         &self,
         release_id: &str,
         linearization: &str,
         id: &str,
     ) -> Result<Entity, IcdApiError> {
-        let url = format!(
-            "{}/icd/release/11/{}/{}/{}",
-            self.api_base_url,
-            percent_encode_path_segment(release_id)?,
-            percent_encode_path_segment(linearization)?,
-            percent_encode_path_segment(id)?
-        );
+        let url = self.build_api_url(
+            "/icd/release/11",
+            &[(release_id, true), (linearization, true), (id, true)],
+            None,
+        )?;
         self.get_json(&url).await
     }
 
@@ -231,6 +256,18 @@ impl IcdApiClient {
     ///
     /// `id` is the numeric ID of the parent entity: WHO gives a residual
     /// category its parent's ID with `/other` or `/unspecified` appended.
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// use who_fic_icd_api::{IcdApiClient, Residual};
+    /// let client = IcdApiClient::local("http://localhost:8080").build();
+    /// let entity = client
+    ///     .linearization_residual_entity("2024-01", "mms", "900000003", Residual::Other)
+    ///     .await?;
+    /// println!("{}", entity.title.value);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn linearization_residual_entity(
         &self,
         release_id: &str,
@@ -238,32 +275,41 @@ impl IcdApiClient {
         id: &str,
         residual: Residual,
     ) -> Result<Entity, IcdApiError> {
-        let url = format!(
-            "{}/icd/release/11/{}/{}/{}/{}",
-            self.api_base_url,
-            percent_encode_path_segment(release_id)?,
-            percent_encode_path_segment(linearization)?,
-            percent_encode_path_segment(id)?,
-            residual.as_str()
-        );
+        let url = self.build_api_url(
+            "/icd/release/11",
+            &[
+                (release_id, true),
+                (linearization, true),
+                (id, true),
+                (residual.as_str(), false),
+            ],
+            None,
+        )?;
         self.get_json(&url).await
     }
 
     /// Searches within an ICD-11 linearization (`GET
     /// /icd/release/11/{releaseId}/{linearizationname}/search?q=...`).
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let client = who_fic_icd_api::IcdApiClient::local("http://localhost:8080").build();
+    /// let results = client.search("2024-01", "mms", "example").await?;
+    /// println!("{}", results.destination_entities.len());
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn search(
         &self,
         release_id: &str,
         linearization: &str,
         query: &str,
     ) -> Result<SearchResults, IcdApiError> {
-        let url = format!(
-            "{}/icd/release/11/{}/{}/search?q={}",
-            self.api_base_url,
-            percent_encode_path_segment(release_id)?,
-            percent_encode_path_segment(linearization)?,
-            percent_encode_query_value(query)
-        );
+        let url = self.build_api_url(
+            "/icd/release/11",
+            &[(release_id, true), (linearization, true), ("search", false)],
+            Some(query),
+        )?;
         self.get_json(&url).await
     }
 
@@ -274,25 +320,47 @@ impl IcdApiClient {
     /// For callers holding a typed [`Icd11Code`] or parsed postcoordination
     /// [`Cluster`], see [`IcdApiClient::code_info_typed`] and
     /// [`IcdApiClient::code_info_cluster`].
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let client = who_fic_icd_api::IcdApiClient::local("http://localhost:8080").build();
+    /// let info = client.code_info("2024-01", "mms", "1A00").await?;
+    /// println!("{}", info.code);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn code_info(
         &self,
         release_id: &str,
         linearization: &str,
         code: &str,
     ) -> Result<CodeInfo, IcdApiError> {
-        let url = format!(
-            "{}/icd/release/11/{}/{}/codeinfo/{}",
-            self.api_base_url,
-            percent_encode_path_segment(release_id)?,
-            percent_encode_path_segment(linearization)?,
-            percent_encode_path_segment(code)?
-        );
+        let url = self.build_api_url(
+            "/icd/release/11",
+            &[
+                (release_id, true),
+                (linearization, true),
+                ("codeinfo", false),
+                (code, true),
+            ],
+            None,
+        )?;
         self.get_json(&url).await
     }
 
     /// Convenience wrapper over [`IcdApiClient::code_info`] for callers
     /// holding a typed [`Icd11Code`], instead of calling `.as_str()`
     /// themselves.
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let code: who_fic_icd::icd11::Icd11Code = "1A00".parse()?;
+    /// let client = who_fic_icd_api::IcdApiClient::local("http://localhost:8080").build();
+    /// let info = client.code_info_typed("2024-01", "mms", &code).await?;
+    /// println!("{}", info.code);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn code_info_typed(
         &self,
         release_id: &str,
@@ -306,6 +374,16 @@ impl IcdApiClient {
     /// Convenience wrapper over [`IcdApiClient::code_info`] for callers
     /// holding a parsed postcoordination [`Cluster`], instead of
     /// formatting it themselves.
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let cluster: who_fic_icd::icd11::Cluster = "DD51&XK8G/ME24.2&XT5R".parse()?;
+    /// let client = who_fic_icd_api::IcdApiClient::local("http://localhost:8080").build();
+    /// let info = client.code_info_cluster("2024-01", "mms", &cluster).await?;
+    /// println!("{}", info.code);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn code_info_cluster(
         &self,
         release_id: &str,
@@ -321,29 +399,106 @@ impl IcdApiClient {
     ///
     /// For callers holding a typed [`who_fic_icd::icd10::Icd10Code`], see
     /// [`IcdApiClient::icd10_category_typed`].
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let client = who_fic_icd_api::IcdApiClient::local("http://localhost:8080").build();
+    /// let category = client.icd10_category("2016", "A00").await?;
+    /// println!("{}", category.title.value);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn icd10_category(
         &self,
         release_id: &str,
         code: &str,
     ) -> Result<Icd10Entity, IcdApiError> {
-        let url = format!(
-            "{}/icd/release/10/{}/{}",
-            self.api_base_url,
-            percent_encode_path_segment(release_id)?,
-            percent_encode_path_segment(code)?
-        );
+        let url =
+            self.build_api_url("/icd/release/10", &[(release_id, true), (code, true)], None)?;
         self.get_json(&url).await
     }
 
     /// Convenience wrapper over [`IcdApiClient::icd10_category`] for
     /// callers holding a typed [`Icd10Code`], instead of calling
     /// `.as_str()` themselves.
+    ///
+    /// ```no_run
+    /// # async fn example() -> Result<(), Box<dyn std::error::Error>> {
+    /// let code: who_fic_icd::icd10::Icd10Code = "A00".parse()?;
+    /// let client = who_fic_icd_api::IcdApiClient::local("http://localhost:8080").build();
+    /// let category = client.icd10_category_typed("2016", &code).await?;
+    /// println!("{}", category.title.value);
+    /// # Ok(())
+    /// # }
+    /// ```
     pub async fn icd10_category_typed(
         &self,
         release_id: &str,
         code: &Icd10Code,
     ) -> Result<Icd10Entity, IcdApiError> {
         self.icd10_category(release_id, code.as_str()).await
+    }
+
+    /// Validates `api_base_url` and path segments, checks the exact encoded
+    /// URL byte length against [`MAX_REQUEST_URL_BYTES`], reserves once, and
+    /// writes the URL.
+    fn build_api_url(
+        &self,
+        fixed_prefix: &str,
+        segments: &[(&str, bool)],
+        query: Option<&str>,
+    ) -> Result<String, IcdApiError> {
+        if !is_valid_endpoint_url(&self.api_base_url) {
+            return Err(IcdApiError::InvalidBaseUrl);
+        }
+        let mut total = self
+            .api_base_url
+            .len()
+            .checked_add(fixed_prefix.len())
+            .ok_or(IcdApiError::RequestTooLarge {
+                limit: MAX_REQUEST_URL_BYTES,
+            })?;
+        for &(segment, validate) in segments {
+            if validate && matches!(segment, "" | "." | "..") {
+                return Err(IcdApiError::InvalidPathSegment);
+            }
+            let encoded_len = percent_encoded_len(segment, false, MAX_REQUEST_URL_BYTES)?;
+            total = total
+                .checked_add(1)
+                .and_then(|n| n.checked_add(encoded_len))
+                .ok_or(IcdApiError::RequestTooLarge {
+                    limit: MAX_REQUEST_URL_BYTES,
+                })?;
+        }
+        if let Some(q) = query {
+            let encoded_len = percent_encoded_len(q, false, MAX_REQUEST_URL_BYTES)?;
+            total = total
+                .checked_add(3)
+                .and_then(|n| n.checked_add(encoded_len))
+                .ok_or(IcdApiError::RequestTooLarge {
+                    limit: MAX_REQUEST_URL_BYTES,
+                })?;
+        }
+        if total > MAX_REQUEST_URL_BYTES {
+            return Err(IcdApiError::RequestTooLarge {
+                limit: MAX_REQUEST_URL_BYTES,
+            });
+        }
+        let mut url = String::new();
+        // RCA-LEN-4: bounded above by MAX_REQUEST_URL_BYTES via checked_add.
+        url.try_reserve_exact(total)
+            .map_err(|_| IcdApiError::RequestAllocation)?;
+        url.push_str(&self.api_base_url);
+        url.push_str(fixed_prefix);
+        for &(segment, _) in segments {
+            url.push('/');
+            push_percent_encoded(&mut url, segment, false);
+        }
+        if let Some(q) = query {
+            url.push_str("?q=");
+            push_percent_encoded(&mut url, q, false);
+        }
+        Ok(url)
     }
 
     /// Performs a `GET` against `url`, decoding a
@@ -465,12 +620,19 @@ impl OAuth {
     /// Fetches a fresh access token from the token endpoint. A redirect is a
     /// non-2xx status here, so it fails without being followed.
     async fn fetch_token(&self, http: &reqwest::Client) -> Result<TokenResponse, IcdApiError> {
+        if !is_valid_endpoint_url(&self.token_url) {
+            return Err(IcdApiError::Auth(
+                "token URL must be an HTTP or HTTPS URL without credentials, query or fragment"
+                    .into(),
+            ));
+        }
         let body = form_urlencode(&[
             ("grant_type", "client_credentials"),
             ("scope", "icdapi_access"),
             ("client_id", self.client_id.as_str()),
             ("client_secret", self.client_secret.as_str()),
-        ]);
+        ])
+        .map_err(|_| IcdApiError::Auth("token request body exceeds size limit".into()))?;
 
         let response = http
             .post(&self.token_url)
@@ -521,7 +683,7 @@ pub struct IcdApiClientBuilder {
 impl fmt::Debug for IcdApiClientBuilder {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("IcdApiClientBuilder")
-            .field("api_base_url", &self.api_base_url)
+            .field("api_base_url", &sanitize_url_for_debug(&self.api_base_url))
             .field("language", &self.language)
             .field("has_http_client", &self.http_client.is_some())
             .field("connect_timeout", &self.connect_timeout)
@@ -701,65 +863,139 @@ fn trim_trailing_slash(mut s: String) -> String {
     s
 }
 
-/// Percent-encodes a single URL path segment (unreserved characters per
-/// RFC 3986 pass through; everything else becomes `%XX`).
-///
-/// This crate has no dependency capable of doing this for it (no `url` or
-/// `percent-encoding` crate, per `specs/architecture.md`'s dependency
-/// discipline, and `reqwest`'s own helpers for this are gated behind the
-/// `query`/`form` features this crate does not enable) — the encoding rules
-/// are small and fixed, so a hand-written encoder is the same tradeoff this
-/// workspace already makes for code-parsing grammars.
-///
-/// Rejects an empty, `.` or `..` segment (API-5): URL parsing resolves dot
-/// segments, even percent-encoded ones, which would change the endpoint.
-fn percent_encode_path_segment(input: &str) -> Result<String, IcdApiError> {
-    if matches!(input, "" | "." | "..") {
-        return Err(IcdApiError::InvalidPathSegment);
+/// Returns `true` when `url` is an `http://` or `https://` endpoint prefix
+/// with a non-empty host and no embedded credentials (`@` in authority),
+/// query (`?`), fragment (`#`), whitespace, or control characters.
+fn is_valid_endpoint_url(url: &str) -> bool {
+    if url.contains(['?', '#']) || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
     }
-    Ok(percent_encode(input))
+    let Some(rest) = url
+        .strip_prefix("http://")
+        .or_else(|| url.strip_prefix("https://"))
+    else {
+        return false;
+    };
+    let authority = rest.split('/').next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') || authority.starts_with(':') {
+        return false;
+    }
+    let host = if let Some(after_bracket) = authority.strip_prefix('[') {
+        after_bracket.split_once(']').map_or("", |(h, _)| h)
+    } else {
+        authority.split(':').next().unwrap_or("")
+    };
+    !host.is_empty()
 }
 
-/// Percent-encodes a URL query *value* (same rule as a path segment for
-/// this crate's purposes: WHO's `q` parameter is passed as a normal
-/// percent-encoded query value, not `application/x-www-form-urlencoded`
-/// space-as-`+` encoding, which only applies to request bodies).
-fn percent_encode_query_value(input: &str) -> String {
-    percent_encode(input)
+/// Removes userinfo, query, and fragment components before printing a URL in
+/// `Debug` output so secrets embedded by mistake are never logged.
+fn sanitize_url_for_debug(url: &str) -> String {
+    let without_suffix = url.split(['?', '#']).next().unwrap_or("");
+    let Some((scheme, rest)) = without_suffix.split_once("://") else {
+        return without_suffix.to_owned();
+    };
+    let (authority, path) = match rest.split_once('/') {
+        Some((auth, p)) => (auth, Some(p)),
+        None => (rest, None),
+    };
+    let host = match authority.rsplit_once('@') {
+        Some((_, h)) => h,
+        None => authority,
+    };
+    match path {
+        Some(p) => format!("{scheme}://{host}/{p}"),
+        None => format!("{scheme}://{host}"),
+    }
 }
 
-fn percent_encode(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
+fn is_unreserved(byte: u8) -> bool {
+    matches!(
+        byte,
+        b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~'
+    )
+}
+
+fn encoded_byte_len(byte: u8, space_as_plus: bool) -> usize {
+    if is_unreserved(byte) || (space_as_plus && byte == b' ') {
+        1
+    } else {
+        3
+    }
+}
+
+/// Computes the exact encoded byte length of `input`, failing with
+/// [`IcdApiError::RequestTooLarge`] as soon as it exceeds `limit`.
+fn percent_encoded_len(
+    input: &str,
+    space_as_plus: bool,
+    limit: usize,
+) -> Result<usize, IcdApiError> {
+    let mut len = 0usize;
     for byte in input.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                out.push(char::from(byte));
-            }
-            _ => {
-                out.push('%');
-                out.push_str(&format!("{byte:02X}"));
+        len = len
+            .checked_add(encoded_byte_len(byte, space_as_plus))
+            .filter(|&n| n <= limit)
+            .ok_or(IcdApiError::RequestTooLarge { limit })?;
+    }
+    Ok(len)
+}
+
+/// Appends `input` percent-encoded (or `application/x-www-form-urlencoded`
+/// with literal spaces as `+` when `space_as_plus` is `true`).
+fn push_percent_encoded(out: &mut String, input: &str, space_as_plus: bool) {
+    for byte in input.bytes() {
+        if is_unreserved(byte) {
+            out.push(char::from(byte));
+        } else if space_as_plus && byte == b' ' {
+            out.push('+');
+        } else {
+            out.push('%');
+            let hi = usize::from(byte >> 4_u8);
+            let lo = usize::from(byte & 0x0f);
+            if let (Some(&hi_ch), Some(&lo_ch)) = (HEX_UPPER.get(hi), HEX_UPPER.get(lo)) {
+                out.push(hi_ch);
+                out.push(lo_ch);
             }
         }
     }
-    out
 }
 
-/// Encodes `pairs` as an `application/x-www-form-urlencoded` body: percent
-/// encoding as above, but with a literal space encoded as `+` (per the
-/// `application/x-www-form-urlencoded` spec, rather than a URL query's
-/// `%20`), joined with `&`.
-fn form_urlencode(pairs: &[(&str, &str)]) -> String {
-    pairs
-        .iter()
-        .map(|(key, value)| {
-            format!(
-                "{}={}",
-                percent_encode(key).replace("%20", "+"),
-                percent_encode(value).replace("%20", "+")
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("&")
+/// Encodes `pairs` as an `application/x-www-form-urlencoded` body bounded by
+/// [`MAX_TOKEN_BODY_BYTES`]: exact byte length is computed with checked
+/// arithmetic before reserving the output buffer.
+fn form_urlencode(pairs: &[(&str, &str)]) -> Result<String, IcdApiError> {
+    let mut total = 0usize;
+    for (idx, &(key, value)) in pairs.iter().enumerate() {
+        if idx > 0 {
+            total = total.checked_add(1).ok_or(IcdApiError::RequestTooLarge {
+                limit: MAX_TOKEN_BODY_BYTES,
+            })?;
+        }
+        let key_len = percent_encoded_len(key, true, MAX_TOKEN_BODY_BYTES)?;
+        let val_len = percent_encoded_len(value, true, MAX_TOKEN_BODY_BYTES)?;
+        total = total
+            .checked_add(key_len)
+            .and_then(|n| n.checked_add(1))
+            .and_then(|n| n.checked_add(val_len))
+            .filter(|&n| n <= MAX_TOKEN_BODY_BYTES)
+            .ok_or(IcdApiError::RequestTooLarge {
+                limit: MAX_TOKEN_BODY_BYTES,
+            })?;
+    }
+    let mut out = String::new();
+    // RCA-LEN-4: bounded above by MAX_TOKEN_BODY_BYTES via checked_add.
+    out.try_reserve_exact(total)
+        .map_err(|_| IcdApiError::RequestAllocation)?;
+    for (idx, &(key, value)) in pairs.iter().enumerate() {
+        if idx > 0 {
+            out.push('&');
+        }
+        push_percent_encoded(&mut out, key, true);
+        out.push('=');
+        push_percent_encoded(&mut out, value, true);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -799,24 +1035,72 @@ mod tests {
 
     #[test]
     fn percent_encode_leaves_unreserved_characters_alone() {
-        assert_eq!(percent_encode("abc-XYZ_123.~"), "abc-XYZ_123.~");
+        let mut out = String::new();
+        push_percent_encoded(&mut out, "abc-XYZ_123.~", false);
+        assert_eq!(out, "abc-XYZ_123.~");
     }
 
     #[test]
     fn percent_encode_escapes_reserved_characters() {
-        assert_eq!(percent_encode("a b&c"), "a%20b%26c");
+        let mut out = String::new();
+        push_percent_encoded(&mut out, "a b&c", false);
+        assert_eq!(out, "a%20b%26c");
     }
 
     #[test]
     fn form_urlencode_uses_plus_for_space() {
-        let body = form_urlencode(&[("grant_type", "client credentials")]);
+        let body = form_urlencode(&[("grant_type", "client credentials")]).unwrap();
         assert_eq!(body, "grant_type=client+credentials");
     }
 
     #[test]
     fn form_urlencode_joins_multiple_pairs_with_ampersand() {
-        let body = form_urlencode(&[("a", "1"), ("b", "2")]);
+        let body = form_urlencode(&[("a", "1"), ("b", "2")]).unwrap();
         assert_eq!(body, "a=1&b=2");
+    }
+
+    #[test]
+    fn form_urlencode_enforces_size_limit() {
+        let at_limit = "a".repeat(MAX_TOKEN_BODY_BYTES - 2);
+        assert_eq!(
+            form_urlencode(&[("k", &at_limit)]).unwrap().len(),
+            MAX_TOKEN_BODY_BYTES
+        );
+        let over_limit = "a".repeat(MAX_TOKEN_BODY_BYTES - 1);
+        assert!(matches!(
+            form_urlencode(&[("k", &over_limit)]),
+            Err(IcdApiError::RequestTooLarge {
+                limit: MAX_TOKEN_BODY_BYTES
+            })
+        ));
+    }
+
+    #[test]
+    fn endpoint_url_validation_and_debug_sanitization() {
+        assert!(is_valid_endpoint_url("http://127.0.0.1:8080"));
+        assert!(is_valid_endpoint_url("https://id.who.int/prefix"));
+        for bad in [
+            "",
+            "ftp://example.com",
+            "http://",
+            "http://:8080",
+            "http://[]",
+            "http://user:pass@localhost:8080",
+            "http://localhost:8080/prefix?key=secret",
+            "http://localhost:8080/#frag",
+            "http://localhost:8080/bad path",
+        ] {
+            assert!(!is_valid_endpoint_url(bad), "{bad}");
+        }
+        assert_eq!(
+            sanitize_url_for_debug("https://user:pass@example.com/prefix?key=secret#frag"),
+            "https://example.com/prefix"
+        );
+        assert_eq!(
+            sanitize_url_for_debug("http://user:pass@127.0.0.1:8080"),
+            "http://127.0.0.1:8080"
+        );
+        assert_eq!(sanitize_url_for_debug("invalid?secret=1"), "invalid");
     }
 
     #[test]

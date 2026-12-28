@@ -24,15 +24,20 @@ The root's local name must be `ClaML`, in any namespace; another root is
 `UnexpectedRoot`, so an HTML page saved by mistake does not read as an empty
 classification. Input without a root, including empty input, is
 `UnexpectedEof`. The `version` attribute is not modeled. A `ClaML` root
-that is empty or self-closing yields an empty document. Only XML whitespace, comments and processing
-instructions may follow the root. Reject extra roots, non-whitespace text
-outside the root, and malformed trailers. An XML declaration and doctype
-may precede the root.
+that is empty or self-closing yields an empty document. Only XML whitespace, comments and processing instructions may follow the root.
+Reject extra roots, non-whitespace text outside the root, and malformed trailers.
+An XML declaration (`<?xml ...?>`) may appear only at byte offset `0` before any
+other token, and a doctype may precede the root. Processing instructions
+anywhere in the document must have a valid XML 1.0 `PITarget` (`Name` other than
+ASCII case-insensitive `xml`, followed by end-of-instruction or XML whitespace).
 
-Read the full attribute list on each modeled start or empty tag. Duplicate
-attributes and malformed attribute syntax are XML errors regardless of
-attribute order, including on hierarchy references. Unknown attributes
-remain unmodeled.
+Read the full attribute list on every start or empty tag (modeled or skipped).
+Attributes must be separated by XML whitespace after a quoted value. No
+attribute value may contain a literal `<`. Duplicate attributes and malformed
+attribute syntax are XML errors regardless of attribute order, including on
+hierarchy references. Every attribute value's entity and character references
+are normalized and validated regardless of whether the attribute name is
+modeled. Unknown attributes remain unmodeled.
 
 ```xml
 <Class code="A00" kind="category">

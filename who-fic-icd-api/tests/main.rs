@@ -8,7 +8,84 @@ use std::env::VarError;
 use std::time::Duration;
 use who_fic_icd_api::{IcdApiClient, IcdApiError, Residual};
 use wiremock::matchers::{header, method, path, query_param};
-use wiremock::{Mock, MockServer, ResponseTemplate};
+use wiremock::{Match, Mock, MockServer, Request, ResponseTemplate};
+
+/// Exact `application/x-www-form-urlencoded` matcher for OAuth2 token requests.
+struct TokenFormMatcher {
+    client_id: String,
+    client_secret: String,
+}
+
+impl TokenFormMatcher {
+    fn new(client_id: &str, client_secret: &str) -> Self {
+        Self {
+            client_id: client_id.to_string(),
+            client_secret: client_secret.to_string(),
+        }
+    }
+}
+
+fn form_urldecode(input: &str) -> Option<String> {
+    let mut out = Vec::with_capacity(input.len());
+    let mut bytes = input.bytes();
+    while let Some(b) = bytes.next() {
+        match b {
+            b'+' => out.push(b' '),
+            b'%' => {
+                let hi = bytes.next()?;
+                let lo = bytes.next()?;
+                let pair = [hi, lo];
+                let hex = std::str::from_utf8(&pair).ok()?;
+                out.push(u8::from_str_radix(hex, 16).ok()?);
+            }
+            other => out.push(other),
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+impl Match for TokenFormMatcher {
+    fn matches(&self, request: &Request) -> bool {
+        let Some(ct) = request.headers.get("content-type") else {
+            return false;
+        };
+        let Ok(ct_str) = ct.to_str() else {
+            return false;
+        };
+        let media = ct_str.split(';').next().unwrap_or("").trim();
+        if !media.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
+            return false;
+        }
+        let Ok(body) = std::str::from_utf8(&request.body) else {
+            return false;
+        };
+        let mut fields = std::collections::HashMap::new();
+        let mut pairs = 0usize;
+        for pair in body.split('&') {
+            if pair.is_empty() {
+                return false;
+            }
+            let Some((k, v)) = pair.split_once('=') else {
+                return false;
+            };
+            let (Some(key), Some(val)) = (form_urldecode(k), form_urldecode(v)) else {
+                return false;
+            };
+            if fields.insert(key, val).is_some() {
+                return false;
+            }
+            let Some(next) = pairs.checked_add(1) else {
+                return false;
+            };
+            pairs = next;
+        }
+        pairs == 4
+            && fields.get("grant_type").map(String::as_str) == Some("client_credentials")
+            && fields.get("scope").map(String::as_str) == Some("icdapi_access")
+            && fields.get("client_id").map(String::as_str) == Some(self.client_id.as_str())
+            && fields.get("client_secret").map(String::as_str) == Some(self.client_secret.as_str())
+    }
+}
 
 #[path = "../examples/common/mod.rs"]
 mod example_config;
@@ -78,7 +155,7 @@ fn example_config_rejects_invalid_values_instead_of_switching_modes() {
 #[tokio::test]
 async fn example_config_selects_local_or_hosted_authentication() {
     let server = MockServer::start().await;
-    mount_token_endpoint(&server, 3600).await;
+    mount_token_endpoint_for(&server, "synthetic", "synthetic", 3600).await;
     Mock::given(method("GET"))
         .and(path("/deployment/icd/entity/900000003"))
         .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
@@ -116,12 +193,17 @@ async fn example_config_selects_local_or_hosted_authentication() {
     );
 }
 
-/// Mounts a token endpoint that always succeeds, returning `expires_in`
-/// seconds of validity, and returns the mock's own request-matching guard
-/// so the caller can assert on how many times it was hit.
-async fn mount_token_endpoint(server: &MockServer, expires_in: u64) {
+/// Mounts a token endpoint matching exact OAuth2 form fields for the given
+/// credentials and returning `expires_in` seconds of validity.
+async fn mount_token_endpoint_for(
+    server: &MockServer,
+    client_id: &str,
+    client_secret: &str,
+    expires_in: u64,
+) {
     Mock::given(method("POST"))
         .and(path("/connect/token"))
+        .and(TokenFormMatcher::new(client_id, client_secret))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "access_token": "test-access-token",
             "token_type": "Bearer",
@@ -129,6 +211,12 @@ async fn mount_token_endpoint(server: &MockServer, expires_in: u64) {
         })))
         .mount(server)
         .await;
+}
+
+/// Mounts a token endpoint that always succeeds for the default test
+/// credentials, returning `expires_in` seconds of validity.
+async fn mount_token_endpoint(server: &MockServer, expires_in: u64) {
+    mount_token_endpoint_for(server, "test-client-id", "test-client-secret", expires_in).await;
 }
 
 #[expect(
@@ -726,6 +814,7 @@ async fn debug_output_redacts_client_credentials_and_cached_tokens() {
 
     Mock::given(method("POST"))
         .and(path("/connect/token"))
+        .and(TokenFormMatcher::new(secret_id, secret_pw))
         .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
             "access_token": secret_token,
             "expires_in": 3600_u64,
@@ -811,6 +900,10 @@ async fn mount_rotating_tokens(server: &MockServer) {
     for (token, times) in [("stale", Some(1_u64)), ("fresh", None)] {
         let mock = Mock::given(method("POST"))
             .and(path("/connect/token"))
+            .and(TokenFormMatcher::new(
+                "test-client-id",
+                "test-client-secret",
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "access_token": token,
                 "expires_in": 3600_u64,
@@ -853,6 +946,10 @@ async fn the_next_call_does_not_reuse_a_rejected_retry_token() {
     for token in ["first", "second", "third"] {
         Mock::given(method("POST"))
             .and(path("/connect/token"))
+            .and(TokenFormMatcher::new(
+                "test-client-id",
+                "test-client-secret",
+            ))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "access_token": token, "expires_in": 3600_u64,
             })))
@@ -1031,4 +1128,323 @@ async fn residual_entities_use_their_own_endpoint() {
             .unwrap();
         assert_eq!(entity.title.value, "Example");
     }
+}
+
+#[tokio::test]
+async fn token_endpoint_rejects_wrong_scope_missing_secret_and_wrong_content_type() {
+    let server = MockServer::start().await;
+    mount_token_endpoint(&server, 3600).await;
+    let url = format!("{}/connect/token", server.uri());
+    let http = reqwest::Client::new();
+
+    for (content_type, body) in [
+        (
+            "application/x-www-form-urlencoded",
+            "grant_type=client_credentials&scope=wrong&client_id=test-client-id&client_secret=test-client-secret",
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            "grant_type=client_credentials&scope=icdapi_access&client_id=test-client-id",
+        ),
+        (
+            "text/plain",
+            "grant_type=client_credentials&scope=icdapi_access&client_id=test-client-id&client_secret=test-client-secret",
+        ),
+    ] {
+        let response = http
+            .post(&url)
+            .header("Content-Type", content_type)
+            .body(body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), 404, "{content_type}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn token_request_encodes_spaces_and_reserved_characters_in_credentials() {
+    let id = "id with spaces & + = %20";
+    let secret = "secret/with+reserved&chars=100%";
+    let server = MockServer::start().await;
+    mount_token_endpoint_for(&server, id, secret, 3600).await;
+    Mock::given(method("GET"))
+        .and(path("/icd/entity/900000003"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(FIXTURE_ENTITY))
+        .mount(&server)
+        .await;
+
+    let client = IcdApiClient::builder(id, secret)
+        .token_url(format!("{}/connect/token", server.uri()))
+        .api_base_url(server.uri())
+        .build();
+    let entity = client.entity("900000003").await.unwrap();
+    assert_eq!(entity.title.value, "Example");
+    assert_eq!(token_hits(&server).await, 1);
+}
+
+#[test]
+fn tls_handshake_negotiates_post_quantum_hybrid() {
+    use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+    use rustls::pki_types::{
+        CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName, UnixTime,
+    };
+    use rustls::{ClientConnection, DigitallySignedStruct, ServerConnection, SignatureScheme};
+    use std::sync::Arc;
+
+    // Self-signed ECDSA P-256 test certificate (CN=localhost, SAN=DNS:localhost).
+    const TEST_SERVER_CERT_DER: &[u8] = &[
+        0x30, 0x82, 0x01, 0x72, 0x30, 0x82, 0x01, 0x18, 0xa0, 0x03, 0x02, 0x01, 0x02, 0x02, 0x14,
+        0x59, 0xf8, 0x47, 0x48, 0xb3, 0x72, 0x97, 0xdd, 0xc4, 0x16, 0x83, 0x35, 0x67, 0xf5, 0xf4,
+        0xd8, 0xa9, 0xe3, 0xfa, 0x3d, 0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04,
+        0x03, 0x02, 0x30, 0x14, 0x31, 0x12, 0x30, 0x10, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x09,
+        0x6c, 0x6f, 0x63, 0x61, 0x6c, 0x68, 0x6f, 0x73, 0x74, 0x30, 0x1e, 0x17, 0x0d, 0x32, 0x36,
+        0x31, 0x32, 0x32, 0x38, 0x31, 0x32, 0x35, 0x31, 0x32, 0x33, 0x5a, 0x17, 0x0d, 0x33, 0x36,
+        0x31, 0x32, 0x32, 0x35, 0x31, 0x32, 0x35, 0x31, 0x32, 0x33, 0x5a, 0x30, 0x14, 0x31, 0x12,
+        0x30, 0x10, 0x06, 0x03, 0x55, 0x04, 0x03, 0x0c, 0x09, 0x6c, 0x6f, 0x63, 0x61, 0x6c, 0x68,
+        0x6f, 0x73, 0x74, 0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02,
+        0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00, 0x04,
+        0x5a, 0xc9, 0x51, 0x45, 0x38, 0x3c, 0x0c, 0xb3, 0xa5, 0x3e, 0x03, 0x91, 0x15, 0x07, 0x5d,
+        0x2e, 0x4e, 0xb0, 0xf5, 0x9a, 0x3f, 0x03, 0x16, 0xa9, 0x58, 0x37, 0x50, 0x13, 0xd4, 0x3d,
+        0x7e, 0xba, 0xa2, 0xd5, 0xbe, 0x55, 0x28, 0x68, 0x7d, 0xcf, 0x9e, 0x25, 0x7f, 0xc7, 0x0b,
+        0xff, 0x2c, 0x2b, 0xdf, 0x93, 0x9f, 0x64, 0x9e, 0xb9, 0x90, 0xd7, 0x6c, 0x7a, 0xb6, 0x1d,
+        0x54, 0x0d, 0x09, 0xbd, 0xa3, 0x48, 0x30, 0x46, 0x30, 0x1d, 0x06, 0x03, 0x55, 0x1d, 0x0e,
+        0x04, 0x16, 0x04, 0x14, 0x74, 0xd5, 0x48, 0xce, 0x32, 0x44, 0x27, 0x3e, 0xe6, 0xc9, 0xd7,
+        0x77, 0x83, 0xb6, 0x68, 0x0f, 0xe9, 0x3d, 0xdf, 0x17, 0x30, 0x0f, 0x06, 0x03, 0x55, 0x1d,
+        0x13, 0x01, 0x01, 0xff, 0x04, 0x05, 0x30, 0x03, 0x01, 0x01, 0xff, 0x30, 0x14, 0x06, 0x03,
+        0x55, 0x1d, 0x11, 0x04, 0x0d, 0x30, 0x0b, 0x82, 0x09, 0x6c, 0x6f, 0x63, 0x61, 0x6c, 0x68,
+        0x6f, 0x73, 0x74, 0x30, 0x0a, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02,
+        0x03, 0x48, 0x00, 0x30, 0x45, 0x02, 0x20, 0x1a, 0xc5, 0x68, 0xd1, 0x6d, 0x60, 0xac, 0x61,
+        0xb9, 0x0b, 0x56, 0x68, 0x52, 0x5e, 0xcd, 0x56, 0x15, 0x14, 0x06, 0x48, 0xae, 0x68, 0x1e,
+        0x6c, 0x56, 0x5d, 0xb2, 0xff, 0xeb, 0x11, 0x2e, 0xdb, 0x02, 0x21, 0x00, 0xf3, 0x12, 0x50,
+        0xe6, 0x3e, 0x27, 0x53, 0xf2, 0x02, 0x63, 0x85, 0x92, 0x93, 0xdc, 0xbd, 0x4d, 0x9b, 0x2e,
+        0xcf, 0xb0, 0xa0, 0xa7, 0x18, 0x84, 0x32, 0x69, 0xd2, 0xe4, 0x07, 0xf6, 0xd2, 0x39,
+    ];
+    const TEST_SERVER_KEY_PKCS8_DER: &[u8] = &[
+        0x30, 0x81, 0x87, 0x02, 0x01, 0x00, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d,
+        0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x04, 0x6d, 0x30,
+        0x6b, 0x02, 0x01, 0x01, 0x04, 0x20, 0xb4, 0x46, 0x14, 0x36, 0x5e, 0x68, 0x81, 0x06, 0x70,
+        0x5f, 0xc5, 0x75, 0xcb, 0x66, 0x41, 0x3c, 0x89, 0xa4, 0x36, 0x8f, 0x9b, 0xf8, 0x32, 0x8f,
+        0x9f, 0xb6, 0x79, 0x2b, 0x6b, 0x82, 0x7e, 0x60, 0xa1, 0x44, 0x03, 0x42, 0x00, 0x04, 0x5a,
+        0xc9, 0x51, 0x45, 0x38, 0x3c, 0x0c, 0xb3, 0xa5, 0x3e, 0x03, 0x91, 0x15, 0x07, 0x5d, 0x2e,
+        0x4e, 0xb0, 0xf5, 0x9a, 0x3f, 0x03, 0x16, 0xa9, 0x58, 0x37, 0x50, 0x13, 0xd4, 0x3d, 0x7e,
+        0xba, 0xa2, 0xd5, 0xbe, 0x55, 0x28, 0x68, 0x7d, 0xcf, 0x9e, 0x25, 0x7f, 0xc7, 0x0b, 0xff,
+        0x2c, 0x2b, 0xdf, 0x93, 0x9f, 0x64, 0x9e, 0xb9, 0x90, 0xd7, 0x6c, 0x7a, 0xb6, 0x1d, 0x54,
+        0x0d, 0x09, 0xbd,
+    ];
+
+    #[derive(Debug)]
+    struct PinnedTestCertVerifier(Arc<rustls::crypto::CryptoProvider>);
+
+    impl ServerCertVerifier for PinnedTestCertVerifier {
+        fn verify_server_cert(
+            &self,
+            end_entity: &CertificateDer<'_>,
+            _intermediates: &[CertificateDer<'_>],
+            _server_name: &ServerName<'_>,
+            _ocsp_response: &[u8],
+            _now: UnixTime,
+        ) -> Result<ServerCertVerified, rustls::Error> {
+            assert_eq!(end_entity.as_ref(), TEST_SERVER_CERT_DER);
+            Ok(ServerCertVerified::assertion())
+        }
+
+        fn verify_tls12_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls12_signature(
+                message,
+                cert,
+                dss,
+                &self.0.signature_verification_algorithms,
+            )
+        }
+
+        fn verify_tls13_signature(
+            &self,
+            message: &[u8],
+            cert: &CertificateDer<'_>,
+            dss: &DigitallySignedStruct,
+        ) -> Result<HandshakeSignatureValid, rustls::Error> {
+            rustls::crypto::verify_tls13_signature(
+                message,
+                cert,
+                dss,
+                &self.0.signature_verification_algorithms,
+            )
+        }
+
+        fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+            self.0.signature_verification_algorithms.supported_schemes()
+        }
+    }
+
+    let _client = IcdApiClient::builder("id", "secret").build();
+    let provider = rustls::crypto::CryptoProvider::get_default()
+        .expect("default rustls CryptoProvider installed")
+        .clone();
+
+    let server_config = Arc::new(
+        rustls::ServerConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![CertificateDer::from(TEST_SERVER_CERT_DER)],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(TEST_SERVER_KEY_PKCS8_DER)),
+            )
+            .unwrap(),
+    );
+    let client_config = Arc::new(
+        rustls::ClientConfig::builder_with_provider(provider.clone())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(PinnedTestCertVerifier(provider)))
+            .with_no_client_auth(),
+    );
+
+    let mut client =
+        ClientConnection::new(client_config, ServerName::try_from("localhost").unwrap()).unwrap();
+    let mut server = ServerConnection::new(server_config).unwrap();
+
+    while client.is_handshaking() || server.is_handshaking() {
+        let mut buf = Vec::new();
+        while client.wants_write() {
+            client.write_tls(&mut buf).unwrap();
+        }
+        if !buf.is_empty() {
+            let mut slice = buf.as_slice();
+            server.read_tls(&mut slice).unwrap();
+            server.process_new_packets().unwrap();
+        }
+        buf.clear();
+        while server.wants_write() {
+            server.write_tls(&mut buf).unwrap();
+        }
+        if !buf.is_empty() {
+            let mut slice = buf.as_slice();
+            client.read_tls(&mut slice).unwrap();
+            client.process_new_packets().unwrap();
+        }
+    }
+
+    assert_eq!(
+        client.protocol_version(),
+        Some(rustls::ProtocolVersion::TLSv1_3)
+    );
+    assert_eq!(
+        client.negotiated_key_exchange_group().map(|g| g.name()),
+        Some(rustls::NamedGroup::X25519MLKEM768)
+    );
+    assert_eq!(
+        server.negotiated_key_exchange_group().map(|g| g.name()),
+        Some(rustls::NamedGroup::X25519MLKEM768)
+    );
+}
+
+#[tokio::test]
+async fn invalid_base_and_token_urls_are_rejected_and_sanitized_in_debug() {
+    let server = MockServer::start().await;
+    mount_token_endpoint(&server, 3600).await;
+
+    for (suffix, marker) in [
+        ("/prefix?key=sample-marker", "sample-marker"),
+        ("/prefix#frag-marker", "frag-marker"),
+    ] {
+        let builder = IcdApiClient::builder("test-client-id", "test-client-secret")
+            .token_url(format!("{}/connect/token", server.uri()))
+            .api_base_url(format!("{}{suffix}", server.uri()));
+        assert!(!format!("{builder:?}").contains(marker));
+        let client = builder.build();
+        assert!(!format!("{client:?}").contains(marker));
+        let err = client.entity("1").await.unwrap_err();
+        assert!(matches!(err, IcdApiError::InvalidBaseUrl), "{err:?}");
+    }
+
+    for bad_base in ["http://user:secret@127.0.0.1:8080", "ftp://example.com"] {
+        let builder = IcdApiClient::local(bad_base);
+        assert!(!format!("{builder:?}").contains("user:secret"));
+        let client = builder.build();
+        assert!(!format!("{client:?}").contains("user:secret"));
+        assert!(matches!(
+            client.entity("1").await,
+            Err(IcdApiError::InvalidBaseUrl)
+        ));
+    }
+
+    for bad_token in [
+        format!("{}/connect/token?key=token-marker", server.uri()),
+        format!("{}/connect/token#frag-marker", server.uri()),
+        "http://user:toksecret@127.0.0.1:8080/connect/token".to_string(),
+    ] {
+        let builder = IcdApiClient::builder("test-client-id", "test-client-secret")
+            .token_url(bad_token)
+            .api_base_url(server.uri());
+        let b_dbg = format!("{builder:?}");
+        assert!(
+            !b_dbg.contains("token-marker")
+                && !b_dbg.contains("frag-marker")
+                && !b_dbg.contains("toksecret")
+        );
+        let client = builder.build();
+        let c_dbg = format!("{client:?}");
+        assert!(
+            !c_dbg.contains("token-marker")
+                && !c_dbg.contains("frag-marker")
+                && !c_dbg.contains("toksecret")
+        );
+        assert!(matches!(
+            client.entity("1").await,
+            Err(IcdApiError::Auth(_))
+        ));
+    }
+
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn request_url_and_token_body_enforce_encoded_byte_limits() {
+    const URL_LIMIT: usize = 8 * 1024;
+    let server = MockServer::start().await;
+    let client = IcdApiClient::local(server.uri()).build();
+
+    let prefix_len = format!("{}/icd/entity/search?q=", server.uri()).len();
+    let max_query_len = URL_LIMIT - prefix_len;
+    let exact_query = "a".repeat(max_query_len);
+    Mock::given(method("GET"))
+        .and(path("/icd/entity/search"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(r#"{"destinationEntities":[]}"#))
+        .mount(&server)
+        .await;
+    assert!(client.entity_search(&exact_query).await.is_ok());
+
+    let over_query = "a".repeat(max_query_len + 1);
+    assert!(matches!(
+        client.entity_search(&over_query).await,
+        Err(IcdApiError::RequestTooLarge { limit: URL_LIMIT })
+    ));
+
+    // Raw length < URL_LIMIT, but percent-encoding expands each '&' to 3 bytes.
+    let expanded_query = "&".repeat(max_query_len.div_ceil(3).checked_add(1).unwrap());
+    assert!(expanded_query.len() < URL_LIMIT);
+    assert!(matches!(
+        client.entity_search(&expanded_query).await,
+        Err(IcdApiError::RequestTooLarge { limit: URL_LIMIT })
+    ));
+
+    // Oversized credentials fail with Auth before sending any token request.
+    let huge_secret = "s".repeat(16 * 1024);
+    let hosted = IcdApiClient::builder("id", huge_secret)
+        .token_url(format!("{}/connect/token", server.uri()))
+        .api_base_url(server.uri())
+        .build();
+    assert!(matches!(
+        hosted.entity("1").await,
+        Err(IcdApiError::Auth(_))
+    ));
+    assert_eq!(token_hits(&server).await, 0);
 }

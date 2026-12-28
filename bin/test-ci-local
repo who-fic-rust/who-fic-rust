@@ -415,5 +415,252 @@ assert_eq "$(cat "$STUB_LOG")" "--changed $base_sha..$head_sha
 --changed $older_sha..$head_sha
 --smoke" "only matching ranges share a changed pass"
 
+echo "5. Testing .githooks/pre-push restaged, untracked, and non-HEAD pushes (A36)..."
+# Dirty working tree with untracked files never reuses a cached pass.
+: > "$STUB_LOG"
+printf 'one\n' > "$WORK_REPO/untracked.txt"
+(cd "$WORK_REPO" && CI_PRE_PUSH_MODE=smoke .githooks/pre-push origin m1 </dev/null)
+printf 'two\n' > "$WORK_REPO/untracked.txt"
+(cd "$WORK_REPO" && CI_PRE_PUSH_MODE=smoke .githooks/pre-push origin m1 </dev/null)
+rm -f "$WORK_REPO/untracked.txt"
+assert_eq "$(wc -l < "$STUB_LOG" | tr -d ' ')" "2" "untracked file changes disable pre-push cache"
+
+# Real hook + real ci-local: restaging invalid llms.json and pushing non-HEAD commits.
+REAL_REPO="$TMP_ROOT/a36-real-repo"
+mkdir -p "$REAL_REPO/bin" "$REAL_REPO/.githooks"
+git -C "$REAL_REPO" init -q -b main
+git -C "$REAL_REPO" config user.email "ci-test@example.invalid"
+git -C "$REAL_REPO" config user.name "CI Test"
+cp "$SCRIPT_DIR/ci-local" "$SCRIPT_DIR/ci-changes" "$REAL_REPO/bin/"
+cp "$ROOT/.githooks/pre-push" "$REAL_REPO/.githooks/pre-push"
+chmod +x "$REAL_REPO/bin/ci-local" "$REAL_REPO/bin/ci-changes" "$REAL_REPO/.githooks/pre-push"
+git -C "$REAL_REPO" commit -q --allow-empty -m "init"
+a36_init="$(git -C "$REAL_REPO" rev-parse HEAD)"
+printf '# Base\n' > "$REAL_REPO/README.md"
+git -C "$REAL_REPO" add README.md bin/ci-local bin/ci-changes .githooks/pre-push
+git -C "$REAL_REPO" commit -q -m "base"
+a36_base="$(git -C "$REAL_REPO" rev-parse HEAD)"
+
+# Restaged llms.json probe: status stays `A  llms.json` on both runs.
+printf '{}\n' > "$REAL_REPO/llms.json"
+git -C "$REAL_REPO" add llms.json
+if printf 'refs/heads/main %s refs/heads/main %s\n' "$a36_base" "$a36_init" |
+  (cd "$REAL_REPO" && CI_PRE_PUSH_MODE=changed CI_SKIP_SELF_TEST=1 .githooks/pre-push origin m1 >/dev/null 2>&1); then
+  pass
+else
+  fail "staged valid llms.json should pass pre-push"
+fi
+printf '{\n' > "$REAL_REPO/llms.json"
+git -C "$REAL_REPO" add llms.json
+if printf 'refs/heads/main %s refs/heads/main %s\n' "$a36_base" "$a36_init" |
+  (cd "$REAL_REPO" && CI_PRE_PUSH_MODE=changed CI_SKIP_SELF_TEST=1 .githooks/pre-push origin m1 >/dev/null 2>&1); then
+  fail "restaged invalid llms.json must not reuse cached pass"
+else
+  pass
+fi
+git -C "$REAL_REPO" reset -q HEAD llms.json
+rm -f "$REAL_REPO/llms.json"
+
+# Pushing a commit tip different from HEAD checks the pushed commit's tree.
+printf '{}\n' > "$REAL_REPO/llms.json"
+git -C "$REAL_REPO" add llms.json
+git -C "$REAL_REPO" commit -q -m "good tip"
+good_sha="$(git -C "$REAL_REPO" rev-parse HEAD)"
+
+git -C "$REAL_REPO" checkout -q -b bad-tip "$a36_base"
+printf '{\n' > "$REAL_REPO/llms.json"
+git -C "$REAL_REPO" add llms.json
+git -C "$REAL_REPO" commit -q -m "bad tip"
+bad_sha="$(git -C "$REAL_REPO" rev-parse HEAD)"
+
+git -C "$REAL_REPO" checkout -q main
+if printf 'refs/heads/main %s refs/heads/main %s\n' "$bad_sha" "$a36_base" |
+  (cd "$REAL_REPO" && CI_PRE_PUSH_MODE=changed CI_SKIP_SELF_TEST=1 .githooks/pre-push origin m1 >/dev/null 2>&1); then
+  fail "pushing bad non-HEAD tip from good checkout must fail"
+else
+  pass
+fi
+
+git -C "$REAL_REPO" checkout -q bad-tip
+if printf 'refs/heads/main %s refs/heads/main %s\n' "$good_sha" "$a36_base" |
+  (cd "$REAL_REPO" && CI_PRE_PUSH_MODE=changed CI_SKIP_SELF_TEST=1 .githooks/pre-push origin m1 >/dev/null 2>&1); then
+  pass
+else
+  fail "pushing good non-HEAD tip from bad checkout should pass"
+fi
+
+echo "6. Testing bin/make-ci-minimum-supported-rust-version toolchain enforcement (A35)..."
+MSRV_REPO="$TMP_ROOT/msrv-repo"
+MSRV_BIN="$TMP_ROOT/msrv-fake-bin"
+MSRV_LOG="$TMP_ROOT/msrv.log"
+mkdir -p "$MSRV_REPO/bin" "$MSRV_REPO/src" "$MSRV_BIN"
+cp "$SCRIPT_DIR/make-ci-minimum-supported-rust-version" "$MSRV_REPO/bin/"
+chmod +x "$MSRV_REPO/bin/make-ci-minimum-supported-rust-version"
+cat > "$MSRV_REPO/Cargo.toml" <<'TOML'
+[package]
+name = "msrv-fixture"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.98"
+TOML
+printf 'pub fn ok() -> bool { true }\n' > "$MSRV_REPO/src/lib.rs"
+: > "$MSRV_LOG"
+
+# Decoy non-rustup rustc/cargo first on PATH must never be used.
+printf '#!/bin/sh\necho "decoy rustc invoked" >&2\nexit 99\n' > "$MSRV_BIN/rustc"
+printf '#!/bin/sh\necho "decoy cargo invoked" >&2\nexit 99\n' > "$MSRV_BIN/cargo"
+cat > "$MSRV_BIN/rustup" <<SHIM
+#!/bin/sh
+set -eu
+case "\${1:-}" in
+  toolchain)
+    printf '1.98.1-test\n1.99.1-test\n'
+    ;;
+  which)
+    tc="\$3"
+    printf '%s/tc-%s/rustc\n' "$MSRV_BIN" "\$tc"
+    ;;
+  run)
+    tc="\$2"
+    shift 2
+    cmd="\$1"
+    shift
+    case "\$cmd" in
+      rustc) exec "$MSRV_BIN/tc-\$tc/rustc" "\$@" ;;
+      cargo) exec "$MSRV_BIN/tc-\$tc/cargo" "\$@" ;;
+      *) exit 98 ;;
+    esac
+    ;;
+  *) exit 97 ;;
+esac
+SHIM
+for tc in 1.98 1.99; do
+  mkdir -p "$MSRV_BIN/tc-$tc"
+  printf '#!/bin/sh\necho "rustc %s.1 (rustup-test)"\n' "$tc" > "$MSRV_BIN/tc-$tc/rustc"
+  cat > "$MSRV_BIN/tc-$tc/cargo" <<CARGO_SHIM
+#!/bin/sh
+set -eu
+tc="$tc"
+case "\${1:-}" in
+  -V) echo "cargo \$tc.1 (rustup-test)" ;;
+  locate-project) printf '%s/Cargo.toml\n' "\$(pwd)" ;;
+  check|test)
+    [ "\${RUSTC:-}" = "$MSRV_BIN/tc-\$tc/rustc" ] || { echo "wrong RUSTC: \${RUSTC:-}" >&2; exit 96; }
+    case "\$PATH" in
+      "$MSRV_BIN/tc-\$tc:"*) ;;
+      *) echo "toolchain bin missing from PATH: \$PATH" >&2; exit 94 ;;
+    esac
+    printf '%s:%s\n' "\$tc" "\$1" >> "$MSRV_LOG"
+    ;;
+  *) exit 95 ;;
+esac
+CARGO_SHIM
+  chmod +x "$MSRV_BIN/tc-$tc/rustc" "$MSRV_BIN/tc-$tc/cargo"
+done
+chmod +x "$MSRV_BIN/rustc" "$MSRV_BIN/cargo" "$MSRV_BIN/rustup"
+
+if PATH="$MSRV_BIN:$PATH" "$MSRV_REPO/bin/make-ci-minimum-supported-rust-version" >/dev/null 2>&1; then
+  pass
+else
+  fail "make-ci-minimum-supported-rust-version should succeed with rustup shims"
+fi
+assert_eq "$(cat "$MSRV_LOG")" "1.98:check
+1.98:test
+1.99:check
+1.99:test" "MSRV script invokes verified 1.98 and 1.99 toolchains via rustup run"
+
+# Mutate 1.98 rustc to report a newer compiler and ensure the script rejects it.
+printf '#!/bin/sh\necho "rustc 1.100.1 (wrong)"\n' > "$MSRV_BIN/tc-1.98/rustc"
+if PATH="$MSRV_BIN:$PATH" "$MSRV_REPO/bin/make-ci-minimum-supported-rust-version" >/dev/null 2>&1; then
+  fail "make-ci-minimum-supported-rust-version must reject wrong rustc version"
+else
+  pass
+fi
+
+echo "7. Testing bin/check-crypto-inventory (A41)..."
+CRYPTO_TREE="$TMP_ROOT/crypto-tree.txt"
+CRYPTO_META="$TMP_ROOT/crypto-meta.json"
+if "$SCRIPT_DIR/check-crypto-inventory" >/dev/null 2>&1; then
+  pass
+else
+  fail "check-crypto-inventory should pass on current workspace"
+fi
+cat > "$CRYPTO_TREE" <<'TREE'
+who-fic-icd-api v0.7.0
+rustls v0.23.49
+unlisted-tls-provider v0.1.0
+TREE
+cat > "$CRYPTO_META" <<'META'
+{
+  "workspace_members": ["ws#who-fic-icd-api"],
+  "packages": [
+    {"id": "ws#who-fic-icd-api", "name": "who-fic-icd-api", "categories": [], "keywords": []},
+    {"id": "reg#rustls", "name": "rustls", "categories": ["cryptography"], "keywords": ["tls"]},
+    {"id": "reg#unlisted", "name": "unlisted-tls-provider", "categories": ["cryptography"], "keywords": ["tls"]}
+  ]
+}
+META
+crypto_err="$("$SCRIPT_DIR/check-crypto-inventory" --tree-file "$CRYPTO_TREE" --metadata-file "$CRYPTO_META" 2>&1 || true)"
+assert_contains "$crypto_err" "unlisted-tls-provider" "check-crypto-inventory rejects unlisted crypto crate"
+
+echo "8. Testing clean-room cargo wrapper override (A46)..."
+WRAP_REPO="$TMP_ROOT/wrap-repo"
+WRAP_HOME="$TMP_ROOT/wrap-cargo-home"
+WRAP_LOG="$TMP_ROOT/wrap.log"
+WRAP_BIN="$TMP_ROOT/wrap-bin"
+mkdir -p "$WRAP_REPO/bin" "$WRAP_REPO/src" "$WRAP_HOME" "$WRAP_BIN"
+git -C "$WRAP_REPO" init -q -b main
+git -C "$WRAP_REPO" config user.email "ci-test@example.invalid"
+git -C "$WRAP_REPO" config user.name "CI Test"
+cp "$SCRIPT_DIR/ci-local" "$SCRIPT_DIR/ci-changes" "$WRAP_REPO/bin/"
+chmod +x "$WRAP_REPO/bin/ci-local" "$WRAP_REPO/bin/ci-changes"
+cat > "$WRAP_REPO/Cargo.toml" <<'TOML'
+[package]
+name = "wrap-fixture"
+version = "0.1.0"
+edition = "2021"
+TOML
+cat > "$WRAP_REPO/src/lib.rs" <<'RS'
+#![warn(missing_docs)]
+//! Fixture crate.
+/// Returns true.
+pub fn ok() -> bool {
+    true
+}
+RS
+git -C "$WRAP_REPO" add Cargo.toml src/lib.rs bin/ci-local bin/ci-changes
+git -C "$WRAP_REPO" commit -q -m "wrap fixture"
+cat > "$WRAP_BIN/record-wrapper" <<WRAP
+#!/bin/sh
+printf 'wrapped\n' >> "$WRAP_LOG"
+exec "\$@"
+WRAP
+chmod +x "$WRAP_BIN/record-wrapper"
+cat > "$WRAP_HOME/config.toml" <<TOML
+[build]
+rustc-wrapper = "$WRAP_BIN/record-wrapper"
+TOML
+: > "$WRAP_LOG"
+if printf '// touch\n' >> "$WRAP_REPO/src/lib.rs" &&
+  env -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER -u CARGO_BUILD_RUSTC_WRAPPER -u CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER \
+    CARGO_HOME="$WRAP_HOME" CI_SKIP_SELF_TEST=1 CARGO_NEXTEST=0 "$WRAP_REPO/bin/ci-local" --changed >/dev/null 2>&1; then
+  pass
+else
+  fail "clean-room ci-local should succeed with config.toml rustc-wrapper"
+fi
+assert_eq "$(wc -l < "$WRAP_LOG" | tr -d ' ')" "0" "clean-room ci-local bypasses config.toml rustc-wrapper"
+rm -rf "$WRAP_REPO/target"
+if env -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER -u CARGO_BUILD_RUSTC_WRAPPER -u CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER \
+  CARGO_HOME="$WRAP_HOME" CI_KEEP_CACHE=1 CI_SKIP_SELF_TEST=1 CARGO_NEXTEST=0 "$WRAP_REPO/bin/ci-local" --changed >/dev/null 2>&1; then
+  pass
+else
+  fail "CI_KEEP_CACHE=1 ci-local should succeed with config.toml rustc-wrapper"
+fi
+if [ "$(wc -l < "$WRAP_LOG" | tr -d ' ')" -gt 0 ]; then
+  pass
+else
+  fail "CI_KEEP_CACHE=1 should allow config.toml rustc-wrapper"
+fi
+
 echo "Summary: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

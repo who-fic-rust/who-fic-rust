@@ -3,8 +3,8 @@
 #
 # The MSRV is read from the first `rust-version` in the repo's Cargo.toml files.
 # N-1 is the next minor up. For each toolchain this runs, on every Cargo
-# workspace in the repo, `cargo check --all-targets` and `cargo test`, with
-# RUSTUP_TOOLCHAIN set (which overrides rust-toolchain.toml).
+# workspace in the repo, `rustup run <toolchain> cargo check --all-targets` and
+# `cargo test`, after verifying the resolved `rustc -V`, `cargo -V`, and `RUSTC`.
 # DB-gated tests stay skipped. Each toolchain must already be installed:
 #   rustup toolchain install <version> --profile minimal
 set -euo pipefail
@@ -19,17 +19,22 @@ if [[ ! "${msrv}" =~ ^1\.([0-9]+)$ ]]; then
 fi
 n1="1.$(( BASH_REMATCH[1] + 1 ))"
 
+# Captured first: with pipefail, `grep -q` closing the pipe early would make an
+# installed toolchain look missing.
+installed="$(rustup toolchain list)"
+
+locate_cmd=(cargo locate-project --workspace --message-format plain)
+if grep -q "^${msrv}\b" <<<"${installed}"; then
+  locate_cmd=(rustup run "${msrv}" cargo locate-project --workspace --message-format plain)
+fi
+
 # Every independent workspace root (a workspace, or a standalone package).
 roots=()
 while IFS= read -r manifest; do
   root="$(dirname "${manifest}")"
   [[ "${root}" == *-fuzz || "${root}" == */fuzz ]] && continue   # libFuzzer targets need nightly
-  [[ "$(cd "${root}" && cargo locate-project --workspace --message-format plain)" == "$(cd "${root}" && pwd)/Cargo.toml" ]] && roots+=("${root}")
+  [[ "$(cd "${root}" && "${locate_cmd[@]}")" == "$(cd "${root}" && pwd)/Cargo.toml" ]] && roots+=("${root}")
 done < <(find . \( -name target -o -name node_modules -o -name .git \) -prune -o -name Cargo.toml -print | sort)
-
-# Captured first: with pipefail, `grep -q` closing the pipe early would make an
-# installed toolchain look missing.
-installed="$(rustup toolchain list)"
 
 failed=0
 for toolchain in "${msrv}" "${n1}"; do
@@ -40,10 +45,24 @@ for toolchain in "${msrv}" "${n1}"; do
     failed=1
     continue
   fi
-  echo "==> ${label}: Rust ${toolchain}"
+  actual_rustc="$(rustup run "${toolchain}" rustc -V 2>&1 || true)"
+  if [[ "${actual_rustc}" != "rustc ${toolchain}."* ]]; then
+    echo "error: expected rustc ${toolchain}.* for ${label}, got '${actual_rustc}'" >&2
+    failed=1
+    continue
+  fi
+  actual_cargo="$(rustup run "${toolchain}" cargo -V 2>&1 || true)"
+  if [[ "${actual_cargo}" != "cargo ${toolchain}."* ]]; then
+    echo "error: expected cargo ${toolchain}.* for ${label}, got '${actual_cargo}'" >&2
+    failed=1
+    continue
+  fi
+  tc_rustc="$(rustup which --toolchain "${toolchain}" rustc)"
+  tc_bin="$(dirname "${tc_rustc}")"
+  echo "==> ${label}: Rust ${toolchain} (${actual_rustc})"
   for root in "${roots[@]}"; do
     echo "--> ${root}"
-    (cd "${root}" && RUSTUP_TOOLCHAIN="${toolchain}" cargo check --all-targets && RUSTUP_TOOLCHAIN="${toolchain}" cargo test) || failed=1
+    (cd "${root}" && PATH="${tc_bin}:${PATH}" RUSTC="${tc_rustc}" rustup run "${toolchain}" cargo check --all-targets && PATH="${tc_bin}:${PATH}" RUSTC="${tc_rustc}" rustup run "${toolchain}" cargo test) || failed=1
   done
 done
 exit "${failed}"

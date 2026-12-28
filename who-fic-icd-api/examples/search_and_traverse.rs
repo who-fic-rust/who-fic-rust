@@ -1,6 +1,6 @@
 //! Two more `IcdApiClient` operations beyond `examples/lookup_code.rs`:
-//! searching a linearization by free text, and following an entity's
-//! `parent`/`child` URI lists to its neighbors in the hierarchy.
+//! searching a linearization by free text, and following the first identified
+//! hit's `parent` URI list one level up in the hierarchy.
 //!
 //! Either set `WHO_ICD_API_CLIENT_ID` and `WHO_ICD_API_CLIENT_SECRET`
 //! (register for free at <https://icd.who.int/icdapi>) for hosted access,

@@ -281,7 +281,9 @@ Umbrella crate `who-fic`:
 
 Follows [`spec/post-quantum-cryptography`](../spec/post-quantum-cryptography/index.md).
 The workspace implements no cryptography of its own. Inventory (rule 11 —
-`cargo deny check` fails if a banned provider returns):
+`bin/check-crypto-inventory` fails if an unlisted cryptographic/TLS/PRNG
+dependency enters the resolved graph or a pure crate, and `cargo deny check`
+fails if a banned provider returns):
 
 | Use | Where | Library | Algorithm | At risk |
 |---|---|---|---|---|
@@ -298,10 +300,24 @@ Rules this workspace enforces:
   obsolete or unaudited post-quantum crates.
 - `who-fic-icd-api` enables `rustls`'s `aws_lc_rs` + `prefer-post-quantum`
   features and installs the `aws-lc-rs` provider in
-  `IcdApiClientBuilder::build` (an existing process-wide provider wins). A
-  test asserts the installed process-wide provider's first key-exchange
+  `IcdApiClientBuilder::build` (an existing process-wide provider wins).
+  Tests assert the installed process-wide provider's first key-exchange
   group is `X25519MLKEM768` while retaining classical fallback groups
-  (`X25519` and `secp256r1`).
+  (`X25519` and `secp256r1`), and complete an in-memory TLS 1.3 handshake
+  against that provider verifying both client and server observe
+  `NamedGroup::X25519MLKEM768` (`reqwest` 0.13 pools connections and does
+  not expose per-response `negotiated_key_exchange_group()`).
+- `bin/check-crypto-inventory` checks the feature-resolved workspace
+  dependency tree (`cargo tree`) against the documented inventory
+  allowlist (TLS/HTTPS & OS trust-store crates: `aws-lc-rs`, `aws-lc-sys`,
+  `hyper-rustls`, `openssl-probe`, `rustls`, `rustls-native-certs`,
+  `rustls-pki-types`, `rustls-platform-verifier`,
+  `rustls-platform-verifier-android`, `rustls-webpki`, `schannel`,
+  `security-framework`, `security-framework-sys`, `subtle`, `tokio-rustls`,
+  `untrusted`, `webpki-root-certs`, `zeroize`; fake-data PRNG crates:
+  `chacha20`, `cpufeatures`, `getrandom`, `rand`, `rand_core`) and verifies
+  pure crates (`who-fic-core`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`,
+  `who-fic-linearization`, `who-fic-claml`) reach none of them.
 - No group or curve list is pinned in code. A caller who supplies their own
   `reqwest::Client` via `IcdApiClientBuilder::http_client` owns its TLS
   configuration.
@@ -320,10 +336,11 @@ Rules this workspace enforces:
   known-bad codes (with the expected error variant).
 - Property tests: parse→format→parse round trip; arbitrary strings never
   panic the parser.
-- Doc tests: every public item has at least one rustdoc example that
-  compiles and runs. `who-fic-icd-api`'s top-level client example is the
-  one documented exception — it needs live WHO credentials and network
-  access, so it's marked `no_run` rather than executed.
+- Doc tests: every public item has compiling rustdoc examples. In
+  `who-fic-icd-api`, the async network methods and top-level client example
+  require live WHO credentials and network access, so they are marked
+  `no_run`; synchronous constructors, builders, response types, and all
+  offline crates execute as runnable doctests.
 - `who-fic-icd-api`'s test suite runs entirely against a local `wiremock`
   mock server — no live WHO credentials or network access required.
 - Umbrella crate and core: build under the feature power set (`cargo hack`,

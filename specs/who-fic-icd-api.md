@@ -210,8 +210,15 @@ from WHO. A client supplied through `http_client` keeps its own settings, and
 the two builder methods then have no effect.
 
 Both `IcdApiClient` and `IcdApiClientBuilder` implement custom
-`std::fmt::Debug` that redacts `client_id`, `client_secret`, and any
-cached `access_token`.
+`std::fmt::Debug` that redacts `client_id`, `client_secret`, any cached
+`access_token`, and any userinfo, query, or fragment component of
+`api_base_url` and `token_url`.
+
+**Base URL validation.** `api_base_url` and `token_url` must use `http://` or
+`https://` with a non-empty host and no embedded credentials (`@` in
+authority), query (`?`), or fragment (`#`). Invalid `api_base_url` fails with
+`IcdApiError::InvalidBaseUrl` before any token or API request is sent; invalid
+`token_url` fails with `IcdApiError::Auth` before sending a token request.
 
 `.build()` without `http_client` installs the `rustls` `aws-lc-rs` crypto
 provider (if no process-wide provider is installed yet) and builds
@@ -230,7 +237,7 @@ No blocking/sync API — async only, via `reqwest`, matching modern Rust
 HTTP client conventions. The crate does not bundle a Tokio runtime; callers
 supply their own (standard practice for async libraries).
 
-### Bounded responses (API-1)
+### Bounded responses (API-1) and requests (API-7)
 
 The client buffers up to 8 MiB for each API response (including errors)
 and 64 KiB for each successful token response. These are client resource
@@ -242,6 +249,14 @@ API responses and `Auth` for token responses. A failed reservation returns
 token responses without reading the body. Error `Display` and `Debug`
 omit bodies, URLs and decoder input. The caller can inspect a bounded
 `Status.body` or the original `Decode` source explicitly.
+
+**API-7. Bounded requests.** Encoded API request URLs are bounded to 8 KiB
+(`8,192` bytes) and OAuth2 token form bodies to 16 KiB (`16,384` bytes). Exact
+encoded byte lengths are computed with checked arithmetic before reserving the
+output buffer (`String::try_reserve_exact`). Exceeding the URL limit fails
+with `RequestTooLarge { limit }` (and reservation failure with
+`RequestAllocation`) before any token or API request is sent; exceeding the
+token body limit fails with `Auth`.
 
 ### Token management
 
@@ -279,7 +294,8 @@ description, see the token-endpoint carve-out above), `Http`
 (transport-level `reqwest::Error`), `Status { status: u16, body: String }`
 (a non-2xx *API* response), `Decode` (an API response body didn't parse
 as the expected JSON shape), `ResponseTooLarge { limit }`, `ResponseAllocation`
-(API-1) and `InvalidPathSegment` (API-5). `IcdApiError::status(&self) -> Option<u16>`
+(API-1), `InvalidPathSegment` (API-5), `InvalidBaseUrl`, `RequestTooLarge { limit }`,
+and `RequestAllocation` (API-7). `IcdApiError::status(&self) -> Option<u16>`
 returns `Some(status)` for `IcdApiError::Status { status, .. }` and
 `None` for all other variants.
 

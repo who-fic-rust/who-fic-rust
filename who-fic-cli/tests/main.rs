@@ -338,3 +338,56 @@ fn check_exits_1_for_an_invalid_code_and_2_for_an_invalid_kind() {
         Some(2_i32)
     );
 }
+
+#[test]
+fn run_validates_manually_constructed_args_before_io() {
+    use std::error::Error;
+    use who_fic_cli::{CheckArgs, Cli, CliError, Command, FakeArgs, Format, run};
+
+    for (kind, count, expected_kind_err) in [
+        (Some("icd9".to_owned()), 1_u32, true),
+        (Some("icd10".to_owned()), 0_u32, false),
+        (Some("icd10".to_owned()), 10_001_u32, false),
+    ] {
+        let cli = Cli {
+            command: Command::Fake(FakeArgs {
+                kind,
+                count,
+                seed: None,
+                format: Format::Json,
+            }),
+        };
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let error = run(&cli, &mut std::io::empty(), &mut out, &mut err).unwrap_err();
+        assert!(out.is_empty());
+        assert!(err.is_empty());
+        if expected_kind_err {
+            assert!(matches!(error, CliError::UnknownKind(_)));
+            assert!(error.source().is_some());
+            assert_eq!(
+                error.to_string(),
+                "unknown kind; expected icd10, icd11, icf or ichi"
+            );
+        } else {
+            assert!(matches!(error, CliError::InvalidCount { count: c } if c == count));
+            assert!(error.source().is_none());
+            assert_eq!(
+                error.to_string(),
+                format!("count {count} is out of range; expected 1 to 10000")
+            );
+        }
+    }
+
+    let check_cli = Cli {
+        command: Command::Check(CheckArgs {
+            codes: vec!["A00".to_owned()],
+            kind: Some("icd9".to_owned()),
+            format: Format::Json,
+        }),
+    };
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let error = run(&check_cli, &mut std::io::empty(), &mut out, &mut err).unwrap_err();
+    assert!(matches!(error, CliError::UnknownKind(_)));
+    assert!(out.is_empty());
+    assert!(err.is_empty());
+}

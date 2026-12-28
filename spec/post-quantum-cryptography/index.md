@@ -171,6 +171,10 @@ cargo tree -i ring -e features    # says which dependency selects ring
 
 ```rust
 // After the handshake; `conn` is a rustls ClientConnection or ServerConnection.
+// For pooled HTTP clients (such as reqwest 0.13) that do not expose the
+// negotiated group per response, CI verifies X25519MLKEM768 with a real
+// TLS 1.3 handshake against the installed default CryptoProvider, and
+// deploying services measure live hops externally.
 let group = conn.negotiated_key_exchange_group().map(|g| g.name());
 ```
 

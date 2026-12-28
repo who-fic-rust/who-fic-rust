@@ -11,6 +11,9 @@ fn column_value() -> impl Strategy<Value = String> {
     prop_oneof![
         "[a-zA-Z0-9/:._-]{0,12}",
         "\"[a-zA-Z0-9 -]{0,12}\"",
+        "\"[a-zA-Z0-9 -]{0,12}",
+        "\"[a-zA-Z0-9]{0,6}\"[a-zA-Z0-9]{1,6}\"",
+        "[a-zA-Z0-9]{1,6}\"[a-zA-Z0-9]{0,6}",
         Just("True".to_string()),
         Just("False".to_string()),
         Just(String::new()),

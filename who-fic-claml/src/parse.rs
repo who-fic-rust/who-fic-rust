@@ -5,6 +5,8 @@
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::reader::Reader;
+use std::io;
+use std::sync::Arc;
 
 use crate::{ClamlDocument, ClamlError, Class, Label, Modifier, ModifierClass, Rubric};
 
@@ -32,7 +34,15 @@ pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
                 attributes(&e, [], &reader)?;
                 doc = Some(ClamlDocument::default());
             }
-            Event::Decl(_) | Event::DocType(_) if doc.is_none() => {}
+            Event::Decl(_) if doc.is_none() => {
+                if position != 0 {
+                    return Err(xml_invalid_data(
+                        "XML declaration is allowed only at the start of the document",
+                        position,
+                    ));
+                }
+            }
+            Event::DocType(_) if doc.is_none() => {}
             Event::Comment(_) | Event::PI(_) => {}
             Event::Text(t)
                 if t.as_ref()
@@ -43,12 +53,127 @@ pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
     }
 }
 
+/// Builds a [`ClamlError::Xml`] for well-formedness violations that
+/// `quick-xml`'s pull parser does not reject itself.
+fn xml_invalid_data(message: &'static str, position: u64) -> ClamlError {
+    ClamlError::xml(
+        quick_xml::Error::Io(Arc::new(io::Error::new(
+            io::ErrorKind::InvalidData,
+            message,
+        ))),
+        position,
+    )
+}
+
+/// Checks XML 1.0 `NameStartChar` (excluding non-characters).
+fn is_xml_name_start_char(c: char) -> bool {
+    matches!(
+        c,
+        ':' | 'A'..='Z'
+            | '_'
+            | 'a'..='z'
+            | '\u{C0}'..='\u{D6}'
+            | '\u{D8}'..='\u{F6}'
+            | '\u{F8}'..='\u{2FF}'
+            | '\u{370}'..='\u{37D}'
+            | '\u{37F}'..='\u{1FFF}'
+            | '\u{200C}'..='\u{200D}'
+            | '\u{2070}'..='\u{218F}'
+            | '\u{2C00}'..='\u{2FEF}'
+            | '\u{3001}'..='\u{D7FF}'
+            | '\u{F900}'..='\u{FDCF}'
+            | '\u{FDF0}'..='\u{FFFD}'
+            | '\u{10000}'..='\u{EFFFF}'
+    )
+}
+
+/// Checks XML 1.0 `NameChar`.
+fn is_xml_name_char(c: char) -> bool {
+    is_xml_name_start_char(c)
+        || matches!(
+            c,
+            '-' | '.' | '0'..='9' | '\u{B7}' | '\u{0300}'..='\u{036F}' | '\u{203F}'..='\u{2040}'
+        )
+}
+
+/// Validates a processing instruction target per XML 1.0 §2.6.
+fn validate_pi(text: &str, position: u64) -> Result<(), ClamlError> {
+    let target = text.split([' ', '\t', '\r', '\n']).next().unwrap_or("");
+    let mut chars = target.chars();
+    let Some(first) = chars.next() else {
+        return Err(xml_invalid_data(
+            "processing instruction target must not be empty",
+            position,
+        ));
+    };
+    if !is_xml_name_start_char(first) || !chars.all(is_xml_name_char) {
+        return Err(xml_invalid_data(
+            "invalid processing instruction target",
+            position,
+        ));
+    }
+    if target.eq_ignore_ascii_case("xml") {
+        return Err(xml_invalid_data(
+            "processing instruction target must not be 'xml'",
+            position,
+        ));
+    }
+    Ok(())
+}
+
+/// Rejects missing whitespace between attributes and literal `<` inside
+/// attribute values before draining and normalizing every attribute.
+fn validate_element_attributes(element: &BytesStart<'_>, position: u64) -> Result<(), ClamlError> {
+    let mut quote: Option<u8> = None;
+    let mut need_ws = false;
+    for byte in element.attributes_raw().bytes() {
+        if let Some(q) = quote {
+            if byte == q {
+                quote = None;
+                need_ws = true;
+            } else if byte == b'<' {
+                return Err(xml_invalid_data(
+                    "literal '<' is not allowed in an attribute value",
+                    position,
+                ));
+            }
+        } else if need_ws {
+            if matches!(byte, b' ' | b'\t' | b'\r' | b'\n') {
+                need_ws = false;
+            } else {
+                return Err(xml_invalid_data(
+                    "whitespace required between attributes",
+                    position,
+                ));
+            }
+        } else if matches!(byte, b'"' | b'\'') {
+            quote = Some(byte);
+        }
+    }
+
+    for result in element.attributes() {
+        let attribute = result.map_err(|source| ClamlError::xml(source.into(), position))?;
+        let _ = attribute
+            .normalized_value(XmlVersion::Implicit1_0)
+            .map_err(|source| ClamlError::xml(source, position))?;
+    }
+    Ok(())
+}
+
 /// Reads the next event, mapping any `quick-xml` error into a [`ClamlError`]
-/// with the position of the failure.
+/// with the position of the failure, and enforcing attribute and processing
+/// instruction well-formedness rules across both modeled and skipped tags.
 fn read_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, ClamlError> {
-    reader
+    let event = reader
         .read_event()
-        .map_err(|source| ClamlError::xml(source, reader.error_position()))
+        .map_err(|source| ClamlError::xml(source, reader.error_position()))?;
+    let position = reader.buffer_position();
+    match &event {
+        Event::PI(pi) => validate_pi(pi.as_ref(), position)?,
+        Event::Start(e) | Event::Empty(e) => validate_element_attributes(e, position)?,
+        _ => {}
+    }
+    Ok(event)
 }
 
 /// Drain the iterator even after finding every requested key. quick-xml
@@ -841,8 +966,30 @@ mod tests {
             "<ClaML><Class code=A/></ClaML>",
             "<ClaML><Title>&#xZZ;</Title></ClaML>",
             "<ClaML><Title>&#1114112;</Title></ClaML>",
+            "<ClaML><Class code=\"A00\"kind=\"category\"/></ClaML>",
+            "<ClaML><Class code='A00'kind='category'/></ClaML>",
+            "<ClaML><Class code=\"A00\" extra=\"a<b\"/></ClaML>",
+            "<ClaML><Class code='A00' extra='a<b'/></ClaML>",
+            "<ClaML><Other extra=\"a<b\"/></ClaML>",
+            "<ClaML><Class code=\"A00\" extra=\"&#xD800;\"/></ClaML>",
+            "<ClaML/><??>",
+            "<ClaML/><?9bad?>",
+            "<ClaML/><?bad$?>",
+            "<ClaML/><?XmL version=\"1.0\"?>",
+            "<ClaML><?9bad?></ClaML>",
+            " <?xml version=\"1.0\"?><ClaML/>",
         ] {
-            assert!(parse(xml).is_err(), "{xml}");
+            assert!(
+                matches!(parse(xml), Err(ClamlError::Xml { .. })),
+                "expected Xml error for {xml}, got {:?}",
+                parse(xml)
+            );
         }
+
+        // Valid spaced attributes, escaped '<' in unknown attribute, and valid PIs.
+        let doc = parse("<?target data?><ClaML><Class code=\"A00\" kind=\"category\" extra=\"a&lt;b\"/></ClaML><?target?>").unwrap();
+        assert_eq!(doc.classes().len(), 1);
+        assert_eq!(doc.classes()[0].code(), "A00");
+        assert_eq!(doc.classes()[0].kind(), "category");
     }
 }

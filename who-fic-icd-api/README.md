@@ -71,8 +71,8 @@ WHO_ICD_API_BASE_URL=http://localhost:8080 \
 ```
 
 [`examples/search_and_traverse.rs`](examples/search_and_traverse.rs) covers
-two more operations: free-text `search`, and following an entity's
-`parent`/`child` URI lists to its neighbors.
+two more operations: free-text `search`, and following the first identified
+hit's `parent` URI list one level up in the hierarchy.
 
 ## What this crate implements
 

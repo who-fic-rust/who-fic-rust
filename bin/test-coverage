@@ -6,6 +6,13 @@ set -eu
 IGNORE='/\.cargo/registry/|/rustc/'
 FLOOR=99
 cd "$(dirname "$0")/.."
+if command -v rustup >/dev/null 2>&1; then
+  tc_rustc="$(rustup which rustc 2>/dev/null || true)"
+  if [ -n "$tc_rustc" ]; then
+    PATH="$(dirname "$tc_rustc"):$PATH"
+    export PATH
+  fi
+fi
 case "${1:-}" in
   --check)
     cargo llvm-cov --workspace --all-features --ignore-filename-regex "$IGNORE" --fail-under-lines "$FLOOR"

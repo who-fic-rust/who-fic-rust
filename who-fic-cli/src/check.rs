@@ -55,11 +55,11 @@ struct Row<'a> {
 }
 
 /// One row per kind that accepts `input`, or a single row with an error.
-fn rows<'a>(input: &'a str, only: Option<&'a str>) -> Vec<Row<'a>> {
+fn rows<'a>(input: &'a str, only: Option<Kind>) -> Vec<Row<'a>> {
     let mut valid = Vec::new();
     let mut reason = None;
     for (kind, check) in CHECKS {
-        if only.is_none_or(|name| name == kind.as_str()) {
+        if only.is_none_or(|selected| selected == kind) {
             match check(input) {
                 Ok(code) => valid.push(Row {
                     input,
@@ -78,7 +78,7 @@ fn rows<'a>(input: &'a str, only: Option<&'a str>) -> Vec<Row<'a>> {
         };
         valid.push(Row {
             input,
-            kind: only,
+            kind: only.map(|kind| kind.as_str()),
             code: None,
             error: Some(error),
         });
@@ -135,12 +135,17 @@ pub(crate) fn run(
     stdin: &mut dyn BufRead,
     stdout: &mut dyn Write,
 ) -> Result<(), CliError> {
+    let only: Option<Kind> = args
+        .kind
+        .as_deref()
+        .map(str::parse)
+        .transpose()
+        .map_err(CliError::UnknownKind)?;
     let inputs: Box<dyn Iterator<Item = io::Result<String>>> = if args.codes.is_empty() {
         Box::new(lines(stdin))
     } else {
         Box::new(args.codes.iter().cloned().map(Ok))
     };
-    let only = args.kind.as_deref();
     let mut all_valid = true;
     match args.format {
         Format::Tsv => {

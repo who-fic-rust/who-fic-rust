@@ -50,6 +50,17 @@ pub enum IcdApiError {
     /// A release, linearization, ID or code argument was empty, `.` or `..`,
     /// which would address a different endpoint. No request was sent.
     InvalidPathSegment,
+    /// `api_base_url` was not an `http://` or `https://` URL with a host and
+    /// no embedded credentials, query or fragment. No request was sent.
+    InvalidBaseUrl,
+    /// The encoded request URL exceeded the configured byte limit. No request
+    /// was sent.
+    RequestTooLarge {
+        /// Maximum permitted request URL size in bytes.
+        limit: usize,
+    },
+    /// The request URL buffer could not be allocated. No request was sent.
+    RequestAllocation,
 }
 
 impl IcdApiError {
@@ -97,6 +108,13 @@ impl fmt::Display for IcdApiError {
             Self::InvalidPathSegment => {
                 f.write_str("a path argument must not be empty, \".\" or \"..\"")
             }
+            Self::InvalidBaseUrl => f.write_str(
+                "API base URL must be an HTTP or HTTPS URL without credentials, query or fragment",
+            ),
+            Self::RequestTooLarge { limit } => {
+                write!(f, "request URL exceeds {limit} bytes")
+            }
+            Self::RequestAllocation => f.write_str("cannot allocate request buffer"),
         }
     }
 }
@@ -174,5 +192,26 @@ mod tests {
         assert_eq!(format!("{segment:?}"), segment.to_string());
         assert_eq!(segment.status(), None);
         assert!(segment.source().is_none());
+
+        let base = IcdApiError::InvalidBaseUrl;
+        assert_eq!(
+            base.to_string(),
+            "API base URL must be an HTTP or HTTPS URL without credentials, query or fragment"
+        );
+        assert_eq!(format!("{base:?}"), base.to_string());
+        assert_eq!(base.status(), None);
+        assert!(base.source().is_none());
+
+        let req_too_large = IcdApiError::RequestTooLarge { limit: 8192 };
+        assert_eq!(req_too_large.to_string(), "request URL exceeds 8192 bytes");
+        assert_eq!(format!("{req_too_large:?}"), req_too_large.to_string());
+        assert_eq!(req_too_large.status(), None);
+        assert!(req_too_large.source().is_none());
+
+        let req_alloc = IcdApiError::RequestAllocation;
+        assert_eq!(req_alloc.to_string(), "cannot allocate request buffer");
+        assert_eq!(format!("{req_alloc:?}"), req_alloc.to_string());
+        assert_eq!(req_alloc.status(), None);
+        assert!(req_alloc.source().is_none());
     }
 }

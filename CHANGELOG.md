@@ -15,6 +15,21 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 - Reproducible APT tooling (`bin/build-deb`, `bin/build-apt-repo`, `bin/verify-apt-repo`, `bin/update-apt`, `bin/assemble-apt-pages`, `bin/test-deb`), release `.deb` + `.deb.sha256` attachment on Linux musl targets in `.github/workflows/release.yml`, and verified `/apt` assembly in `.github/workflows/pages.yml`.
 - `cargo-dist` (`0.33.1`) configuration (`dist-workspace.toml`, `[profile.dist]`), deterministic generator and non-clobbering publisher (`bin/update-dist`, `bin/publish-dist`), shell installer (`who-fic-cli-installer.sh`, SHA-256 verified), PowerShell installer (`who-fic-cli-installer.ps1`), `sha256.sum`, and `dist-manifest.json` (enabling `cargo binstall who-fic-cli`), wired into `.github/workflows/release.yml` and tested in `.github/workflows/ci.yml`.
 
+### Fixed
+
+- Resolved the remaining 2026-12-26 audit P1 and P2 findings (`A35–A37`, `A39`, `A41`, `A42–A48`):
+  - `bin/make-ci-minimum-supported-rust-version` now invokes `rustup run <toolchain>` and checks resolved `rustc -V`, `cargo -V`, and `RUSTC` (`A35`).
+  - `.githooks/pre-push` now caches only clean working trees or isolated commit trees and checks pushed commits that differ from `HEAD` in a temporary detached worktree (`A36`).
+  - `who-fic-claml` now validates attribute whitespace separation, rejects literal `<` in any attribute value, normalizes and checks every attribute across modeled and skipped tags, validates XML 1.0 processing instruction targets, and rejects mid-document XML declarations (`A37`).
+  - `who-fic-icd-api` token mock tests now match `Content-Type: application/x-www-form-urlencoded` and exact decoded form fields including spaces and reserved characters (`A39`).
+  - Added an in-memory TLS 1.3 handshake test verifying negotiated `X25519MLKEM768` on both client and server and added `bin/check-crypto-inventory` enforcing the documented cryptographic/TLS/PRNG inventory and pure-crate isolation (`A41`).
+  - Enabled `serde_json/float_roundtrip` in `who-fic-icd-api` with a bit-exact regression test for `0.12345678901234561` (`A42`).
+  - `who-fic-cli::run` now validates `kind` and `count` before reading stdin or writing any seed notice or output, returning `CliError::UnknownKind` or `CliError::InvalidCount` (`A43`).
+  - Clarified `who-fic-icd-api` `search_and_traverse` docs to describe one-level `parent` traversal (`A44`).
+  - Added `no_run` rustdoc examples to all ten `IcdApiClient` async methods, chapter invariant checks in the `icd10`/`icd11` fuzz targets, pre-loop outcome assertions in `who-fic/benches/parse.rs`, and explicit broken-quote generators in the linearization proptest (`A45`).
+  - `bin/ci-local` now exports empty `CARGO_BUILD_RUSTC_WRAPPER` and `CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER` in clean-room mode to bypass Cargo config `rustc-wrapper` defaults (`A46`).
+  - `who-fic-icd-api` now rejects invalid `api_base_url` (`IcdApiError::InvalidBaseUrl`) and `token_url` (`IcdApiError::Auth`) containing credentials, query, or fragment components, redacts those components in `Debug` output (`A47`), and enforces exact pre-counted byte limits (`8,192` bytes for request URLs via `IcdApiError::RequestTooLarge`/`RequestAllocation`, `16,384` bytes for OAuth2 form bodies) using checked arithmetic and `try_reserve_exact` (`A48`).
+
 ## who-fic* [0.9.0], who-fic-claml [0.6.0], who-fic-icd-api [0.7.0], who-fic-fake [0.4.0], and who-fic-cli [0.5.0] - 2026-12-27
 
 ### Changed (breaking)

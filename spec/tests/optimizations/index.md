@@ -7,7 +7,7 @@ This specification defines the fast local verification loop, change classificati
 1. Keep the default local check (`bin/ci-local --smoke` / `make smoke`) fast, cheap-first, and fail-fast without weakening any CI guard (`-D warnings`, `overflow-checks = true`, `retries = 0`, `arithmetic_side_effects = "deny"`, `missing_docs`, or `RCA-ENF-5`).
 2. Skip Cargo completely (`0` Cargo invocations) when only documentation or non-Rust files changed (`bin/ci-local --changed`).
 3. Deduplicate pre-push checks across the three configured `origin` push mirrors (`GitHub`, `GitLab`, `Codefloe`) using a local git-dir stamp.
-4. Keep clean-room local runs by unsetting `RUSTC_WRAPPER` and `kache` test-runner environment variables unless `CI_KEEP_CACHE=1` is explicitly set.
+4. Keep clean-room local runs by unsetting `RUSTC_WRAPPER` and `kache` test-runner environment variables and exporting empty `CARGO_BUILD_RUSTC_WRAPPER=""` and `CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER=""` (overriding file-based Cargo config `rustc-wrapper` settings) unless `CI_KEEP_CACHE=1` is explicitly set.
 
 ## Components
 
@@ -43,7 +43,7 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
 - **`--smoke`** (default, cheap-first fail-fast):
   1. Fast doc/link checks (relative Markdown links, `llms.json` syntax, `docs/index.html` Schema.org JSON-LD, `docs/apt` metadata verification when present, no literal dot-local hostnames, spec size guard). Each failed check sets a failing exit status, even under `--keep-going`.
   2. `bin/test-ci-local` self-tests (skipped when `CI_SKIP_SELF_TEST=1` to avoid recursion).
-  3. Policy checks (`RCA-ENF-5` unchecked arithmetic grep and `#![warn(missing_docs)]` in every `who-fic*/src/lib.rs`).
+  3. Policy checks (`RCA-ENF-5` unchecked arithmetic grep, `bin/check-crypto-inventory`, and `#![warn(missing_docs)]` in every `who-fic*/src/lib.rs`).
   4. `cargo fmt --all -- --check`.
   5. Single-pass default-features `cargo clippy --workspace --all-targets -- -D warnings`.
   6. `cargo nextest run --profile smoke --workspace --lib` (or `cargo test --workspace --lib` when `CARGO_NEXTEST=0` or `cargo-nextest` is absent).
@@ -54,7 +54,7 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
 ### Git pre-push hook (`.githooks/pre-push` and `bin/install-hooks`)
 
 - `bin/install-hooks` sets `git config core.hooksPath .githooks` and ensures executable bits on all hook/CI scripts.
-- `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, effective command and range, pushed ref/SHA pairs, and working-tree signature. Mirrors that need the same checks share one run.
+- `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, effective command and range, pushed ref/SHA pairs, `HEAD`, clean state, and isolation flag. Caching applies only when the working tree is clean (`git status --porcelain` is empty) or when checking an isolated commit tree; dirty working trees never read or write a cached pass. When a pushed non-zero `local_sha` differs from `HEAD`, the hook checks each distinct pushed `local_sha` in a temporary detached `git worktree` (removed on exit) instead of running against the current checkout. Mirrors that need the same checks share one run.
 - In `changed` mode the hook passes the pushed range only when exactly one ref is updated and the clone has the remote's commit; a new branch, several refs or an unknown remote commit run `--smoke`.
 - Environment controls:
   - `CI_PRE_PUSH_MODE=smoke|changed|fast|full|off` (default `smoke`)

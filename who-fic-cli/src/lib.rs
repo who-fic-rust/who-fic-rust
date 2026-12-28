@@ -19,7 +19,7 @@ use std::fmt;
 use std::io::{self, BufRead, Write};
 
 use clap::{Args, Parser, Subcommand, ValueEnum, builder::PossibleValuesParser};
-use who_fic_fake::{Fake, FakeError, Kind, MAX_COUNT, Record};
+use who_fic_fake::{Fake, FakeError, Kind, MAX_COUNT, Record, UnknownKindError};
 
 /// The `who-fic` command line.
 ///
@@ -149,6 +149,13 @@ pub enum CliError {
     SeedNotice(io::Error),
     /// `who-fic check` found an invalid code. The output says which.
     InvalidCode,
+    /// A `kind` field passed to [`run`] was not `icd10`, `icd11`, `icf`, or `ichi`.
+    UnknownKind(UnknownKindError),
+    /// A `count` field passed to [`run`] was outside `1..=10_000`.
+    InvalidCount {
+        /// The rejected count.
+        count: u32,
+    },
 }
 
 impl fmt::Display for CliError {
@@ -158,6 +165,13 @@ impl fmt::Display for CliError {
             CliError::Io(error) | CliError::Input(error) => error.fmt(f),
             CliError::SeedNotice(error) => write!(f, "could not report seed: {error}"),
             CliError::InvalidCode => f.write_str("at least one code is not valid"),
+            CliError::UnknownKind(error) => error.fmt(f),
+            CliError::InvalidCount { count } => {
+                write!(
+                    f,
+                    "count {count} is out of range; expected 1 to {MAX_COUNT}"
+                )
+            }
         }
     }
 }
@@ -169,7 +183,8 @@ impl std::error::Error for CliError {
             CliError::Io(error) | CliError::Input(error) | CliError::SeedNotice(error) => {
                 Some(error)
             }
-            CliError::InvalidCode => None,
+            CliError::UnknownKind(error) => Some(error),
+            CliError::InvalidCode | CliError::InvalidCount { .. } => None,
         }
     }
 }
@@ -211,6 +226,15 @@ pub fn run(
 }
 
 fn fake(args: &FakeArgs, stdout: &mut dyn Write, stderr: &mut dyn Write) -> Result<(), CliError> {
+    let selected_kind: Option<Kind> = args
+        .kind
+        .as_deref()
+        .map(str::parse)
+        .transpose()
+        .map_err(CliError::UnknownKind)?;
+    if !(1..=MAX_COUNT).contains(&args.count) {
+        return Err(CliError::InvalidCount { count: args.count });
+    }
     let seed = match args.seed {
         Some(seed) => seed,
         None => {
@@ -222,11 +246,7 @@ fn fake(args: &FakeArgs, stdout: &mut dyn Write, stderr: &mut dyn Write) -> Resu
     let mut generator = Fake::from_seed(seed);
     let mut records: Vec<Record> = Vec::new();
     for kind in Kind::ALL {
-        if args
-            .kind
-            .as_deref()
-            .is_none_or(|name| name == kind.as_str())
-        {
+        if selected_kind.is_none_or(|selected| selected == kind) {
             records.extend(generator.records(kind, args.count)?);
         }
     }
