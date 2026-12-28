@@ -35,8 +35,13 @@ who-fic-icd = "0.9"        # or who-fic-icf / who-fic-ichi; or `who-fic = "0.9"`
 ```
 
 The `who-fic` command: `brew install who-fic-rust/tap/who-fic`
-(macOS, Linux), `winget install who-fic` (Windows; not in Microsoft's repository yet, so use the zip from
-<https://github.com/who-fic-rust/who-fic-rust/releases> until it is), or `cargo install who-fic-cli`.
+(macOS, Linux), Debian/Ubuntu APT repository `https://who-fic-rust.github.io/who-fic-rust/apt`
+(`stable main`, `amd64`/`arm64`, GPG key `82BF111F447042D14B08AF68D2724C1A0E3153FD` at `who-fic.asc`),
+`winget install who-fic` (Windows; not in Microsoft's repository yet, so use the zip from
+<https://github.com/who-fic-rust/who-fic-rust/releases> until it is),
+the `cargo-dist` shell installer (`curl --proto '=https' --tlsv1.2 -LsSf https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.sh | sh`, SHA-256 verified),
+PowerShell installer (`powershell -ExecutionPolicy Bypass -c "irm https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.ps1 | iex"`),
+`cargo binstall who-fic-cli`, or `cargo install who-fic-cli`.
 
 ## Core idiom: parse, don't construct
 

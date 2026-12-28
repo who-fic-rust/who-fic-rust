@@ -1,0 +1,352 @@
+#!/bin/sh
+# Build and sign an APT repository from .deb files (specs/who-fic-cli.md).
+# Usage: bin/build-apt-repo [--no-pool] [--non-interactive] DEBDIR OUTDIR
+# Signs with APT_KEY_ID (default: 82BF111F447042D14B08AF68D2724C1A0E3153FD).
+set -eu
+
+default_key="82BF111F447042D14B08AF68D2724C1A0E3153FD"
+no_pool=0
+non_interactive="${APT_NONINTERACTIVE:-0}"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --no-pool)
+      no_pool=1
+      shift
+      ;;
+    --non-interactive)
+      non_interactive=1
+      shift
+      ;;
+    -h|--help)
+      echo "usage: bin/build-apt-repo [--no-pool] [--non-interactive] DEBDIR OUTDIR"
+      exit 0
+      ;;
+    -*)
+      echo "build-apt-repo: unknown option: $1" >&2
+      exit 2
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+[ "$#" -eq 2 ] || { echo "usage: bin/build-apt-repo [--no-pool] [--non-interactive] DEBDIR OUTDIR" >&2; exit 2; }
+debdir="$1"
+outdir="$2"
+key_id="${APT_KEY_ID:-$default_key}"
+[ -d "$debdir" ] || { echo "build-apt-repo: missing DEBDIR: $debdir" >&2; exit 2; }
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-aptr.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/repo"
+
+python3 - "$debdir" "$work/repo" "$no_pool" <<'PYTHON'
+import gzip
+import hashlib
+import io
+import os
+import posixpath
+import re
+import shutil
+import sys
+import tarfile
+import time
+
+DEB_RE = re.compile(r"^who-fic_([0-9A-Za-z.+~-]+)_(amd64|arm64)\.deb$")
+ARCHES = ("amd64", "arm64")
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+MONTHS = ("", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def fail(msg):
+    print(f"build-apt-repo: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def format_rfc2822_utc(timestamp):
+    t = time.gmtime(timestamp)
+    return (
+        f"{WEEKDAYS[t.tm_wday]}, {t.tm_mday:02d} {MONTHS[t.tm_mon]} {t.tm_year:04d} "
+        f"{t.tm_hour:02d}:{t.tm_min:02d}:{t.tm_sec:02d} UTC"
+    )
+
+
+def parse_ar(data, label):
+    if not data.startswith(b"!<arch>\n"):
+        fail(f"{label}: not an ar archive")
+    pos = 8
+    members = {}
+    order = []
+    while pos < len(data):
+        if pos + 60 > len(data):
+            fail(f"{label}: truncated ar header")
+        hdr = data[pos : pos + 60]
+        pos += 60
+        if hdr[58:60] != b"`\n":
+            fail(f"{label}: bad ar header terminator")
+        try:
+            name = hdr[0:16].decode("ascii").strip().rstrip("/")
+            size = int(hdr[48:58].decode("ascii").strip())
+        except (UnicodeDecodeError, ValueError):
+            fail(f"{label}: invalid ar header field")
+        if size < 0 or pos + size > len(data):
+            fail(f"{label}: truncated ar member {name}")
+        if name in members:
+            fail(f"{label}: duplicate ar member {name}")
+        members[name] = data[pos : pos + size]
+        order.append(name)
+        pos += size
+        if size % 2 == 1:
+            if pos >= len(data):
+                fail(f"{label}: missing ar padding byte after {name}")
+            pos += 1
+    return order, members
+
+
+def parse_control_fields(text, label):
+    fields = {}
+    current = None
+    for line in text.splitlines():
+        if line.startswith((" ", "\t")):
+            if current is None:
+                fail(f"{label}: unexpected continuation line in control")
+            fields[current] = fields[current] + "\n" + line
+        else:
+            if ":" not in line:
+                fail(f"{label}: malformed control line: {line!r}")
+            key, val = line.split(":", 1)
+            key = key.strip()
+            if key in fields:
+                fail(f"{label}: duplicate control field {key}")
+            fields[key] = val.strip()
+            current = key
+    return fields
+
+
+def validate_tar_paths(tf, label):
+    for m in tf.getmembers():
+        norm = posixpath.normpath(m.name)
+        if m.name.startswith("/") or norm == ".." or norm.startswith("../"):
+            fail(f"{label}: unsafe tar path {m.name!r}")
+
+
+def inspect_deb(path, expected_ver, expected_arch):
+    label = os.path.basename(path)
+    with open(path, "rb") as fh:
+        data = fh.read()
+    order, members = parse_ar(data, label)
+    if len(order) < 3 or order[0] != "debian-binary" or members["debian-binary"] != b"2.0\n":
+        fail(f"{label}: invalid Debian 2.0 package")
+    control_names = [n for n in order if n.startswith("control.tar")]
+    data_names = [n for n in order if n.startswith("data.tar")]
+    if len(control_names) != 1 or len(data_names) != 1:
+        fail(f"{label}: expected one control.tar.* and one data.tar.*")
+
+    try:
+        with tarfile.open(fileobj=io.BytesIO(members[control_names[0]]), mode="r:*") as ctf:
+            validate_tar_paths(ctf, f"{label} control")
+            ctrls = [m for m in ctf.getmembers() if posixpath.normpath(m.name) == "control"]
+            if len(ctrls) != 1 or not ctrls[0].isfile():
+                fail(f"{label}: expected one regular control file")
+            ctrl_text = ctf.extractfile(ctrls[0]).read().decode("utf-8").strip()
+    except (tarfile.TarError, UnicodeDecodeError, OSError) as exc:
+        fail(f"{label}: cannot read control archive: {exc}")
+
+    fields = parse_control_fields(ctrl_text, label)
+    if fields.get("Package") != "who-fic":
+        fail(f"{label}: unexpected Package {fields.get('Package')!r}")
+    if fields.get("Version") != expected_ver:
+        fail(f"{label}: Version {fields.get('Version')!r} does not match filename ({expected_ver!r})")
+    if fields.get("Architecture") != expected_arch:
+        fail(f"{label}: Architecture {fields.get('Architecture')!r} does not match filename ({expected_arch!r})")
+
+    try:
+        with tarfile.open(fileobj=io.BytesIO(members[data_names[0]]), mode="r:*") as dtf:
+            validate_tar_paths(dtf, f"{label} data")
+            bins = [m for m in dtf.getmembers() if posixpath.normpath(m.name) == "usr/bin/who-fic"]
+            if len(bins) != 1 or not bins[0].isfile() or (bins[0].mode & 0o111) == 0 or bins[0].size <= 0:
+                fail(f"{label}: expected one non-empty regular executable usr/bin/who-fic")
+    except (tarfile.TarError, OSError) as exc:
+        fail(f"{label}: cannot read data archive: {exc}")
+
+    return (
+        ctrl_text,
+        len(data),
+        hashlib.sha256(data).hexdigest(),
+        hashlib.sha512(data).hexdigest(),
+    )
+
+
+def main():
+    debdir, repodir = sys.argv[1], sys.argv[2]
+    no_pool = sys.argv[3] == "1"
+
+    deb_files = sorted(f for f in os.listdir(debdir) if f.endswith(".deb"))
+    if not deb_files:
+        fail(f"no .deb files found in {debdir}")
+
+    by_arch = {arch: [] for arch in ARCHES}
+    for fname in deb_files:
+        m = DEB_RE.match(fname)
+        if not m:
+            fail(f"unexpected .deb filename: {fname}")
+        ver, arch = m.group(1), m.group(2)
+        src = os.path.join(debdir, fname)
+        if not os.path.isfile(src):
+            fail(f"not a regular file: {src}")
+        ctrl_text, size, sha256, sha512 = inspect_deb(src, ver, arch)
+        by_arch[arch].append((ver, fname, src, ctrl_text, size, sha256, sha512))
+
+    for arch in ARCHES:
+        if not by_arch[arch]:
+            fail(f"missing .deb package for architecture {arch}")
+
+    if not no_pool:
+        pool_dir = os.path.join(repodir, "pool", "main")
+        os.makedirs(pool_dir, exist_ok=True)
+        for arch in ARCHES:
+            for _, fname, src, *_ in by_arch[arch]:
+                dst = os.path.join(pool_dir, fname)
+                shutil.copyfile(src, dst)
+                os.chmod(dst, 0o644)
+
+    index_records = []
+    for arch in ARCHES:
+        stanzas = []
+        for _, fname, _, ctrl_text, size, sha256, sha512 in by_arch[arch]:
+            stanza = (
+                f"{ctrl_text}\n"
+                f"Filename: pool/main/{fname}\n"
+                f"Size: {size}\n"
+                f"SHA256: {sha256}\n"
+                f"SHA512: {sha512}"
+            )
+            stanzas.append(stanza)
+        pkg_bytes = ("\n\n".join(stanzas) + "\n\n").encode("utf-8")
+
+        gz_buf = io.BytesIO()
+        with gzip.GzipFile(filename="", mode="wb", fileobj=gz_buf, mtime=0, compresslevel=9) as gzf:
+            gzf.write(pkg_bytes)
+        gz_bytes = gz_buf.getvalue()
+
+        rel_dir = os.path.join(repodir, "dists", "stable", "main", f"binary-{arch}")
+        os.makedirs(rel_dir, exist_ok=True)
+        for name, content in (("Packages", pkg_bytes), ("Packages.gz", gz_bytes)):
+            out_path = os.path.join(rel_dir, name)
+            with open(out_path, "wb") as fh:
+                fh.write(content)
+            os.chmod(out_path, 0o644)
+            rel_name = f"main/binary-{arch}/{name}"
+            index_records.append((
+                rel_name,
+                len(content),
+                hashlib.sha256(content).hexdigest(),
+                hashlib.sha512(content).hexdigest(),
+            ))
+
+    sde = os.environ.get("SOURCE_DATE_EPOCH")
+    if sde:
+        try:
+            ts = int(sde)
+        except ValueError:
+            fail(f"invalid SOURCE_DATE_EPOCH: {sde!r}")
+    else:
+        ts = int(time.time())
+
+    sha256_lines = "\n".join(f" {sha256} {size:16d} {name}" for name, size, sha256, _ in index_records)
+    sha512_lines = "\n".join(f" {sha512} {size:16d} {name}" for name, size, _, sha512 in index_records)
+
+    release_bytes = (
+        "Origin: who-fic-rust\n"
+        "Label: who-fic\n"
+        "Suite: stable\n"
+        "Codename: stable\n"
+        f"Date: {format_rfc2822_utc(ts)}\n"
+        "Architectures: amd64 arm64\n"
+        "Components: main\n"
+        "Description: Command-line interface for the WHO Family of International Classifications\n"
+        "SHA256:\n"
+        f"{sha256_lines}\n"
+        "SHA512:\n"
+        f"{sha512_lines}\n"
+    ).encode("utf-8")
+
+    release_path = os.path.join(repodir, "dists", "stable", "Release")
+    with open(release_path, "wb") as fh:
+        fh.write(release_bytes)
+    os.chmod(release_path, 0o644)
+
+
+if __name__ == "__main__":
+    main()
+PYTHON
+
+if [ "$non_interactive" = "1" ]; then
+  gpg_batch="--batch --pinentry-mode error"
+elif [ -t 0 ] && [ "${APT_GPG_BATCH:-0}" != "1" ]; then
+  gpg_tty="$(tty 2>/dev/null || true)"
+  if [ -n "$gpg_tty" ]; then
+    export GPG_TTY="$gpg_tty"
+  fi
+  gpg_batch=""
+else
+  gpg_batch="--batch"
+fi
+
+gpg_retry() {
+  attempt=1
+  while :; do
+    if gpg "$@"; then
+      return 0
+    else
+      rc="$?"
+    fi
+    if [ "$non_interactive" = "1" ] || [ "$attempt" -ge 3 ]; then
+      return "$rc"
+    fi
+    attempt=$((attempt + 1))
+    sleep 1
+  done
+}
+
+# shellcheck disable=SC2086 # empty or single --batch flag
+gpg_retry $gpg_batch --openpgp --local-user "$key_id" --digest-algo SHA256 \
+  --clearsign --output "$work/repo/dists/stable/InRelease" "$work/repo/dists/stable/Release"
+# shellcheck disable=SC2086 # empty or single --batch flag
+gpg_retry $gpg_batch --openpgp --local-user "$key_id" --digest-algo SHA256 \
+  --armor --detach-sign --output "$work/repo/dists/stable/Release.gpg" "$work/repo/dists/stable/Release"
+gpg_retry --batch --openpgp --armor --export-options export-minimal \
+  --output "$work/repo/who-fic.asc" --export "$key_id"
+
+chmod 0644 "$work/repo/dists/stable/InRelease" \
+  "$work/repo/dists/stable/Release.gpg" \
+  "$work/repo/who-fic.asc"
+
+# Resolve key_id to a 40-hex fingerprint so verify-apt-repo accepts both
+# fingerprints and UID strings (used by container tests).
+if printf '%s\n' "$key_id" | grep -Eqx '[0-9A-Fa-f]{40}'; then
+  expect_fpr="$(printf '%s' "$key_id" | tr '[:lower:]' '[:upper:]')"
+else
+  expect_fpr="$(gpg_retry --batch --with-colons --list-secret-keys "$key_id" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
+fi
+[ -n "$expect_fpr" ] || { echo "build-apt-repo: cannot resolve fingerprint for $key_id" >&2; exit 1; }
+
+if [ "$no_pool" = "1" ]; then
+  "$root/bin/verify-apt-repo" --no-pool --expect-key "$expect_fpr" "$work/repo"
+else
+  "$root/bin/verify-apt-repo" --expect-key "$expect_fpr" "$work/repo"
+fi
+
+parent="$(dirname "$outdir")"
+mkdir -p "$parent"
+tmp_out="$work/install-copy"
+cp -R "$work/repo" "$tmp_out"
+rm -rf "$outdir.tmp.$$"
+mv "$tmp_out" "$outdir.tmp.$$"
+rm -rf "$outdir"
+mv "$outdir.tmp.$$" "$outdir"
+find "$outdir" -type d -exec chmod 0755 {} +
+find "$outdir" -type f -exec chmod 0644 {} +

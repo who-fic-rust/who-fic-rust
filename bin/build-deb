@@ -1,0 +1,202 @@
+#!/bin/sh
+# Build a reproducible Debian 2.0 package for a `who-fic` binary
+# (specs/who-fic-cli.md). Requires only the Python 3 standard library.
+# Usage: bin/build-deb BINARY ARCH OUTDIR [VERSION]   (ARCH: amd64 or arm64)
+set -eu
+
+if [ "$#" -lt 3 ] || [ "$#" -gt 4 ]; then
+  echo "usage: bin/build-deb BINARY ARCH OUTDIR [VERSION]" >&2
+  exit 2
+fi
+
+binary="$1"
+arch="$2"
+outdir="$3"
+version_arg="${4:-}"
+
+case "$arch" in
+  amd64|arm64) ;;
+  *) echo "build-deb: unsupported architecture: $arch" >&2; exit 2 ;;
+esac
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+
+exec python3 - "$root" "$binary" "$arch" "$outdir" "$version_arg" <<'PYTHON'
+import hashlib
+import io
+import lzma
+import os
+import re
+import stat
+import sys
+import tarfile
+import tempfile
+
+EPOCH = 1577836800  # 2020-01-01T00:00:00Z
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
+
+
+def fail(msg, code=1):
+    print(f"build-deb: {msg}", file=sys.stderr)
+    sys.exit(code)
+
+
+def read_field(path, pattern, label):
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            text = fh.read()
+    except OSError as exc:
+        fail(f"cannot read {path}: {exc}")
+    matches = re.findall(pattern, text, flags=re.M)
+    if len(matches) != 1 or not matches[0].strip():
+        fail(f"cannot uniquely read {label} from {path}")
+    return matches[0].strip()
+
+
+def make_tar_xz(entries):
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
+        for name, mode, data in entries:
+            ti = tarfile.TarInfo(name=name)
+            ti.uid = 0
+            ti.gid = 0
+            ti.uname = "root"
+            ti.gname = "root"
+            ti.mtime = EPOCH
+            ti.mode = mode
+            if data is None:
+                ti.type = tarfile.DIRTYPE
+                tf.addfile(ti)
+            else:
+                ti.type = tarfile.REGTYPE
+                ti.size = len(data)
+                tf.addfile(ti, io.BytesIO(data))
+    return lzma.compress(
+        buf.getvalue(),
+        format=lzma.FORMAT_XZ,
+        check=lzma.CHECK_CRC64,
+        preset=6,
+    )
+
+
+def ar_member(name, data):
+    name_bytes = name.encode("ascii")
+    if len(name_bytes) > 16:
+        fail(f"ar member name too long: {name}")
+    hdr = f"{name:<16}{EPOCH:<12}{0:<6}{0:<6}{'100644':<8}{len(data):<10}`\n".encode("ascii")
+    if len(hdr) != 60:
+        fail("internal error constructing ar header")
+    pad = b"\n" if (len(data) % 2) == 1 else b""
+    return hdr + data + pad
+
+
+def main():
+    root, binary, arch, outdir, version_arg = sys.argv[1:6]
+
+    if version_arg:
+        version = version_arg
+    else:
+        version = read_field(
+            os.path.join(root, "who-fic-cli", "Cargo.toml"),
+            r'^version = "([^"]+)"$',
+            "version",
+        )
+    if not VERSION_RE.match(version):
+        fail(f"invalid version: {version}", code=2)
+
+    maintainer = read_field(
+        os.path.join(root, "Cargo.toml"),
+        r'^authors = \["([^"]+)"\]$',
+        "authors",
+    )
+
+    try:
+        st = os.stat(binary)
+    except OSError as exc:
+        fail(f"cannot stat binary {binary}: {exc}")
+    if not stat.S_ISREG(st.st_mode):
+        fail(f"binary is not a regular file: {binary}")
+    if st.st_size <= 0:
+        fail(f"binary is empty: {binary}")
+    if (st.st_mode & 0o111) == 0:
+        fail(f"binary is not executable: {binary}")
+
+    try:
+        with open(binary, "rb") as fh:
+            exe_bytes = fh.read()
+    except OSError as exc:
+        fail(f"cannot read binary {binary}: {exc}")
+    if not exe_bytes:
+        fail(f"binary is empty: {binary}")
+
+    license_path = os.path.join(root, "LICENSE.md")
+    try:
+        with open(license_path, "rb") as fh:
+            copyright_bytes = fh.read()
+    except OSError as exc:
+        fail(f"cannot read {license_path}: {exc}")
+    if not copyright_bytes:
+        fail(f"license file is empty: {license_path}")
+
+    installed_size_kib = (len(exe_bytes) + len(copyright_bytes) + 1023) // 1024
+    md5sums = (
+        f"{hashlib.md5(exe_bytes).hexdigest()}  usr/bin/who-fic\n"
+        f"{hashlib.md5(copyright_bytes).hexdigest()}  usr/share/doc/who-fic/copyright\n"
+    ).encode("ascii")
+
+    control = (
+        "Package: who-fic\n"
+        f"Version: {version}\n"
+        f"Architecture: {arch}\n"
+        f"Maintainer: {maintainer}\n"
+        f"Installed-Size: {installed_size_kib}\n"
+        "Section: science\n"
+        "Priority: optional\n"
+        "Homepage: https://github.com/who-fic-rust/who-fic-rust\n"
+        "Description: Command-line interface for the WHO Family of International Classifications\n"
+        " Unofficial command-line tool for the ICD-10, ICD-11, ICF and ICHI code\n"
+        " formats. Contains no WHO classification content.\n"
+    ).encode("utf-8")
+
+    control_xz = make_tar_xz([
+        ("./", 0o755, None),
+        ("./control", 0o644, control),
+        ("./md5sums", 0o644, md5sums),
+    ])
+    data_xz = make_tar_xz([
+        ("./", 0o755, None),
+        ("./usr/", 0o755, None),
+        ("./usr/bin/", 0o755, None),
+        ("./usr/bin/who-fic", 0o755, exe_bytes),
+        ("./usr/share/", 0o755, None),
+        ("./usr/share/doc/", 0o755, None),
+        ("./usr/share/doc/who-fic/", 0o755, None),
+        ("./usr/share/doc/who-fic/copyright", 0o644, copyright_bytes),
+    ])
+
+    deb_bytes = (
+        b"!<arch>\n"
+        + ar_member("debian-binary", b"2.0\n")
+        + ar_member("control.tar.xz", control_xz)
+        + ar_member("data.tar.xz", data_xz)
+    )
+
+    os.makedirs(outdir, exist_ok=True)
+    out_path = os.path.join(outdir, f"who-fic_{version}_{arch}.deb")
+    fd, tmp_path = tempfile.mkstemp(prefix=".who-fic-deb-", dir=outdir)
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(deb_bytes)
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, out_path)
+    except Exception:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+        raise
+
+
+if __name__ == "__main__":
+    main()
+PYTHON

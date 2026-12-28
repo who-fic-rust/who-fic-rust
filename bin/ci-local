@@ -152,6 +152,10 @@ for idx, raw in enumerate(blocks, 1):
 PY
   fi
 
+  if [ -d "$ROOT/docs/apt" ]; then
+    "$SCRIPT_DIR/verify-apt-repo" --no-pool "$ROOT/docs/apt" || return 1
+  fi
+
   if [ -f "$ROOT/spec/tests/optimizations/index.md" ]; then
     size_bytes="$(wc -c < "$ROOT/spec/tests/optimizations/index.md" | tr -d ' ')"
     if [ "$size_bytes" -ge 40960 ]; then

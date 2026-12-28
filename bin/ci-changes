@@ -128,7 +128,7 @@ for path in $FILES; do
     fuzz|fuzz/*)
       fuzz=true
       ;;
-    .github|.github/*|deny.toml|Formula/*)
+    .github|.github/*|deny.toml|Formula/*|dist-workspace.toml)
       ci=true
       ;;
     bin|bin/*|.githooks|.githooks/*|Makefile)

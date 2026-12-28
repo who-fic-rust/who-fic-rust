@@ -1,0 +1,93 @@
+#!/bin/sh
+# Verify or upload cargo-dist artifacts to a GitHub release without ever
+# overwriting an existing asset (specs/who-fic-cli.md).
+# Usage: bin/publish-dist VERSION DIST_DIRECTORY
+set -eu
+
+if [ "$#" -ne 2 ]; then
+  echo "usage: bin/publish-dist VERSION DIST_DIRECTORY" >&2
+  exit 2
+fi
+
+version="$1"
+distdir="$2"
+repo="${DIST_GITHUB_REPO:-who-fic-rust/who-fic-rust}"
+tag="who-fic-cli-v$version"
+
+[ -d "$distdir" ] || { echo "publish-dist: missing directory: $distdir" >&2; exit 2; }
+
+archives="who-fic-cli-aarch64-apple-darwin.tar.xz
+who-fic-cli-x86_64-apple-darwin.tar.xz
+who-fic-cli-aarch64-unknown-linux-musl.tar.xz
+who-fic-cli-x86_64-unknown-linux-musl.tar.xz
+who-fic-cli-x86_64-pc-windows-msvc.zip
+who-fic-cli-aarch64-pc-windows-msvc.zip"
+
+globals="sha256.sum
+dist-manifest.json
+who-fic-cli-installer.sh
+who-fic-cli-installer.ps1"
+
+for arc in $archives; do
+  [ -f "$distdir/$arc" ] || { echo "publish-dist: missing $distdir/$arc" >&2; exit 1; }
+  [ -f "$distdir/$arc.sha256" ] || { echo "publish-dist: missing $distdir/$arc.sha256" >&2; exit 1; }
+done
+for g in $globals; do
+  [ -f "$distdir/$g" ] || { echo "publish-dist: missing $distdir/$g" >&2; exit 1; }
+done
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-pubdist.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+# Keep the listing outside any condition so a failed read stops immediately (A33).
+assets="$(gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name')"
+
+has_asset() {
+  printf '%s\n' "$assets" | grep -Fxq "$1"
+}
+
+# Pass 1: fail before any upload if any archive/checksum pair is incomplete.
+for arc in $archives; do
+  has_arc=false
+  has_sha=false
+  if has_asset "$arc"; then has_arc=true; fi
+  if has_asset "$arc.sha256"; then has_sha=true; fi
+  if [ "$has_arc" != "$has_sha" ]; then
+    echo "publish-dist: incomplete release pair for $arc. Inspect the release before retrying." >&2
+    exit 1
+  fi
+done
+
+# Pass 2: verify existing archive pairs or upload checksum first then archive.
+for arc in $archives; do
+  if has_asset "$arc"; then
+    dir="$work/$arc"
+    mkdir -p "$dir"
+    gh release download "$tag" --repo "$repo" --pattern "$arc" --pattern "$arc.sha256" --dir "$dir"
+    actual="$(shasum -a 256 "$dir/$arc")"
+    digest="$(printf '%s' "${actual%% *}" | tr '[:upper:]' '[:lower:]')"
+    LC_ALL=C awk -v file="$arc" -v digest="$digest" '
+      { sub(/\r$/, "") }
+      NR != 1 || ($0 != digest "  " file && $0 != digest " *" file) { exit 1 }
+      END { if (NR != 1) exit 1 }
+    ' "$dir/$arc.sha256" || { echo "publish-dist: invalid published checksum for $arc" >&2; exit 1; }
+    cmp -s "$dir/$arc" "$distdir/$arc" || { echo "publish-dist: published $arc differs from $distdir/$arc" >&2; exit 1; }
+    echo "Verified existing $arc and checksum."
+  else
+    gh release upload "$tag" --repo "$repo" "$distdir/$arc.sha256"
+    gh release upload "$tag" --repo "$repo" "$distdir/$arc"
+  fi
+done
+
+# Pass 3: verify existing global artifacts byte-for-byte or upload missing ones.
+for g in $globals; do
+  if has_asset "$g"; then
+    dir="$work/global-$g"
+    mkdir -p "$dir"
+    gh release download "$tag" --repo "$repo" --pattern "$g" --dir "$dir"
+    cmp -s "$dir/$g" "$distdir/$g" || { echo "publish-dist: published $g differs from $distdir/$g" >&2; exit 1; }
+    echo "Verified existing $g."
+  else
+    gh release upload "$tag" --repo "$repo" "$distdir/$g"
+  fi
+done

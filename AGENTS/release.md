@@ -164,6 +164,57 @@ upload conflict, partial pair or mismatched checksum stops that target.
 Inspect any incomplete pair before retrying. The formula and winget manifests
 pin published checksums. To replace an archive, release a new version.
 
+## Debian and Ubuntu (APT) package
+
+The APT repository at `https://who-fic-rust.github.io/who-fic-rust/apt`
+(suite `stable`, component `main`, architectures `amd64` and `arm64`) is signed
+locally with GPG key `82BF111F447042D14B08AF68D2724C1A0E3153FD`
+(`specs/who-fic-cli.md`). The private key never leaves the maintainer's
+machine.
+
+On new `who-fic-cli-v<VERSION>` tags, `.github/workflows/release.yml`
+automatically builds and attaches `who-fic_<VERSION>_amd64.deb`,
+`who-fic_<VERSION>_arm64.deb`, and their `.deb.sha256` checksums to the GitHub
+release. After the workflow completes, sign the pool-less repository metadata
+locally into `docs/apt/` and push `main` so `.github/workflows/pages.yml`
+assembles, verifies, and publishes `/apt`:
+
+```sh
+bin/update-apt <VERSION>
+git add docs/apt && git commit -m "Sign APT repository metadata for who-fic <VERSION>"
+git push origin main
+```
+
+When backfilling `.deb` assets onto an older tag that predates `.deb` builds in
+`release.yml`, run `bin/update-apt --debs-only <VERSION>`, upload the `.sha256`
+files first and then the `.deb` files (never `--clobber`), then run
+`bin/update-apt <VERSION>` interactively to verify reuse and sign `docs/apt/`:
+
+```sh
+bin/update-apt --debs-only <VERSION>
+gh release upload who-fic-cli-v<VERSION> target/apt/<VERSION>/*.deb.sha256 --repo who-fic-rust/who-fic-rust
+gh release upload who-fic-cli-v<VERSION> target/apt/<VERSION>/*.deb --repo who-fic-rust/who-fic-rust
+bin/update-apt <VERSION>
+```
+
+## Shell and PowerShell installers (`cargo-dist`)
+
+`dist-workspace.toml` configures `cargo-dist 0.33.1` with `[profile.dist]`
+(`inherits = "release"`, `lto = "thin"`). Do not run `dist generate` to
+overwrite `.github/workflows/release.yml`; instead, its `dist` job installs
+`cargo-dist@0.33.1` and runs `bin/update-dist` + `bin/publish-dist` after
+`build` attaches the platform archives.
+
+To backfill an existing release tag manually:
+
+```sh
+bin/update-dist <VERSION>
+bin/publish-dist <VERSION> target/dist/<VERSION>
+```
+
+Check that `dist generate --check` passes whenever editing
+`dist-workspace.toml`.
+
 ## winget package
 
 After the "Release binaries" workflow has attached the Windows archives:

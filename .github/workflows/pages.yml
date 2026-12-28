@@ -30,6 +30,13 @@ jobs:
           mkdir -p _site
           cp docs/index.html docs/.nojekyll _site/
           cp -R target/doc _site/api
+      - name: Assemble APT repository
+        run: |
+          if [ -d docs/apt ]; then
+            bin/assemble-apt-pages docs/apt _site/apt
+          else
+            echo "::warning::docs/apt is not present yet; run bin/update-apt <VERSION> to publish the APT repository."
+          fi
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:

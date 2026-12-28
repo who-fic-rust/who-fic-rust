@@ -9,6 +9,12 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ## [Unreleased]
 
+### Added
+
+- Debian and Ubuntu (`.deb`) packages for `who-fic` (`amd64` and `arm64`, statically linked with musl) and a locally GPG-signed APT repository (`82BF111F447042D14B08AF68D2724C1A0E3153FD`) published at `https://who-fic-rust.github.io/who-fic-rust/apt` (`stable main`).
+- Reproducible APT tooling (`bin/build-deb`, `bin/build-apt-repo`, `bin/verify-apt-repo`, `bin/update-apt`, `bin/assemble-apt-pages`, `bin/test-deb`), release `.deb` + `.deb.sha256` attachment on Linux musl targets in `.github/workflows/release.yml`, and verified `/apt` assembly in `.github/workflows/pages.yml`.
+- `cargo-dist` (`0.33.1`) configuration (`dist-workspace.toml`, `[profile.dist]`), deterministic generator and non-clobbering publisher (`bin/update-dist`, `bin/publish-dist`), shell installer (`who-fic-cli-installer.sh`, SHA-256 verified), PowerShell installer (`who-fic-cli-installer.ps1`), `sha256.sum`, and `dist-manifest.json` (enabling `cargo binstall who-fic-cli`), wired into `.github/workflows/release.yml` and tested in `.github/workflows/ci.yml`.
+
 ## who-fic* [0.9.0], who-fic-claml [0.6.0], who-fic-icd-api [0.7.0], who-fic-fake [0.4.0], and who-fic-cli [0.5.0] - 2026-12-27
 
 ### Changed (breaking)

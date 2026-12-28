@@ -805,6 +805,28 @@ The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
       Follow the validation results and verify `winget install --id
       who-fic-rust.who-fic --exact --version 0.5.0` on Windows after
       acceptance. The local release host was macOS.
+- [x] Debian and Ubuntu APT packaging scripts (`bin/build-deb`,
+      `bin/build-apt-repo`, `bin/verify-apt-repo`, `bin/update-apt`,
+      `bin/assemble-apt-pages`, `bin/test-deb`), workflow updates
+      (`release.yml`, `pages.yml`), offline verification tests, and specs
+      (`specs/who-fic-cli.md`, `specs/architecture.md`).
+- [x] Built, verified, and uploaded `who-fic_0.5.0_amd64.deb`,
+      `who-fic_0.5.0_arm64.deb`, and their `.deb.sha256` checksums to
+      [who-fic-cli-v0.5.0](https://github.com/who-fic-rust/who-fic-rust/releases/tag/who-fic-cli-v0.5.0),
+      and verified byte-identical live reuse with `bin/update-apt --debs-only 0.5.0`.
+- [x] Signed `docs/apt/` with GPG key `82BF111F447042D14B08AF68D2724C1A0E3153FD`
+      via `bin/update-apt --non-interactive 0.5.0`, fixed `bin/verify-apt-repo`
+      to read `VALIDSIG` hash algorithm from field 7 and extract `InRelease`
+      cleartext via `gpg --verify --output`, and verified
+      `bin/assemble-apt-pages`. (Local `apt-package` branch untouched.)
+- [x] Added `cargo-dist 0.33.1` support (`dist-workspace.toml`,
+      `[profile.dist]`, `bin/update-dist`, `bin/publish-dist`, `release.yml`
+      `dist` job, `ci.yml` `cargo-dist@0.33.1` check, `bin/ci-changes`,
+      offline tests in `bin/test-release-scripts`, and specs/docs).
+- [x] Built and published all 16 `cargo-dist` artifacts (archives,
+      `.sha256` files, `sha256.sum`, path-scrubbed `dist-manifest.json`,
+      `who-fic-cli-installer.sh`, and `who-fic-cli-installer.ps1`) to
+      [who-fic-cli-v0.5.0](https://github.com/who-fic-rust/who-fic-rust/releases/tag/who-fic-cli-v0.5.0).
 
 ### Other December 26 findings to reassess after the release
 

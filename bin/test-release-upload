@@ -10,6 +10,7 @@ mkdir bin assets
 export PATH="$work/bin:$PATH" ASSETS="$work/assets"
 export TAG=who-fic-cli-v1.2.3 TARGET=x86_64-unknown-linux-musl
 name="who-fic-1.2.3-$TARGET.tar.gz"
+deb_name="who-fic_1.2.3_amd64.deb"
 
 ruby -ryaml -e '
   workflow = YAML.load_file(ARGV.fetch(0))
@@ -47,10 +48,15 @@ chmod +x bin/gh
 
 attach() (
   export LIST="$1"
-  mkdir -p "$2/target/$TARGET/release" "$2/who-fic-cli"
+  mkdir -p "$2/target/$TARGET/release" "$2/who-fic-cli" "$2/bin"
   cd "$2"
-  touch LICENSE.md who-fic-cli/README.md
+  cp "$root/bin/build-deb" bin/build-deb
+  chmod +x bin/build-deb
+  printf '[workspace.package]\nauthors = ["Joel Parker Henderson <joel@joelparkerhenderson.com>"]\n' > Cargo.toml
+  printf 'Example license text.\n' > LICENSE.md
+  touch who-fic-cli/README.md
   echo "$2" > "target/$TARGET/release/who-fic"
+  chmod +x "target/$TARGET/release/who-fic"
   bash -eo pipefail ../attach.sh
 )
 
@@ -69,10 +75,24 @@ winners=0
 if wait "$first"; then winners=1; fi
 if wait "$second"; then winners=$((winners + 1)); fi
 test "$winners" = 1 || { cat first.log second.log >&2; exit 1; }
-(cd assets && shasum -a 256 -c "$name.sha256")
+(cd assets && shasum -a 256 -c "$name.sha256" && shasum -a 256 -c "$deb_name.sha256")
+# Exactly 4 assets exist in the store; the losing writer may have attempted 1 conflicting upload.
+test "$(ls assets | wc -l | tr -d ' ')" = 4
+test "$(sort -u uploads | wc -l | tr -d ' ')" = 4
 mv uploads initial-uploads
 attach current verified
 test ! -e uploads
+
+# Backfill: when only the .deb pair is missing, verify the .tar.gz pair and upload only the .deb pair.
+mv "assets/$deb_name" saved-deb
+mv "assets/$deb_name.sha256" saved-deb.sha256
+attach current backfill-deb
+test "$(wc -l < uploads | tr -d ' ')" = 2
+printf '%s.sha256\n%s\n' "$deb_name" "$deb_name" > expected-backfill
+cmp uploads expected-backfill
+rm uploads expected-backfill saved-deb saved-deb.sha256
+
+# Negative cases for the .tar.gz pair.
 mv "assets/$name" archive
 reject current checksum-only
 mv archive "assets/$name"
@@ -83,10 +103,25 @@ reject current wrong-name
 cat checksum checksum > "assets/$name.sha256"
 reject current duplicate-record
 mv checksum "assets/$name.sha256"
+mv "assets/$name" saved-archive
 printf 'changed\n' > "assets/$name"
 reject current wrong-digest
+mv saved-archive "assets/$name"
+(cd assets && shasum -a 256 -c "$name.sha256")
 
-# Windows sha256sum may mark binary files and use CRLF.
+# Negative cases for the .deb pair.
+mv "assets/$deb_name" deb-file
+reject current deb-checksum-only
+mv deb-file "assets/$deb_name"
+mv "assets/$deb_name.sha256" deb-checksum
+reject current deb-only
+sed "s/$deb_name/wrong.deb/" deb-checksum > "assets/$deb_name.sha256"
+reject current deb-wrong-name
+mv deb-checksum "assets/$deb_name.sha256"
+printf 'corrupted\n' > "assets/$deb_name"
+reject current deb-corrupted
+
+# Windows sha256sum may mark binary files and use CRLF, and must not upload a .deb.
 TARGET=x86_64-pc-windows-msvc
 name="who-fic-1.2.3-$TARGET.zip"
 printf 'archive\n' > "assets/$name"

@@ -105,41 +105,92 @@ jobs:
             *-windows-*) name="$base.zip" exe=who-fic.exe hash=(sha256sum) ;;
             *) name="$base.tar.gz" exe=who-fic hash=(shasum -a 256) ;;
           esac
-          # The Homebrew formula and the winget manifests pin the checksum of a
-          # published archive, so never replace one.
+          # The Homebrew formula, APT metadata, and winget manifests pin the
+          # checksum of each published file, so never replace one.
           # Keep the listing outside the condition so a failed read stops Bash.
           assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-          archive=false
-          checksum=false
-          if grep -Fxq "$name" <<< "$assets"; then archive=true; fi
-          if grep -Fxq "$name.sha256" <<< "$assets"; then checksum=true; fi
-          if [[ "$archive" != "$checksum" ]]; then
-            echo "Incomplete release pair for $name. Inspect the release before retrying." >&2
-            exit 1
+          publish_pair() {
+            local item="$1"
+            local has_archive=false
+            local has_checksum=false
+            if grep -Fxq "$item" <<< "$assets"; then has_archive=true; fi
+            if grep -Fxq "$item.sha256" <<< "$assets"; then has_checksum=true; fi
+            if [[ "$has_archive" != "$has_checksum" ]]; then
+              echo "Incomplete release pair for $item. Inspect the release before retrying." >&2
+              exit 1
+            fi
+            if [[ "$has_archive" == true ]]; then
+              local dir="existing/$item"
+              mkdir -p "$dir"
+              gh release download "$TAG" --pattern "$item" --pattern "$item.sha256" --dir "$dir"
+              local actual
+              actual="$("${hash[@]}" "$dir/$item")"
+              # Only accept one record naming this file, including Windows binary mode.
+              awk -v file="$item" -v digest="${actual%% *}" '
+                { sub(/\r$/, "") }
+                NR != 1 || ($0 != digest "  " file && $0 != digest " *" file) { exit 1 }
+                END { if (NR != 1) exit 1 }
+              ' "$dir/$item.sha256" || { echo "Invalid published checksum for $item" >&2; exit 1; }
+              echo "Verified existing $item and checksum."
+              return 0
+            fi
+            "${hash[@]}" "$item" > "$item.sha256"
+            # A conflicting checksum upload must stop us before we attach the file.
+            gh release upload "$TAG" "$item.sha256"
+            gh release upload "$TAG" "$item"
+          }
+          build_archive=true
+          if grep -Fxq "$name" <<< "$assets" && grep -Fxq "$name.sha256" <<< "$assets"; then
+            build_archive=false
           fi
-          if [[ "$archive" == true ]]; then
-            gh release download "$TAG" --pattern "$name" --pattern "$name.sha256" --dir existing
-            actual="$("${hash[@]}" "existing/$name")"
-            # Only accept one record naming this archive, including Windows binary mode.
-            awk -v file="$name" -v digest="${actual%% *}" '
-              { sub(/\r$/, "") }
-              NR != 1 || ($0 != digest "  " file && $0 != digest " *" file) { exit 1 }
-              END { if (NR != 1) exit 1 }
-            ' "existing/$name.sha256" || { echo "Invalid published checksum for $name" >&2; exit 1; }
-            echo "Verified existing $name and checksum."
-            exit 0
+          if [[ "$build_archive" == true ]]; then
+            mkdir package
+            cp "target/$TARGET/release/$exe" LICENSE.md who-fic-cli/README.md package/
+            case "$TARGET" in
+              *-windows-*)
+                (cd package && 7z a -tzip "../$name" "$exe" LICENSE.md README.md)
+                ;;
+              *)
+                tar -C package -czf "$name" "$exe" LICENSE.md README.md
+                ;;
+            esac
           fi
-          mkdir package
-          cp "target/$TARGET/release/$exe" LICENSE.md who-fic-cli/README.md package/
+          publish_pair "$name"
+          deb_arch=""
           case "$TARGET" in
-            *-windows-*)
-              (cd package && 7z a -tzip "../$name" "$exe" LICENSE.md README.md)
-              ;;
-            *)
-              tar -C package -czf "$name" "$exe" LICENSE.md README.md
-              ;;
+            x86_64-unknown-linux-musl) deb_arch=amd64 ;;
+            aarch64-unknown-linux-musl) deb_arch=arm64 ;;
           esac
-          "${hash[@]}" "$name" > "$name.sha256"
-          # A conflicting checksum upload must stop us before we attach the archive.
-          gh release upload "$TAG" "$name.sha256"
-          gh release upload "$TAG" "$name"
+          if [[ -n "$deb_arch" ]]; then
+            version="${TAG#who-fic-cli-v}"
+            deb_name="who-fic_${version}_${deb_arch}.deb"
+            build_deb=true
+            if grep -Fxq "$deb_name" <<< "$assets" && grep -Fxq "$deb_name.sha256" <<< "$assets"; then
+              build_deb=false
+            fi
+            if [[ "$build_deb" == true ]]; then
+              bin/build-deb "target/$TARGET/release/who-fic" "$deb_arch" . "$version"
+            fi
+            publish_pair "$deb_name"
+          fi
+
+  dist:
+    name: Build cargo-dist installers and manifest
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
+        with:
+          tool: cargo-dist@0.33.1
+      - name: Generate and attach cargo-dist assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${TAG#who-fic-cli-v}"
+          out="$(bin/update-dist "$version")"
+          bin/publish-dist "$version" "$out"

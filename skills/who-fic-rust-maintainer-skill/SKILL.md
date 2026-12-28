@@ -25,7 +25,7 @@ implementing, verify signatures, error variants, feature names and examples stil
 
 Virtual workspace (`Cargo.toml`, resolver 3, edition 2024, `rust-version` 1.98, toolchain pinned 1.100.1 in `rust-toolchain.toml`), crates are top-level dirs:
 `who-fic`, `who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, `who-fic-claml`, `who-fic-icd-api`, `who-fic-core` (shared logic; `who-fic` only re-exports), `who-fic-fake`, `who-fic-cli` (binary `who-fic`). Also `fuzz/` (unpublished nightly fuzz workspace), `docs/` + `.github/workflows/pages.yml` (GitHub Pages docs site with Schema.org JSON-LD), `bin/`
-(`ci-local`, `ci-changes`, `test-ci-local`, `install-hooks`, `test-benchmarks`, `test-coverage`, `make-ci-minimum-supported-rust-version`), `Makefile` (targets: `smoke`, `test-changed`, `ci-fast`, `test-ci-local`, `install-hooks`, `ci-minimum-supported-rust-version`, `test-benchmarks`, `test-coverage`), `.cargo/mutants.toml`, `deny.toml`, `clippy.toml`,
+(`ci-local`, `ci-changes`, `test-ci-local`, `install-hooks`, `test-benchmarks`, `test-coverage`, `make-ci-minimum-supported-rust-version`, `build-deb`, `build-apt-repo`, `verify-apt-repo`, `update-apt`, `assemble-apt-pages`, `test-deb`, `update-dist`, `publish-dist`), `Makefile` (targets: `smoke`, `test-changed`, `ci-fast`, `test-ci-local`, `install-hooks`, `ci-minimum-supported-rust-version`, `test-benchmarks`, `test-coverage`), `.cargo/mutants.toml`, `deny.toml`, `clippy.toml`,
 `.config/nextest.toml`, `.github/workflows/ci.yml`. Lockstep version = `[workspace.package].version` (who-fic, -core, -icd, -icf, -ichi; see `Cargo.toml`, with matching
 `[workspace.dependencies]` constraints); the other five crates carry their own `version`.
 

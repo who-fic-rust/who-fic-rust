@@ -250,6 +250,17 @@ macOS and Linux, with [Homebrew](https://brew.sh):
 brew install who-fic-rust/tap/who-fic
 ```
 
+Debian and Ubuntu (`amd64`, `arm64`), with APT:
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://who-fic-rust.github.io/who-fic-rust/apt/who-fic.asc | sudo tee /etc/apt/keyrings/who-fic.asc >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/who-fic.asc] https://who-fic-rust.github.io/who-fic-rust/apt stable main" | sudo tee /etc/apt/sources.list.d/who-fic.list >/dev/null
+sudo chmod 0644 /etc/apt/keyrings/who-fic.asc /etc/apt/sources.list.d/who-fic.list
+sudo apt update
+sudo apt install who-fic
+```
+
 Windows, with [winget](https://learn.microsoft.com/windows/package-manager/winget/):
 
 ```sh
@@ -257,7 +268,26 @@ winget install who-fic
 ```
 
 The winget package is not in Microsoft's repository yet. Until it is, download
-the Windows zip from the [releases page](https://github.com/who-fic-rust/who-fic-rust/releases).
+the Windows zip from the [releases page](https://github.com/who-fic-rust/who-fic-rust/releases)
+or use the PowerShell installer below.
+
+Shell installer (macOS and Linux, `arm64` and `x86_64`, SHA-256 verified):
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.sh | sh
+```
+
+PowerShell installer (Windows, `x64` and `arm64`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.ps1 | iex"
+```
+
+With [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall):
+
+```sh
+cargo binstall who-fic-cli
+```
 
 Any platform, with Rust 1.98 or later:
 

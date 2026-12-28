@@ -416,9 +416,22 @@ let ichi = IchiCode::from_str("KAB.DB.AD")?;</code></pre>
       <h2 id="cli-heading">Command Line</h2>
       <p>Install the <code>who-fic</code> command on macOS or Linux with <a href="https://brew.sh">Homebrew</a>:</p>
       <pre><code>brew install who-fic-rust/tap/who-fic</code></pre>
+      <p>On Debian or Ubuntu (<code>amd64</code>, <code>arm64</code>) with APT:</p>
+      <pre><code>sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://who-fic-rust.github.io/who-fic-rust/apt/who-fic.asc | sudo tee /etc/apt/keyrings/who-fic.asc &gt;/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/who-fic.asc] https://who-fic-rust.github.io/who-fic-rust/apt stable main" | sudo tee /etc/apt/sources.list.d/who-fic.list &gt;/dev/null
+sudo chmod 0644 /etc/apt/keyrings/who-fic.asc /etc/apt/sources.list.d/who-fic.list
+sudo apt update
+sudo apt install who-fic</code></pre>
       <p>On Windows with <a href="https://learn.microsoft.com/windows/package-manager/winget/">winget</a>:</p>
       <pre><code>winget install who-fic</code></pre>
-      <p>The winget package is not in Microsoft's repository yet. Until it is, download the Windows zip from the <a href="https://github.com/who-fic-rust/who-fic-rust/releases">releases page</a>.</p>
+      <p>The winget package is not in Microsoft's repository yet. Until it is, download the Windows zip from the <a href="https://github.com/who-fic-rust/who-fic-rust/releases">releases page</a> or use the PowerShell installer below.</p>
+      <p>With the <a href="https://opensource.axo.dev/cargo-dist/">cargo-dist</a> shell installer (macOS and Linux, <code>arm64</code> and <code>x86_64</code>, SHA-256 verified):</p>
+      <pre><code>curl --proto '=https' --tlsv1.2 -LsSf https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.sh | sh</code></pre>
+      <p>With the PowerShell installer (Windows, <code>x64</code> and <code>arm64</code>):</p>
+      <pre><code>powershell -ExecutionPolicy Bypass -c "irm https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.ps1 | iex"</code></pre>
+      <p>With <a href="https://github.com/cargo-bins/cargo-binstall">cargo-binstall</a>:</p>
+      <pre><code>cargo binstall who-fic-cli</code></pre>
       <p>On any platform with Rust 1.98 or later:</p>
       <pre><code>cargo install who-fic-cli</code></pre>
       <p>Check the syntax of codes and print their canonical form (not whether WHO assigns them):</p>

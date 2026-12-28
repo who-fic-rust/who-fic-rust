@@ -41,7 +41,7 @@ POSIX `sh` script supporting `--stdin`, `--base REF`, working-tree + untracked d
 POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fast`, `--full`), `--list`, `--keep-going`, `CARGO_NEXTEST=0` fallback, and clean-room `kache`/wrapper sanitization (unless `CI_KEEP_CACHE=1`).
 
 - **`--smoke`** (default, cheap-first fail-fast):
-  1. Fast doc/link checks (relative Markdown links, `llms.json` syntax, no literal dot-local hostnames, spec size guard). Each failed check sets a failing exit status, even under `--keep-going`.
+  1. Fast doc/link checks (relative Markdown links, `llms.json` syntax, `docs/index.html` Schema.org JSON-LD, `docs/apt` metadata verification when present, no literal dot-local hostnames, spec size guard). Each failed check sets a failing exit status, even under `--keep-going`.
   2. `bin/test-ci-local` self-tests (skipped when `CI_SKIP_SELF_TEST=1` to avoid recursion).
   3. Policy checks (`RCA-ENF-5` unchecked arithmetic grep and `#![warn(missing_docs)]` in every `who-fic*/src/lib.rs`).
   4. `cargo fmt --all -- --check`.

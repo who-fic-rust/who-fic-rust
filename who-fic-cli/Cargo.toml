@@ -32,3 +32,11 @@ path = "examples/readme.rs"
 
 [lints]
 workspace = true
+
+[package.metadata.deb]
+name = "who-fic"
+depends = "libc6"
+section = "science"
+priority = "optional"
+license-file = ["../LICENSE.md", "0"]
+extended-description = "Unofficial command-line tool for the ICD-10, ICD-11, ICF and ICHI code formats. Contains no WHO classification content."

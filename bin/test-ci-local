@@ -125,13 +125,16 @@ assert_not_contains "$crates" "who-fic-icd" "fake closure excludes its dependenc
 eval "$(printf 'who-fic-cli/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
 assert_eq "$crates" "-p who-fic -p who-fic-cli" "cli closure"
 
-# Homebrew formula -> no Cargo work
+# Homebrew formula and cargo-dist config -> no Cargo work
 eval "$(printf 'Formula/who-fic.rb\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
 assert_eq "$rust" "false" "formula-only sets rust=false"
 assert_eq "$ci" "true" "formula-only sets ci=true"
+eval "$(printf 'dist-workspace.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+assert_eq "$rust" "false" "dist-workspace.toml sets rust=false"
+assert_eq "$ci" "true" "dist-workspace.toml sets ci=true"
 
 # Docs-only -> rust=false
-eval "$(printf 'README.md\nspec/tests/optimizations/index.md\nwho-fic-icd/README.md\nllms.txt\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+eval "$(printf 'README.md\nspec/tests/optimizations/index.md\nwho-fic-icd/README.md\nllms.txt\ndocs/apt/dists/stable/InRelease\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
 assert_eq "$rust" "false" "docs-only sets rust=false"
 assert_eq "$crates" "" "docs-only sets empty crates"
 assert_eq "$docs" "true" "docs-only sets docs=true"

@@ -22,6 +22,9 @@ jobs:
           toolchain: stable
           components: rustfmt
       - run: cargo fmt --all --check
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
+        with:
+          tool: cargo-dist@0.33.1
       - name: Test local checks and packaging with offline fixtures
         run: |
           bin/test-ci-local

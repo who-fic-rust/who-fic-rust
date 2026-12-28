@@ -1,12 +1,17 @@
 #!/bin/sh
-# Exercise both release generators in a throwaway tap, with no network access.
+# Exercise release, Homebrew, winget, and Debian/APT generators offline.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 "$root/bin/test-release-upload"
-work="$(mktemp -d)"
+work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-reltest.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/bin" "$work/Formula" "$work/assets"
-cp "$root/bin/update-formula" "$root/bin/winget-manifests" "$work/bin/"
+mkdir -p "$work/bin" "$work/Formula" "$work/assets" "$work/who-fic-cli"
+cp "$root/bin/update-formula" "$root/bin/winget-manifests" \
+  "$root/bin/build-deb" "$root/bin/verify-apt-repo" "$root/bin/build-apt-repo" \
+  "$root/bin/update-apt" "$root/bin/assemble-apt-pages" \
+  "$root/bin/update-dist" "$root/bin/publish-dist" "$work/bin/"
+cp "$root/Cargo.toml" "$root/dist-workspace.toml" "$root/LICENSE.md" "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/CHANGELOG.md" "$work/"
+cp "$root/who-fic-cli/Cargo.toml" "$root/who-fic-cli/README.md" "$work/who-fic-cli/"
 cd "$work"
 export PATH="$work/bin:$PATH" ASSETS="$work/assets" COPYFILE_DISABLE=1
 
@@ -109,4 +114,443 @@ for file in assets/*.zip.sha256; do
   diff -r original manifests
   mv saved "$file"
 done
+
+# Debian package generator: reproducibility, inspection, and negative cases.
+printf '#!/bin/sh\necho amd64\n' > bin-amd64
+chmod 0755 bin-amd64
+bin/build-deb bin-amd64 amd64 deb1 1.2.3
+bin/build-deb bin-amd64 amd64 deb2 1.2.3
+cmp deb1/who-fic_1.2.3_amd64.deb deb2/who-fic_1.2.3_amd64.deb
+if command -v dpkg-deb >/dev/null 2>&1; then
+  dpkg-deb --info deb1/who-fic_1.2.3_amd64.deb >/dev/null
+  deb_contents="$(dpkg-deb --contents deb1/who-fic_1.2.3_amd64.deb)"
+  printf '%s\n' "$deb_contents" | grep -q './usr/bin/who-fic'
+fi
+reject bin/build-deb bin-amd64 i386 bad-deb 1.2.3
+test ! -e bad-deb
+reject bin/build-deb missing-bin amd64 bad-deb 1.2.3
+test ! -e bad-deb
+printf 'not executable\n' > bin-noexec
+chmod 0644 bin-noexec
+reject bin/build-deb bin-noexec amd64 bad-deb 1.2.3
+test ! -e bad-deb
+
+# Probe real gpg-agent availability in a throwaway GNUPGHOME.
+REAL_GPG="$(command -v gpg || true)"
+REAL_GPGV="$(command -v gpgv || true)"
+TEST_GNUPG="$work/gnupg"
+mkdir -m 0700 "$TEST_GNUPG"
+use_real_gpg=0
+if [ -n "$REAL_GPG" ] && [ -n "$REAL_GPGV" ] && \
+   command -v gpgconf >/dev/null 2>&1 && \
+   GNUPGHOME="$TEST_GNUPG" gpgconf --homedir "$TEST_GNUPG" --launch gpg-agent >/dev/null 2>&1 && \
+   GNUPGHOME="$TEST_GNUPG" "$REAL_GPG" --batch --openpgp --passphrase "" \
+     --quick-gen-key "who-fic offline test <test@example.invalid>" ed25519 sign 1d >/dev/null 2>&1; then
+  use_real_gpg=1
+  export GNUPGHOME="$TEST_GNUPG"
+  TEST_FPR="$(gpg --batch --with-colons --list-secret-keys "who-fic offline test" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
+else
+  # Sandboxed environments block gpg-agent UNIX socket binds. Use deterministic
+  # HMAC/SHA-256 test shims ONLY for synthetic 1.2.3 generation, and run real
+  # gpg/gpgv verification tests against $root/docs/apt below when present.
+  TEST_FPR="0123456789ABCDEF0123456789ABCDEF01234567"
+  cat > bin/gpg <<'SHIM_GPG'
+#!/bin/sh
+set -eu
+out=""
+action=""
+input=""
+key="$APT_SHIM_FPR"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --output|-o) out="$2"; shift 2 ;;
+    --local-user) key="$2"; shift 2 ;;
+    --clearsign) action="clearsign"; shift ;;
+    --detach-sign) action="detach-sign"; shift ;;
+    --export) action="export"; shift; input="$1"; shift ;;
+    --dearmor) action="dearmor"; shift ;;
+    --import) action="import"; shift ;;
+    --verify) action="verify"; shift ;;
+    --list-secret-keys) action="list-secret"; shift ;;
+    --batch|--openpgp|--armor|--yes|--with-colons|--no-default-keyring|--import-options|--digest-algo|--export-options|--pinentry-mode|--keyring|--weak-digest)
+      case "$1" in
+        --import-options|--digest-algo|--export-options|--pinentry-mode|--keyring|--weak-digest) shift 2 ;;
+        *) shift ;;
+      esac ;;
+    *) input="$1"; shift ;;
+  esac
+done
+case "$action" in
+  list-secret)
+    printf 'sec:::::::::::::::\nfpr:::::::::%s:\n' "$key" ;;
+  clearsign)
+    body="$(cat "$input")"
+    sig="$(shasum -a 256 "$input" | awk '{print $1}')"
+    printf 'BEGIN_SHIM_CLEARSIGN %s %s\n%s\nEND_SHIM_CLEARSIGN\n' "$key" "$sig" "$body" > "$out" ;;
+  detach-sign)
+    sig="$(shasum -a 256 "$input" | awk '{print $1}')"
+    printf 'SHIM_DETACH %s %s\n' "$key" "$sig" > "$out" ;;
+  export)
+    printf 'SHIM_PUBKEY %s\n' "$key" > "$out" ;;
+  import)
+    fpr="$(awk '/^SHIM_PUBKEY / { print $2 }' "$input")"
+    [ -n "$fpr" ] || exit 1
+    printf 'pub:::::::::::::::\nfpr:::::::::%s:\n' "$fpr" ;;
+  dearmor)
+    cp "$input" "$out" ;;
+  verify)
+    sed '1d;$d' "$input" > "$out" ;;
+  *) exit 2 ;;
+esac
+SHIM_GPG
+  chmod +x bin/gpg
+  cat > bin/gpgv <<'SHIM_GPGV'
+#!/bin/sh
+set -eu
+keyring=""
+out=""
+sigfile=""
+datafile=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --keyring) keyring="$2"; shift 2 ;;
+    --output|-o) out="$2"; shift 2 ;;
+    --weak-digest|--status-fd) shift 2 ;;
+    *)
+      if [ -z "$sigfile" ]; then sigfile="$1"; else datafile="$1"; fi
+      shift ;;
+  esac
+done
+trusted="$(awk '/^SHIM_PUBKEY / { print $2 }' "$keyring")"
+if [ -n "$datafile" ]; then
+  sig_key="$(awk '/^SHIM_DETACH / { print $2 }' "$sigfile")"
+  sig_hash="$(awk '/^SHIM_DETACH / { print $3 }' "$sigfile")"
+  actual="$(shasum -a 256 "$datafile" | awk '{print $1}')"
+  [ "$sig_key" = "$trusted" ] && [ "$sig_hash" = "$actual" ] || exit 1
+  printf '[GNUPG:] VALIDSIG %s 2026-12-27 1798335805 0 4 0 22 8 00 %s\n' "$sig_key" "$sig_key"
+else
+  hdr="$(sed -n '1p' "$sigfile")"
+  sig_key="$(printf '%s' "$hdr" | awk '{print $2}')"
+  sig_hash="$(printf '%s' "$hdr" | awk '{print $3}')"
+  if [ -n "$out" ]; then
+    sed '1d;$d' "$sigfile" > "$out"
+    actual="$(shasum -a 256 "$out" | awk '{print $1}')"
+  else
+    actual="$(sed '1d;$d' "$sigfile" | shasum -a 256 | awk '{print $1}')"
+  fi
+  [ "$sig_key" = "$trusted" ] && [ "$sig_hash" = "$actual" ] || exit 1
+  printf '[GNUPG:] VALIDSIG %s 2026-12-27 1798335805 0 4 0 22 8 01 %s\n' "$sig_key" "$sig_key"
+fi
+SHIM_GPGV
+  chmod +x bin/gpgv
+  export APT_SHIM_FPR="$TEST_FPR"
+fi
+
+# Exercise bin/update-apt (build path: 404 for .deb/.deb.sha256) and reuse path (200).
+export APT_KEY_ID="$TEST_FPR" APT_EXPECT_KEY="$TEST_FPR" APT_GPG_BATCH=1
+bin/update-apt 1.2.3 apt-debs-1 apt-repo-1 >/dev/null
+test -f apt-debs-1/who-fic_1.2.3_amd64.deb
+test -f apt-debs-1/who-fic_1.2.3_arm64.deb
+test -f apt-debs-1/who-fic_1.2.3_amd64.deb.sha256
+test -f apt-debs-1/who-fic_1.2.3_arm64.deb.sha256
+test ! -d apt-repo-1/pool
+bin/verify-apt-repo --no-pool --expect-key "$TEST_FPR" apt-repo-1
+
+# Reuse path: copy published .deb pairs to assets and verify byte-identical reuse.
+cp apt-debs-1/* assets/
+bin/update-apt 1.2.3 apt-debs-2 apt-repo-2 >/dev/null
+cmp apt-debs-1/who-fic_1.2.3_amd64.deb apt-debs-2/who-fic_1.2.3_amd64.deb
+cmp apt-debs-1/who-fic_1.2.3_arm64.deb apt-debs-2/who-fic_1.2.3_arm64.deb
+
+# Assemble Pages repository from pool-less metadata + release .deb assets.
+bin/assemble-apt-pages apt-repo-1 assembled-apt
+test -f assembled-apt/pool/main/who-fic_1.2.3_amd64.deb
+test -f assembled-apt/pool/main/who-fic_1.2.3_arm64.deb
+bin/verify-apt-repo --expect-key "$TEST_FPR" assembled-apt
+
+# Tampered/corrupted/missing .deb in assemble-apt-pages must fail without creating output.
+mv assets/who-fic_1.2.3_amd64.deb saved-amd64.deb
+reject bin/assemble-apt-pages apt-repo-1 bad-assembled
+test ! -e bad-assembled
+printf 'corrupted\n' > assets/who-fic_1.2.3_amd64.deb
+reject bin/assemble-apt-pages apt-repo-1 bad-assembled
+test ! -e bad-assembled
+mv saved-amd64.deb assets/who-fic_1.2.3_amd64.deb
+
+# Reject non-executable who-fic in .tar.gz without touching output directories.
+mv assets/who-fic-1.2.3-x86_64-unknown-linux-musl.tar.gz saved-tar
+mv assets/who-fic-1.2.3-x86_64-unknown-linux-musl.tar.gz.sha256 saved-tar.sha256
+chmod 0644 who-fic
+tar -czf assets/who-fic-1.2.3-x86_64-unknown-linux-musl.tar.gz who-fic
+(cd assets && shasum -a 256 who-fic-1.2.3-x86_64-unknown-linux-musl.tar.gz > who-fic-1.2.3-x86_64-unknown-linux-musl.tar.gz.sha256)
+chmod 0755 who-fic
+reject bin/update-apt 1.2.3 untouched-debs untouched-repo
+test ! -e untouched-debs
+test ! -e untouched-repo
+mv saved-tar assets/who-fic-1.2.3-x86_64-unknown-linux-musl.tar.gz
+mv saved-tar.sha256 assets/who-fic-1.2.3-x86_64-unknown-linux-musl.tar.gz.sha256
+
+# Reject incomplete .deb pair (200/404 and 404/200).
+mv assets/who-fic_1.2.3_amd64.deb.sha256 saved-deb-sha
+reject bin/update-apt 1.2.3 untouched-debs untouched-repo
+test ! -e untouched-debs
+test ! -e untouched-repo
+mv assets/who-fic_1.2.3_amd64.deb saved-deb
+mv saved-deb-sha assets/who-fic_1.2.3_amd64.deb.sha256
+reject bin/update-apt 1.2.3 untouched-debs untouched-repo
+test ! -e untouched-debs
+test ! -e untouched-repo
+mv saved-deb assets/who-fic_1.2.3_amd64.deb
+
+# Reject cross-wired arm64 .deb in amd64 slot (checksum matches wrong-arch .deb).
+mv assets/who-fic_1.2.3_amd64.deb saved-deb
+mv assets/who-fic_1.2.3_amd64.deb.sha256 saved-deb-sha
+cp assets/who-fic_1.2.3_arm64.deb assets/who-fic_1.2.3_amd64.deb
+sum="$(shasum -a 256 assets/who-fic_1.2.3_amd64.deb)"
+printf '%s  who-fic_1.2.3_amd64.deb\n' "${sum%% *}" > assets/who-fic_1.2.3_amd64.deb.sha256
+reject bin/update-apt 1.2.3 untouched-debs untouched-repo
+test ! -e untouched-debs
+test ! -e untouched-repo
+
+# Reject .deb with non-executable /usr/bin/who-fic.
+python3 - assets/who-fic_1.2.3_amd64.deb "$root/LICENSE.md" <<'PYTHON'
+import hashlib, io, lzma, sys, tarfile
+EPOCH = 1577836800
+def t(entries):
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w", format=tarfile.USTAR_FORMAT) as tf:
+        for n, m, d in entries:
+            ti = tarfile.TarInfo(n); ti.uid = ti.gid = 0; ti.uname = ti.gname = "root"; ti.mtime = EPOCH; ti.mode = m
+            if d is None: ti.type = tarfile.DIRTYPE; tf.addfile(ti)
+            else: ti.type = tarfile.REGTYPE; ti.size = len(d); tf.addfile(ti, io.BytesIO(d))
+    return lzma.compress(b.getvalue(), format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, preset=6)
+def ar(n, d):
+    return f"{n:<16}{EPOCH:<12}0     0     100644  {len(d):<10}`\n".encode() + d + (b"\n" if len(d) % 2 else b"")
+ctrl = b"Package: who-fic\nVersion: 1.2.3\nArchitecture: amd64\nMaintainer: Test\nDescription: test\n"
+lic = open(sys.argv[2], "rb").read()
+open(sys.argv[1], "wb").write(
+    b"!<arch>\n" + ar("debian-binary", b"2.0\n") +
+    ar("control.tar.xz", t([("./", 0o755, None), ("./control", 0o644, ctrl)])) +
+    ar("data.tar.xz", t([("./", 0o755, None), ("./usr/bin/who-fic", 0o644, b"x86_64-unknown-linux-musl\n"), ("./usr/share/doc/who-fic/copyright", 0o644, lic)]))
+)
+PYTHON
+sum="$(shasum -a 256 assets/who-fic_1.2.3_amd64.deb)"
+printf '%s  who-fic_1.2.3_amd64.deb\n' "${sum%% *}" > assets/who-fic_1.2.3_amd64.deb.sha256
+reject bin/update-apt 1.2.3 untouched-debs untouched-repo
+test ! -e untouched-debs
+test ! -e untouched-repo
+
+# Reject .deb whose /usr/bin/who-fic bytes differ from the verified platform archive.
+printf '#!/bin/sh\necho different\n' > bin-diff
+chmod 0755 bin-diff
+bin/build-deb bin-diff amd64 diff-deb 1.2.3
+cp diff-deb/who-fic_1.2.3_amd64.deb assets/who-fic_1.2.3_amd64.deb
+sum="$(shasum -a 256 assets/who-fic_1.2.3_amd64.deb)"
+printf '%s  who-fic_1.2.3_amd64.deb\n' "${sum%% *}" > assets/who-fic_1.2.3_amd64.deb.sha256
+reject bin/update-apt 1.2.3 untouched-debs untouched-repo
+test ! -e untouched-debs
+test ! -e untouched-repo
+mv saved-deb assets/who-fic_1.2.3_amd64.deb
+mv saved-deb-sha assets/who-fic_1.2.3_amd64.deb.sha256
+
+# Exercise --debs-only without invoking gpg or touching the repo output directory.
+bin/update-apt --debs-only 1.2.3 debs-only-out untouched-repo >/dev/null
+test -f debs-only-out/who-fic_1.2.3_amd64.deb
+test -f debs-only-out/who-fic_1.2.3_arm64.deb
+test -f debs-only-out/who-fic_1.2.3_amd64.deb.sha256
+test -f debs-only-out/who-fic_1.2.3_arm64.deb.sha256
+test ! -e untouched-repo
+
+# Verify gpg signing failure propagates immediately and leaves OUTDIR untouched.
+mkdir -p fail-gpg-bin
+printf '#!/bin/sh\necho "gpg: simulated signing failure" >&2\nexit 2\n' > fail-gpg-bin/gpg
+chmod +x fail-gpg-bin/gpg
+reject env PATH="$work/fail-gpg-bin:$PATH" bin/build-apt-repo --no-pool --non-interactive debs-only-out failed-repo
+test ! -e failed-repo
+
+# Real cryptographic verification & tamper tests against committed docs/apt (if present).
+if [ -d "$root/docs/apt" ] && [ -n "$REAL_GPG" ] && [ -n "$REAL_GPGV" ]; then
+  rm -f bin/gpg bin/gpgv
+  unset APT_SHIM_FPR || true
+  "$root/bin/verify-apt-repo" --no-pool "$root/docs/apt"
+  reject "$root/bin/verify-apt-repo" --no-pool --expect-key 0000000000000000000000000000000000000000 "$root/docs/apt"
+  for victim in dists/stable/InRelease dists/stable/Release dists/stable/main/binary-amd64/Packages dists/stable/main/binary-amd64/Packages.gz; do
+    rm -rf tamper-apt
+    cp -R "$root/docs/apt" tamper-apt
+    printf 'tamper\n' >> "tamper-apt/$victim"
+    reject "$root/bin/verify-apt-repo" --no-pool tamper-apt
+  done
+  rm -rf tamper-apt
+fi
+
+if [ "$use_real_gpg" = "1" ]; then
+  gpgconf --homedir "$TEST_GNUPG" --kill gpg-agent >/dev/null 2>&1 || true
+fi
+
+# Exercise cargo-dist config, update-dist, offline installer, and publish-dist.
+if [ -n "${CI:-}" ] && ! command -v dist >/dev/null 2>&1; then
+  echo "test-release-scripts: dist (cargo-dist) is required in CI" >&2
+  exit 1
+fi
+if command -v dist >/dev/null 2>&1; then
+  (cd "$root" && dist generate --check)
+  current_cli_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/who-fic-cli/Cargo.toml")"
+  (cd "$root" && dist plan --tag="who-fic-cli-v$current_cli_version" >/dev/null)
+
+  # Build valid minimal Windows .zip fixtures matching the 1.2.3 archives.
+  python3 - assets <<'PYTHON'
+import hashlib, os, zipfile, sys
+assets_dir = sys.argv[1]
+for arch in ("x86_64", "aarch64"):
+    name = f"who-fic-1.2.3-{arch}-pc-windows-msvc.zip"
+    path = os.path.join(assets_dir, name)
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("who-fic.exe", f"MZ-{arch}-fake-exe\n".encode("ascii"))
+    digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+    with open(path + ".sha256", "w", encoding="ascii") as fh:
+        fh.write(f"{digest} *{name}\r\n")
+PYTHON
+
+  bin/update-dist 1.2.3 dist-1 >/dev/null
+  test "$(ls dist-1 | wc -l | tr -d ' ')" = 16
+  test "$(awk 'NF' dist-1/sha256.sum | wc -l | tr -d ' ')" = 6
+  if grep -q "$work" dist-1/dist-manifest.json; then
+    echo "test-release-scripts: local path leaked into dist-manifest.json" >&2
+    exit 1
+  fi
+
+  # Reuse path: copy published who-fic-cli-* archives and verify byte-identical output.
+  cp dist-1/who-fic-cli-*.tar.xz dist-1/who-fic-cli-*.tar.xz.sha256 \
+    dist-1/who-fic-cli-*.zip dist-1/who-fic-cli-*.zip.sha256 assets/
+  bin/update-dist 1.2.3 dist-2 >/dev/null
+  for file in dist-1/*; do
+    cmp "$file" "dist-2/${file##*/}"
+  done
+
+  # Negative cases for update-dist: incomplete pair, non-exec tar.xz member, mismatched zip exe.
+  mv assets/who-fic-cli-x86_64-unknown-linux-musl.tar.xz.sha256 saved-dist-sha
+  reject bin/update-dist 1.2.3 rejected-dist
+  test ! -e rejected-dist
+  mv saved-dist-sha assets/who-fic-cli-x86_64-unknown-linux-musl.tar.xz.sha256
+
+  mv assets/who-fic-cli-x86_64-unknown-linux-musl.tar.xz saved-dist-tar
+  mv assets/who-fic-cli-x86_64-unknown-linux-musl.tar.xz.sha256 saved-dist-sha
+  python3 - assets/who-fic-cli-x86_64-unknown-linux-musl.tar.xz <<'PYTHON'
+import hashlib, io, lzma, sys, tarfile
+path = sys.argv[1]
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
+    data = b"x86_64-unknown-linux-musl\n"
+    ti = tarfile.TarInfo("who-fic-cli-x86_64-unknown-linux-musl/who-fic")
+    ti.mode = 0o644; ti.size = len(data)
+    tf.addfile(ti, io.BytesIO(data))
+open(path, "wb").write(lzma.compress(buf.getvalue(), format=lzma.FORMAT_XZ))
+digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+open(path + ".sha256", "w").write(f"{digest}  who-fic-cli-x86_64-unknown-linux-musl.tar.xz\n")
+PYTHON
+  reject bin/update-dist 1.2.3 rejected-dist
+  test ! -e rejected-dist
+  mv saved-dist-tar assets/who-fic-cli-x86_64-unknown-linux-musl.tar.xz
+  mv saved-dist-sha assets/who-fic-cli-x86_64-unknown-linux-musl.tar.xz.sha256
+
+  mv assets/who-fic-cli-x86_64-pc-windows-msvc.zip saved-dist-zip
+  mv assets/who-fic-cli-x86_64-pc-windows-msvc.zip.sha256 saved-dist-zip-sha
+  python3 - assets/who-fic-cli-x86_64-pc-windows-msvc.zip <<'PYTHON'
+import hashlib, sys, zipfile
+path = sys.argv[1]
+with zipfile.ZipFile(path, "w") as zf:
+    zf.writestr("who-fic.exe", b"different-exe")
+digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+open(path + ".sha256", "w").write(f"{digest}  who-fic-cli-x86_64-pc-windows-msvc.zip\n")
+PYTHON
+  reject bin/update-dist 1.2.3 rejected-dist
+  test ! -e rejected-dist
+  mv saved-dist-zip assets/who-fic-cli-x86_64-pc-windows-msvc.zip
+  mv saved-dist-zip-sha assets/who-fic-cli-x86_64-pc-windows-msvc.zip.sha256
+
+  # Execute generated shell installer offline (valid install + tampered archive rejection).
+  case "$(uname -s)-$(uname -m)" in
+    Darwin-arm64) host_arc="who-fic-cli-aarch64-apple-darwin.tar.xz" ;;
+    Darwin-x86_64) host_arc="who-fic-cli-x86_64-apple-darwin.tar.xz" ;;
+    Linux-aarch64) host_arc="who-fic-cli-aarch64-unknown-linux-musl.tar.xz" ;;
+    Linux-x86_64) host_arc="who-fic-cli-x86_64-unknown-linux-musl.tar.xz" ;;
+    *) host_arc="" ;;
+  esac
+  if [ -n "$host_arc" ]; then
+    rm -rf dist-serve dist-installed
+    cp -R dist-1 dist-serve
+    # Use real curl for file:// download inside the generated installer script.
+    mv bin/curl curl.shim
+    WHO_FIC_CLI_DOWNLOAD_URL="file://$work/dist-serve" \
+      WHO_FIC_CLI_NO_MODIFY_PATH=1 \
+      WHO_FIC_CLI_UNMANAGED_INSTALL="$work/dist-installed" \
+      sh dist-serve/who-fic-cli-installer.sh >/dev/null
+    test -x dist-installed/who-fic
+    printf 'tamper' >> "dist-serve/$host_arc"
+    reject env WHO_FIC_CLI_DOWNLOAD_URL="file://$work/dist-serve" \
+      WHO_FIC_CLI_NO_MODIFY_PATH=1 \
+      WHO_FIC_CLI_UNMANAGED_INSTALL="$work/dist-installed-bad" \
+      sh dist-serve/who-fic-cli-installer.sh
+    mv curl.shim bin/curl
+  fi
+
+  # Exercise publish-dist with an offline mock gh store.
+  mkdir -p dist-store
+  export DIST_STORE="$work/dist-store" DIST_UPLOADS="$work/dist-uploads"
+  cat > bin/gh <<'DIST_GH'
+#!/bin/sh
+set -eu
+test "$1" = release && test "$2" != "" || exit 2
+cmd="$2"
+shift 2
+# Skip tag and --repo <repo>
+shift
+if [ "${1:-}" = "--repo" ]; then shift 2; fi
+case "$cmd" in
+  view)
+    for f in "$DIST_STORE"/*; do
+      if [ -e "$f" ]; then basename "$f"; fi
+    done ;;
+  download)
+    dir=""
+    patterns=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --pattern) patterns="$patterns $2"; shift 2 ;;
+        --dir) dir="$2"; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    mkdir -p "$dir"
+    for p in $patterns; do
+      cp "$DIST_STORE/$p" "$dir/$p"
+    done ;;
+  upload)
+    for f in "$@"; do
+      base="$(basename "$f")"
+      echo "$base" >> "$DIST_UPLOADS"
+      cp "$f" "$DIST_STORE/$base"
+    done ;;
+  *) exit 2 ;;
+esac
+DIST_GH
+  chmod +x bin/gh
+  : > "$DIST_UPLOADS"
+  bin/publish-dist 1.2.3 dist-1 >/dev/null
+  test "$(ls dist-store | wc -l | tr -d ' ')" = 16
+  test "$(wc -l < "$DIST_UPLOADS" | tr -d ' ')" = 16
+  rm -f "$DIST_UPLOADS"
+  bin/publish-dist 1.2.3 dist-1 >/dev/null
+  test ! -e "$DIST_UPLOADS"
+  mv dist-store/who-fic-cli-x86_64-unknown-linux-musl.tar.xz.sha256 saved-store-sha
+  reject bin/publish-dist 1.2.3 dist-1
+  test ! -e "$DIST_UPLOADS"
+  mv saved-store-sha dist-store/who-fic-cli-x86_64-unknown-linux-musl.tar.xz.sha256
+  mv dist-store/dist-manifest.json saved-store-manifest
+  printf '{}\n' > dist-store/dist-manifest.json
+  reject bin/publish-dist 1.2.3 dist-1
+  test ! -e "$DIST_UPLOADS"
+  mv saved-store-manifest dist-store/dist-manifest.json
+fi
+
 echo "Release script tests passed"

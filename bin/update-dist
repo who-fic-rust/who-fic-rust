@@ -1,0 +1,357 @@
+#!/bin/sh
+# Build cargo-dist archives, checksums, installers, and a path-scrubbed
+# dist-manifest.json from the verified platform archives of a GitHub release
+# (specs/who-fic-cli.md). Reuses any already-published who-fic-cli-* archive
+# pair after verifying its checksum and exact executable byte parity.
+# Usage: bin/update-dist VERSION [OUTPUT_DIRECTORY]
+set -eu
+
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+  echo "usage: bin/update-dist VERSION [OUTPUT_DIRECTORY]" >&2
+  exit 2
+fi
+
+version="$1"
+printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?' || {
+  echo "update-dist: invalid version: $version" >&2
+  exit 2
+}
+
+command -v dist >/dev/null 2>&1 || {
+  echo "update-dist: 'dist' (cargo-dist) not found on PATH" >&2
+  exit 1
+}
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+outdir="${2:-$root/target/dist/$version}"
+repo="${DIST_GITHUB_REPO:-who-fic-rust/who-fic-rust}"
+tag="who-fic-cli-v$version"
+base="https://github.com/$repo/releases/download/$tag"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-dist.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/src" "$work/bins" "$work/ws/who-fic-cli/src" "$work/ws/target/distrib"
+
+verify_sha256_file() {
+  checksum_file="$1"
+  target_file="$2"
+  expected_name="$3"
+  expected_sha="$(LC_ALL=C awk -v file="$expected_name" '
+    { sub(/\r$/, "") }
+    NR != 1 || NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-fA-F]/ { exit 1 }
+    $2 != file && $2 != ("*" file) { exit 1 }
+    { print tolower($1) }
+    END { if (NR != 1) exit 1 }
+  ' "$checksum_file")" || { echo "update-dist: bad checksum file for $expected_name" >&2; exit 1; }
+  actual_sha="$(shasum -a 256 "$target_file")"
+  actual_sha="$(printf '%s' "${actual_sha%% *}" | tr '[:upper:]' '[:lower:]')"
+  [ "$actual_sha" = "$expected_sha" ] || {
+    echo "update-dist: $expected_name does not match its checksum" >&2
+    exit 1
+  }
+}
+
+process_target() {
+  target="$1"
+  case "$target" in
+    *-windows-*)
+      src_ext="zip"
+      dst_ext="zip"
+      exe_name="who-fic.exe"
+      ;;
+    *)
+      src_ext="tar.gz"
+      dst_ext="tar.xz"
+      exe_name="who-fic"
+      ;;
+  esac
+
+  src_name="who-fic-$version-$target.$src_ext"
+  dst_name="who-fic-cli-$target.$dst_ext"
+
+  curl -fsSL "$base/$src_name.sha256" -o "$work/src/$src_name.sha256"
+  curl -fsSL "$base/$src_name" -o "$work/src/$src_name"
+  verify_sha256_file "$work/src/$src_name.sha256" "$work/src/$src_name" "$src_name"
+
+  python3 - "$work/src/$src_name" "$src_ext" "$exe_name" "$work/bins/$target-$exe_name" <<'PYTHON'
+import os, pathlib, sys, tarfile, zipfile
+
+archive_path, ext, exe_name, out_path = sys.argv[1:5]
+
+try:
+    if ext == "tar.gz":
+        with tarfile.open(archive_path, "r:gz") as tf:
+            matches = [
+                m for m in tf.getmembers()
+                if pathlib.PurePosixPath(m.name) == pathlib.PurePosixPath(exe_name)
+            ]
+            if len(matches) != 1 or not matches[0].isfile() or (matches[0].mode & 0o111) == 0 or matches[0].size <= 0:
+                sys.exit(f"update-dist: expected one non-empty regular executable {exe_name} in {archive_path}")
+            data = tf.extractfile(matches[0]).read()
+    else:
+        with zipfile.ZipFile(archive_path, "r") as zf:
+            matches = [
+                info for info in zf.infolist()
+                if not info.is_dir() and pathlib.PurePosixPath(info.filename) == pathlib.PurePosixPath(exe_name)
+            ]
+            if len(matches) != 1 or matches[0].file_size <= 0:
+                sys.exit(f"update-dist: expected one non-empty regular {exe_name} in {archive_path}")
+            data = zf.read(matches[0])
+except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError) as exc:
+    sys.exit(f"update-dist: cannot read archive {archive_path}: {exc}")
+
+if not data:
+    sys.exit(f"update-dist: empty executable {exe_name} in {archive_path}")
+with open(out_path, "wb") as fh:
+    fh.write(data)
+os.chmod(out_path, 0o755 if ext == "tar.gz" else 0o644)
+PYTHON
+
+  arc_status="$(curl -sSL -o "$work/src/$dst_name" -w '%{http_code}' "$base/$dst_name")"
+  sha_status="$(curl -sSL -o "$work/src/$dst_name.sha256" -w '%{http_code}' "$base/$dst_name.sha256")"
+
+  if [ "$arc_status" = "200" ] && [ "$sha_status" = "200" ]; then
+    verify_sha256_file "$work/src/$dst_name.sha256" "$work/src/$dst_name" "$dst_name"
+    python3 - "$work/src/$dst_name" "$dst_ext" "$target" "$exe_name" "$work/bins/$target-$exe_name" <<'PYTHON'
+import pathlib, sys, tarfile, zipfile
+
+dst_path, ext, target, exe_name, bin_path = sys.argv[1:6]
+expected = open(bin_path, "rb").read()
+expected_tar_path = pathlib.PurePosixPath(f"who-fic-cli-{target}/{exe_name}")
+expected_zip_path = pathlib.PurePosixPath(exe_name)
+
+try:
+    if ext == "tar.xz":
+        with tarfile.open(dst_path, "r:xz") as tf:
+            matches = [
+                m for m in tf.getmembers()
+                if pathlib.PurePosixPath(m.name) == expected_tar_path
+            ]
+            if len(matches) != 1 or not matches[0].isfile() or (matches[0].mode & 0o111) == 0:
+                sys.exit(f"update-dist: expected one regular executable {expected_tar_path} in {dst_path}")
+            actual = tf.extractfile(matches[0]).read()
+    else:
+        with zipfile.ZipFile(dst_path, "r") as zf:
+            matches = [
+                info for info in zf.infolist()
+                if not info.is_dir() and pathlib.PurePosixPath(info.filename) == expected_zip_path
+            ]
+            if len(matches) != 1:
+                sys.exit(f"update-dist: expected one regular {expected_zip_path} in {dst_path}")
+            actual = zf.read(matches[0])
+except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError) as exc:
+    sys.exit(f"update-dist: cannot read reused archive {dst_path}: {exc}")
+
+if actual != expected:
+    sys.exit(f"update-dist: {dst_path} executable does not match verified platform archive")
+PYTHON
+    cp "$work/src/$dst_name" "$work/ws/target/distrib/$dst_name"
+    cp "$work/src/$dst_name.sha256" "$work/ws/target/distrib/$dst_name.sha256"
+  elif [ "$arc_status" = "404" ] && [ "$sha_status" = "404" ]; then
+    python3 - "$root" "$target" "$dst_ext" "$exe_name" "$work/bins/$target-$exe_name" "$work/ws/target/distrib/$dst_name" <<'PYTHON'
+import io, lzma, os, sys, tarfile, zipfile
+
+EPOCH = 1577836800  # 2020-01-01T00:00:00Z
+ZIP_DT = (2020, 1, 1, 0, 0, 0)
+root, target, ext, exe_name, bin_path, out_path = sys.argv[1:7]
+
+exe_bytes = open(bin_path, "rb").read()
+misc_files = [
+    ("CHANGELOG.md", os.path.join(root, "CHANGELOG.md")),
+    ("LICENSE-APACHE", os.path.join(root, "LICENSE-APACHE")),
+    ("LICENSE-MIT", os.path.join(root, "LICENSE-MIT")),
+    ("LICENSE.md", os.path.join(root, "LICENSE.md")),
+    ("README.md", os.path.join(root, "who-fic-cli", "README.md")),
+]
+misc_data = [(arc_name, open(path, "rb").read()) for arc_name, path in misc_files]
+
+if ext == "tar.xz":
+    prefix = f"who-fic-cli-{target}"
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
+        d = tarfile.TarInfo(name=prefix)
+        d.type = tarfile.DIRTYPE
+        d.mode = 0o755
+        d.uid = 0
+        d.gid = 0
+        d.uname = "root"
+        d.gname = "root"
+        d.mtime = EPOCH
+        tf.addfile(d)
+
+        entries = [(exe_name, 0o755, exe_bytes)] + [(n, 0o644, b) for n, b in misc_data]
+        for rel_name, mode, data in sorted(entries, key=lambda e: e[0]):
+            ti = tarfile.TarInfo(name=f"{prefix}/{rel_name}")
+            ti.type = tarfile.REGTYPE
+            ti.mode = mode
+            ti.uid = 0
+            ti.gid = 0
+            ti.uname = "root"
+            ti.gname = "root"
+            ti.mtime = EPOCH
+            ti.size = len(data)
+            tf.addfile(ti, io.BytesIO(data))
+    compressed = lzma.compress(
+        buf.getvalue(),
+        format=lzma.FORMAT_XZ,
+        check=lzma.CHECK_CRC64,
+        preset=6,
+    )
+    with open(out_path, "wb") as fh:
+        fh.write(compressed)
+else:
+    entries = [(exe_name, 0o100755, exe_bytes)] + [(n, 0o100644, b) for n, b in misc_data]
+    with zipfile.ZipFile(out_path, mode="w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for rel_name, mode, data in sorted(entries, key=lambda e: e[0]):
+            zi = zipfile.ZipInfo(filename=rel_name, date_time=ZIP_DT)
+            zi.create_system = 3  # Unix
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = mode << 16
+            zf.writestr(zi, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
+PYTHON
+    sum="$(shasum -a 256 "$work/ws/target/distrib/$dst_name")"
+    printf '%s  %s\n' "$(printf '%s' "${sum%% *}" | tr '[:upper:]' '[:lower:]')" "$dst_name" > "$work/ws/target/distrib/$dst_name.sha256"
+  else
+    echo "update-dist: unexpected or incomplete release pair for $dst_name (archive HTTP $arc_status, sha256 HTTP $sha_status)" >&2
+    exit 1
+  fi
+}
+
+for target in \
+  aarch64-apple-darwin \
+  x86_64-apple-darwin \
+  aarch64-unknown-linux-musl \
+  x86_64-unknown-linux-musl \
+  x86_64-pc-windows-msvc \
+  aarch64-pc-windows-msvc; do
+  process_target "$target"
+done
+
+# Build installers and manifest in an isolated minimal workspace so dist reads
+# the requested VERSION without modifying the checkout or requiring cargo builds.
+cp "$root/dist-workspace.toml" "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/CHANGELOG.md" "$work/ws/"
+cp "$root/who-fic-cli/README.md" "$work/ws/who-fic-cli/README.md"
+printf 'fn main() {}\n' > "$work/ws/who-fic-cli/src/main.rs"
+cat > "$work/ws/Cargo.toml" <<'EOF'
+[workspace]
+resolver = "3"
+members = ["who-fic-cli"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.98"
+license = "MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0"
+repository = "https://github.com/who-fic-rust/who-fic-rust"
+authors = ["Joel Parker Henderson <joel@joelparkerhenderson.com>"]
+
+[profile.dist]
+inherits = "release"
+lto = "thin"
+EOF
+cat > "$work/ws/who-fic-cli/Cargo.toml" <<EOF
+[package]
+name = "who-fic-cli"
+description = "Command-line interface for the WHO Family of International Classifications (FIC)"
+version = "$version"
+readme = "README.md"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "who-fic"
+path = "src/main.rs"
+EOF
+
+(cd "$work/ws" && dist manifest --tag="$tag" --artifacts=all --output-format=json > "$work/base.json")
+
+python3 - "$work/base.json" "$work/ws/target/distrib" <<'PYTHON'
+import hashlib, json, os, sys
+
+base_path, distrib_dir = sys.argv[1:3]
+with open(base_path, "r", encoding="utf-8") as fh:
+    manifest = json.load(fh)
+
+artifacts = manifest.get("artifacts", {})
+found_zips = 0
+for name, art in artifacts.items():
+    if art.get("kind") == "executable-zip":
+        arc_path = os.path.abspath(os.path.join(distrib_dir, name))
+        if not os.path.isfile(arc_path):
+            sys.exit(f"update-dist: missing staged archive {arc_path}")
+        digest = hashlib.sha256(open(arc_path, "rb").read()).hexdigest()
+        art["path"] = arc_path
+        art["checksums"] = {"sha256": digest}
+        ck_name = f"{name}.sha256"
+        ck_path = os.path.abspath(os.path.join(distrib_dir, ck_name))
+        if ck_name in artifacts and os.path.isfile(ck_path):
+            artifacts[ck_name]["path"] = ck_path
+        found_zips += 1
+
+if found_zips != 6:
+    sys.exit(f"update-dist: expected 6 executable-zip artifacts in manifest, found {found_zips}")
+
+with open(os.path.join(distrib_dir, "local-dist-manifest.json"), "w", encoding="utf-8") as fh:
+    json.dump(manifest, fh)
+PYTHON
+
+(cd "$work/ws" && dist build --tag="$tag" --artifacts=global --no-local-paths --output-format=json > "$work/raw.json")
+rm -f "$work/ws/target/distrib/local-dist-manifest.json"
+
+python3 - "$work" "$work/raw.json" "$work/ws/target/distrib" <<'PYTHON'
+import hashlib, json, os, sys
+
+work_dir, raw_path, distrib_dir = sys.argv[1:4]
+
+def scrub(obj):
+    if isinstance(obj, dict):
+        return {
+            k: scrub(v)
+            for k, v in obj.items()
+            if k not in ("upload_files", "path", "target_path")
+        }
+    if isinstance(obj, list):
+        return [scrub(v) for v in obj]
+    return obj
+
+with open(raw_path, "r", encoding="utf-8") as fh:
+    manifest = scrub(json.load(fh))
+
+manifest_text = json.dumps(manifest, indent=2) + "\n"
+for forbidden in (work_dir, os.path.realpath(work_dir)):
+    if forbidden in manifest_text:
+        sys.exit(f"update-dist: local path leaked into dist-manifest.json: {forbidden}")
+
+with open(os.path.join(distrib_dir, "dist-manifest.json"), "w", encoding="utf-8") as fh:
+    fh.write(manifest_text)
+
+expected_archives = [
+    "who-fic-cli-aarch64-apple-darwin.tar.xz",
+    "who-fic-cli-x86_64-apple-darwin.tar.xz",
+    "who-fic-cli-aarch64-unknown-linux-musl.tar.xz",
+    "who-fic-cli-x86_64-unknown-linux-musl.tar.xz",
+    "who-fic-cli-x86_64-pc-windows-msvc.zip",
+    "who-fic-cli-aarch64-pc-windows-msvc.zip",
+]
+sha_sum_text = open(os.path.join(distrib_dir, "sha256.sum"), "r", encoding="utf-8").read()
+sh_text = open(os.path.join(distrib_dir, "who-fic-cli-installer.sh"), "r", encoding="utf-8").read()
+ps1_text = open(os.path.join(distrib_dir, "who-fic-cli-installer.ps1"), "r", encoding="utf-8").read()
+
+for arc in expected_archives:
+    digest = hashlib.sha256(open(os.path.join(distrib_dir, arc), "rb").read()).hexdigest()
+    if f"{digest} *{arc}" not in sha_sum_text:
+        sys.exit(f"update-dist: sha256.sum missing checksum for {arc}")
+    if not arc.endswith(".zip") and digest not in sh_text:
+        sys.exit(f"update-dist: who-fic-cli-installer.sh missing checksum for {arc}")
+PYTHON
+
+mkdir -p "$(dirname "$outdir")"
+rm -rf "$outdir.tmp.$$"
+cp -R "$work/ws/target/distrib" "$outdir.tmp.$$"
+chmod 0644 "$outdir.tmp.$$"/*
+chmod 0755 "$outdir.tmp.$$/who-fic-cli-installer.sh"
+rm -rf "$outdir"
+mv "$outdir.tmp.$$" "$outdir"
+echo "$outdir"

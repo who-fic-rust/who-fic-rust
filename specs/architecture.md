@@ -361,7 +361,7 @@ Reduce any panic to a synthetic regression test in the appropriate crate
 ## CI
 
 GitHub Actions (`.github/workflows/ci.yml`) on push/PR, one job per
-concern: `fmt` (`cargo fmt --all --check`, `bin/test-ci-local` and `bin/test-release-scripts`), `clippy` (`cargo clippy
+concern: `fmt` (`cargo fmt --all --check`, `bin/test-ci-local` and `bin/test-release-scripts` including `cargo-dist` checks for `dist-workspace.toml`), `clippy` (`cargo clippy
 --workspace --all-targets --all-features -- -D warnings`), `test` (matrix
 over `--all-features` / `--no-default-features` / default features),
 `test-windows` (`cargo test -p who-fic-cli -p who-fic-fake --all-features
@@ -392,7 +392,9 @@ release or attaches binaries. Every workflow declares its permissions and pins
 actions to commit hashes, with the version in a comment.
 
 `.github/workflows/pages.yml` builds `docs/` together with
-`cargo doc --workspace --all-features --no-deps` (under `docs/api/`) and
+`cargo doc --workspace --all-features --no-deps` (under `docs/api/`),
+assembles and verifies the signed APT repository under `/apt`
+(`bin/assemble-apt-pages docs/apt _site/apt`), and
 deploys the combined static documentation site to GitHub Pages on pushes to
 `main`.
 

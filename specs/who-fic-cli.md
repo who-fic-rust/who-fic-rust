@@ -48,6 +48,76 @@ versions.
   verified archive for that platform. Validation failures leave both the
   formula and the output directory intact.
 
+## Debian and Ubuntu (APT)
+
+The Debian package is `who-fic`, for `amd64` (`x86_64-unknown-linux-musl`) and
+`arm64` (`aarch64-unknown-linux-musl`), installing `/usr/bin/who-fic` and
+`/usr/share/doc/who-fic/copyright` (`LICENSE.md`). The binary is statically
+linked with musl, so it has no runtime dependencies (`Depends`).
+
+The APT repository is hosted on GitHub Pages at
+`https://who-fic-rust.github.io/who-fic-rust/apt` (suite `stable`, component
+`main`), signed locally with GPG key
+`82BF111F447042D14B08AF68D2724C1A0E3153FD`
+(`https://who-fic-rust.github.io/who-fic-rust/apt/who-fic.asc`). The private
+signing key never leaves the maintainer's machine.
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://who-fic-rust.github.io/who-fic-rust/apt/who-fic.asc | sudo tee /etc/apt/keyrings/who-fic.asc >/dev/null
+echo "deb [signed-by=/etc/apt/keyrings/who-fic.asc] https://who-fic-rust.github.io/who-fic-rust/apt stable main" | sudo tee /etc/apt/sources.list.d/who-fic.list >/dev/null
+sudo chmod 0644 /etc/apt/keyrings/who-fic.asc /etc/apt/sources.list.d/who-fic.list
+sudo apt update
+sudo apt install who-fic
+```
+
+Setting `0644` explicitly on the keyring and source list ensures `_apt` can
+read them even when root's `umask` is `077`.
+
+- `bin/build-deb <BINARY> <ARCH> <OUTDIR> [VERSION]` builds a reproducible
+  Debian 2.0 package `who-fic_<VERSION>_<ARCH>.deb` (`amd64` or `arm64`) using
+  the Python 3 standard library. `<BINARY>` must be a non-empty regular
+  executable; `<VERSION>` defaults to `who-fic-cli/Cargo.toml`.
+- `bin/build-apt-repo [--no-pool] [--non-interactive] <DEBDIR> <OUTDIR>` indexes `amd64` and `arm64`
+  `.deb` packages into `dists/stable/main/binary-<ARCH>/{Packages,Packages.gz}`,
+  writes `dists/stable/Release`, signs `InRelease` and `Release.gpg` (OpenPGP
+  v4, SHA-256) and exports `who-fic.asc` with `APT_KEY_ID` (default
+  `82BF111F447042D14B08AF68D2724C1A0E3153FD`), omits `pool/main/*.deb` when
+  `--no-pool` is set, and runs `bin/verify-apt-repo` before replacing
+  `<OUTDIR>`.
+- `bin/verify-apt-repo [--no-pool] [--expect-key <FINGERPRINT>] <REPODIR>`
+  verifies `who-fic.asc` contains one public key matching `<FINGERPRINT>`
+  (default `82BF111F447042D14B08AF68D2724C1A0E3153FD`), verifies `InRelease`
+  and `Release.gpg` with `gpgv` (rejecting weak digests and checking
+  `InRelease` cleartext matches `Release`), checks `Release` SHA-256/SHA-512
+  and sizes against `Packages` and `Packages.gz` (and decompressed
+  `Packages.gz` against `Packages`), and unless `--no-pool` is passed checks
+  every `pool/main/*.deb` file's size, hashes, control metadata, and single
+  regular executable `/usr/bin/who-fic` with no unreferenced `.deb` files.
+- `bin/update-apt [--debs-only] [--non-interactive] <VERSION> [DEB_DIRECTORY] [REPO_DIRECTORY]` checks the
+  released Linux musl archives against their `.sha256` checksums and verifies
+  each has one regular executable `who-fic` at the root; reuses an
+  already-attached `who-fic_<VERSION>_<ARCH>.deb` + `.deb.sha256` pair after
+  verifying its checksum, control metadata, and exact `/usr/bin/who-fic` byte
+  parity with the verified platform archive, or builds the `.deb` +
+  `.deb.sha256` into `target/apt/<VERSION>/` when both are absent (an
+  incomplete pair fails); signs and writes the pool-less APT metadata to
+  `docs/apt/`. Validation or signing failures leave both output directories
+  intact.
+- `bin/assemble-apt-pages [SRCDIR] [OUTDIR]` verifies `docs/apt/` (`--no-pool`),
+  downloads the `.deb` files listed in `Packages` from the GitHub releases into
+  `<OUTDIR>/pool/main/`, and verifies `<OUTDIR>` with full pool-enabled
+  `bin/verify-apt-repo` against `82BF111F447042D14B08AF68D2724C1A0E3153FD`.
+- `bin/test-deb [amd64|arm64]` builds `who-fic`, packages `.deb`, signs a
+  throwaway APT repository, and tests `apt-get update && apt-get install -y who-fic`,
+  `who-fic check`, and `who-fic fake` in a clean `debian:stable-slim` container.
+
+`who-fic-cli/Cargo.toml` also carries `[package.metadata.deb]`
+(`name = "who-fic"`, `depends = "libc6"` for native glibc `cargo deb` builds,
+matching `section`, `priority`, `LICENSE.md` copyright, and description).
+Release `.deb` packages built by `bin/build-deb` from the static musl archives
+have no runtime `Depends`.
+
 ## winget
 
 ```sh
@@ -68,18 +138,79 @@ runtime is linked statically, so no redistributable is needed.
   The filename may have the binary marker `*` used by Windows `sha256sum`.
   The published manifests live in `microsoft/winget-pkgs`.
 
+## Shell and PowerShell installers (`cargo-dist`)
+
+`dist-workspace.toml` configures `cargo-dist 0.33.1` (`hosting = "github"`,
+`source-tarball = false`, `installers = ["shell", "powershell"]`,
+`install-path = "CARGO_HOME"`,
+`install-updater = false`) across all six release targets (`aarch64-apple-darwin`,
+`x86_64-apple-darwin`, `aarch64-unknown-linux-musl`,
+`x86_64-unknown-linux-musl`, `x86_64-pc-windows-msvc`, and
+`aarch64-pc-windows-msvc`). Root `Cargo.toml` defines `[profile.dist]`
+(`inherits = "release"`, `lto = "thin"`), inheriting `overflow-checks = true`
+(`RCA-ENF-4`). It does not overwrite `.github/workflows/release.yml`, keeping
+actions SHA-pinned and release assets immutable.
+
+macOS and Linux (`arm64`, `x86_64`), shell installer:
+
+```sh
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.sh | sh
+```
+
+Windows (`x64`, `arm64`), PowerShell installer:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.ps1 | iex"
+```
+
+`who-fic-cli-installer.sh` verifies the embedded SHA-256 checksum for the
+target Unix archive before installing. `sha256.sum` and the per-archive
+`.sha256` files cover all six archives. `cargo-dist 0.33.1`'s generated
+`who-fic-cli-installer.ps1` does not verify checksums; Windows users who want
+SHA-256 verification should use `winget` or check the `.zip` against its
+`.sha256`. The published `dist-manifest.json` also enables
+`cargo binstall who-fic-cli` to install prebuilt binaries without compiling.
+
+- `bin/update-dist <VERSION> [OUTPUT_DIRECTORY]` checks all six
+  `who-fic-<VERSION>-<TARGET>.{tar.gz,zip}` platform archives against their
+  `.sha256` checksums and single-executable invariants; reuses any
+  already-published `who-fic-cli-<TARGET>.{tar.xz,zip}` + `.sha256` pair after
+  verifying its checksum and exact executable byte parity (or builds it
+  deterministically with fixed timestamp `2020-01-01T00:00:00Z` and anonymous
+  `root` ownership); and runs `dist manifest` + `dist build --artifacts=global`
+  in an isolated workspace to write `who-fic-cli-installer.sh`,
+  `who-fic-cli-installer.ps1`, `sha256.sum`, and a path-scrubbed
+  `dist-manifest.json` (16 files total) into `target/dist/<VERSION>/`, checking
+  all six digests in `sha256.sum` and all four Unix digests in
+  `who-fic-cli-installer.sh`.
+  Validation failures leave `OUTPUT_DIRECTORY` intact.
+- `bin/publish-dist <VERSION> <DIST_DIRECTORY>` verifies or uploads the 16
+  `cargo-dist` artifacts to `who-fic-cli-v<VERSION>` without overwriting
+  existing files: it checks all six archive/checksum pairs up front for
+  incomplete pairs before any upload, uploads `.sha256` before each archive,
+  and compares already-attached files byte-for-byte against `DIST_DIRECTORY`.
+
 ## Release binaries
 
 `.github/workflows/release.yml` builds `who-fic-<VERSION>-<TARGET>.tar.gz`
 (`.zip` for Windows) and its `.sha256` from the tag and attaches both to the
-release. It runs on the tag, or by hand for an existing tag. The formula and
-the winget manifests pin the checksums, so it never replaces an archive that is
-already attached. Runs for a tag are serialized. For each target, a failed
-asset listing, an incomplete pair, or a checksum that does not match the
-published archive's name and bytes stops the job without uploading anything.
-Skip a verified pair. If both files are absent, upload the checksum first
-and then the archive, without overwriting either. An upload conflict fails
-the job. A partial pair requires manual review before another release attempt.
+release. On `x86_64-unknown-linux-musl` (`amd64`) and
+`aarch64-unknown-linux-musl` (`arm64`), it also builds and attaches
+`who-fic_<VERSION>_<ARCH>.deb` and its `.deb.sha256`. After `build` succeeds,
+the `dist` job runs `bin/update-dist` and `bin/publish-dist` to attach the
+`cargo-dist` archives, checksums, `sha256.sum`, `dist-manifest.json`, and
+shell/PowerShell installer scripts. It runs on the tag, or by hand for an
+existing tag. The formula, APT metadata, `cargo-dist` installers, and winget
+manifests pin the checksums, so it never replaces an archive that is already
+attached. Runs for a tag are serialized. Each artifact/checksum pair is checked
+independently, so rerunning an older tag verifies existing `.tar.gz` pairs and
+adds missing `.deb` or `cargo-dist` assets without replacing anything. For each
+pair, a failed asset listing, an incomplete pair, or a checksum that does not
+match the published file's name and bytes stops the job without uploading
+anything. Skip a verified pair. If both files are absent, upload the checksum
+first and then the archive or package, without overwriting either. An upload
+conflict fails the job. A partial pair requires manual review before another
+release attempt.
 
 ## `who-fic fake`
 

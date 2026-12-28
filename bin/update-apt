@@ -1,0 +1,232 @@
+#!/bin/sh
+# Download and verify released Linux musl archives, reuse or build .deb packages
+# with byte-parity checks, and sign the pool-less APT metadata into docs/apt/
+# (specs/who-fic-cli.md).
+# Usage: bin/update-apt [--debs-only] [--non-interactive] VERSION [DEB_DIRECTORY] [REPO_DIRECTORY]
+set -eu
+
+debs_only=0
+non_interactive="${APT_NONINTERACTIVE:-0}"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --debs-only)
+      debs_only=1
+      shift
+      ;;
+    --non-interactive)
+      non_interactive=1
+      shift
+      ;;
+    -h|--help)
+      echo "usage: bin/update-apt [--debs-only] [--non-interactive] VERSION [DEB_DIRECTORY] [REPO_DIRECTORY]"
+      exit 0
+      ;;
+    -*)
+      echo "update-apt: unknown option: $1" >&2
+      exit 2
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if [ "$#" -lt 1 ] || [ "$#" -gt 3 ]; then
+  echo "usage: bin/update-apt [--debs-only] [--non-interactive] VERSION [DEB_DIRECTORY] [REPO_DIRECTORY]" >&2
+  exit 2
+fi
+
+version="$1"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+debs_out="${2:-$root/target/apt/$version}"
+repo_out="${3:-$root/docs/apt}"
+key_id="${APT_KEY_ID:-82BF111F447042D14B08AF68D2724C1A0E3153FD}"
+repo="${APT_GITHUB_REPO:-who-fic-rust/who-fic-rust}"
+tag="who-fic-cli-v$version"
+base="https://github.com/$repo/releases/download/$tag"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-upapt.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/debs" "$work/repo"
+
+# Checks a single-record SHA-256 checksum file against the file's actual digest.
+verify_sha256_file() {
+  checksum_file="$1"
+  target_file="$2"
+  expected_name="$3"
+  expected_sha="$(LC_ALL=C awk -v file="$expected_name" '
+    { sub(/\r$/, "") }
+    NR != 1 || NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-fA-F]/ { exit 1 }
+    $2 != file && $2 != ("*" file) { exit 1 }
+    { print tolower($1) }
+    END { if (NR != 1) exit 1 }
+  ' "$checksum_file")" || { echo "update-apt: bad checksum file for $expected_name" >&2; exit 1; }
+  actual_sha="$(shasum -a 256 "$target_file")"
+  actual_sha="$(printf '%s' "${actual_sha%% *}" | tr '[:upper:]' '[:lower:]')"
+  [ "$actual_sha" = "$expected_sha" ] || {
+    echo "update-apt: $expected_name does not match its checksum" >&2
+    exit 1
+  }
+}
+
+process_arch() {
+  arch="$1"
+  target="$2"
+  tar_name="who-fic-$version-$target.tar.gz"
+  deb_name="who-fic_${version}_${arch}.deb"
+
+  curl -fsSL "$base/$tar_name.sha256" -o "$work/$tar_name.sha256"
+  curl -fsSL "$base/$tar_name" -o "$work/$tar_name"
+  verify_sha256_file "$work/$tar_name.sha256" "$work/$tar_name" "$tar_name"
+
+  mkdir -p "$work/$arch"
+  python3 - "$work/$tar_name" "$work/$arch/who-fic" <<'PYTHON'
+import os, pathlib, sys, tarfile
+
+archive_path, out_path = sys.argv[1], sys.argv[2]
+try:
+    with tarfile.open(archive_path, "r:gz") as tf:
+        matches = [
+            m for m in tf.getmembers()
+            if pathlib.PurePosixPath(m.name) == pathlib.PurePosixPath("who-fic")
+        ]
+        if len(matches) != 1 or not matches[0].isfile() or (matches[0].mode & 0o111) == 0 or matches[0].size <= 0:
+            sys.exit(f"update-apt: expected one non-empty regular executable who-fic in {archive_path}")
+        data = tf.extractfile(matches[0]).read()
+except (tarfile.TarError, OSError, EOFError) as exc:
+    sys.exit(f"update-apt: cannot read archive {archive_path}: {exc}")
+
+if not data:
+    sys.exit(f"update-apt: empty who-fic binary in {archive_path}")
+with open(out_path, "wb") as fh:
+    fh.write(data)
+os.chmod(out_path, 0o755)
+PYTHON
+
+  deb_status="$(curl -sSL -o "$work/$deb_name" -w '%{http_code}' "$base/$deb_name")"
+  sha_status="$(curl -sSL -o "$work/$deb_name.sha256" -w '%{http_code}' "$base/$deb_name.sha256")"
+
+  if [ "$deb_status" = "200" ] && [ "$sha_status" = "200" ]; then
+    verify_sha256_file "$work/$deb_name.sha256" "$work/$deb_name" "$deb_name"
+    python3 - "$work/$deb_name" "$work/$arch/who-fic" "$version" "$arch" <<'PYTHON'
+import io, posixpath, sys, tarfile
+
+deb_path, bin_path, exp_ver, exp_arch = sys.argv[1:5]
+
+def fail(msg):
+    sys.exit(f"update-apt: {msg}")
+
+def parse_ar(data):
+    if not data.startswith(b"!<arch>\n"):
+        fail(f"{deb_path}: not an ar archive")
+    pos = 8
+    members = {}
+    order = []
+    while pos < len(data):
+        if pos + 60 > len(data):
+            fail(f"{deb_path}: truncated ar header")
+        hdr = data[pos : pos + 60]
+        pos += 60
+        if hdr[58:60] != b"`\n":
+            fail(f"{deb_path}: invalid ar header terminator")
+        name = hdr[0:16].decode("ascii").strip().rstrip("/")
+        size = int(hdr[48:58].decode("ascii").strip())
+        if size < 0 or pos + size > len(data):
+            fail(f"{deb_path}: truncated ar member {name}")
+        members[name] = data[pos : pos + size]
+        order.append(name)
+        pos += size
+        if size % 2 == 1:
+            pos += 1
+    return order, members
+
+with open(deb_path, "rb") as fh:
+    deb_data = fh.read()
+with open(bin_path, "rb") as fh:
+    expected_bin = fh.read()
+
+order, members = parse_ar(deb_data)
+if len(order) < 3 or order[0] != "debian-binary" or members["debian-binary"] != b"2.0\n":
+    fail(f"{deb_path}: invalid Debian 2.0 package")
+
+ctrl_names = [n for n in order if n.startswith("control.tar")]
+data_names = [n for n in order if n.startswith("data.tar")]
+if len(ctrl_names) != 1 or len(data_names) != 1:
+    fail(f"{deb_path}: expected one control.tar.* and one data.tar.*")
+
+try:
+    with tarfile.open(fileobj=io.BytesIO(members[ctrl_names[0]]), mode="r:*") as ctf:
+        ctrls = [m for m in ctf.getmembers() if posixpath.normpath(m.name) == "control"]
+        if len(ctrls) != 1 or not ctrls[0].isfile():
+            fail(f"{deb_path}: expected one regular control file")
+        ctrl_text = ctf.extractfile(ctrls[0]).read().decode("utf-8")
+except (tarfile.TarError, UnicodeDecodeError, OSError) as exc:
+    fail(f"{deb_path}: cannot read control archive: {exc}")
+
+fields = {}
+current = None
+for line in ctrl_text.splitlines():
+    if line.startswith((" ", "\t")):
+        if current:
+            fields[current] += "\n" + line
+    elif ":" in line:
+        k, v = line.split(":", 1)
+        fields[k.strip()] = v.strip()
+        current = k.strip()
+
+if fields.get("Package") != "who-fic":
+    fail(f"{deb_path}: unexpected Package {fields.get('Package')!r}")
+if fields.get("Version") != exp_ver:
+    fail(f"{deb_path}: unexpected Version {fields.get('Version')!r} (expected {exp_ver!r})")
+if fields.get("Architecture") != exp_arch:
+    fail(f"{deb_path}: unexpected Architecture {fields.get('Architecture')!r} (expected {exp_arch!r})")
+
+try:
+    with tarfile.open(fileobj=io.BytesIO(members[data_names[0]]), mode="r:*") as dtf:
+        bins = [m for m in dtf.getmembers() if posixpath.normpath(m.name) == "usr/bin/who-fic"]
+        if len(bins) != 1 or not bins[0].isfile() or (bins[0].mode & 0o111) == 0:
+            fail(f"{deb_path}: expected one regular executable usr/bin/who-fic")
+        actual_bin = dtf.extractfile(bins[0]).read()
+except (tarfile.TarError, OSError) as exc:
+    fail(f"{deb_path}: cannot read data archive: {exc}")
+
+if actual_bin != expected_bin:
+    fail(f"{deb_path}: usr/bin/who-fic does not match verified platform archive")
+PYTHON
+    cp "$work/$deb_name" "$work/debs/$deb_name"
+    cp "$work/$deb_name.sha256" "$work/debs/$deb_name.sha256"
+  elif [ "$deb_status" = "404" ] && [ "$sha_status" = "404" ]; then
+    "$root/bin/build-deb" "$work/$arch/who-fic" "$arch" "$work/debs" "$version"
+    sum="$(shasum -a 256 "$work/debs/$deb_name")"
+    printf '%s  %s\n' "$(printf '%s' "${sum%% *}" | tr '[:upper:]' '[:lower:]')" "$deb_name" > "$work/debs/$deb_name.sha256"
+  else
+    echo "update-apt: unexpected or incomplete release pair for $deb_name (deb HTTP $deb_status, sha256 HTTP $sha_status)" >&2
+    exit 1
+  fi
+}
+
+process_arch amd64 x86_64-unknown-linux-musl
+process_arch arm64 aarch64-unknown-linux-musl
+
+if [ "$debs_only" = "1" ]; then
+  mkdir -p "$debs_out"
+  cp "$work/debs"/*.deb "$work/debs"/*.deb.sha256 "$debs_out/"
+  echo "$debs_out"
+  exit 0
+fi
+
+if [ "$non_interactive" = "1" ]; then
+  APT_KEY_ID="$key_id" "$root/bin/build-apt-repo" --no-pool --non-interactive "$work/debs" "$work/repo"
+else
+  APT_KEY_ID="$key_id" "$root/bin/build-apt-repo" --no-pool "$work/debs" "$work/repo"
+fi
+
+mkdir -p "$debs_out"
+cp "$work/debs"/*.deb "$work/debs"/*.deb.sha256 "$debs_out/"
+
+mkdir -p "$(dirname "$repo_out")"
+rm -rf "$repo_out.tmp"
+cp -R "$work/repo" "$repo_out.tmp"
+rm -rf "$repo_out"
+mv "$repo_out.tmp" "$repo_out"
+echo "$debs_out"

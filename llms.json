@@ -90,6 +90,27 @@
           "brew install who-fic-rust/tap/who-fic"
         ]
       },
+      "apt": {
+        "platforms": [
+          "debian",
+          "ubuntu"
+        ],
+        "architectures": [
+          "amd64",
+          "arm64"
+        ],
+        "repository": "https://who-fic-rust.github.io/who-fic-rust/apt",
+        "signing_key_url": "https://who-fic-rust.github.io/who-fic-rust/apt/who-fic.asc",
+        "signing_key_fingerprint": "82BF111F447042D14B08AF68D2724C1A0E3153FD",
+        "commands": [
+          "sudo install -d -m 0755 /etc/apt/keyrings",
+          "curl -fsSL https://who-fic-rust.github.io/who-fic-rust/apt/who-fic.asc | sudo tee /etc/apt/keyrings/who-fic.asc >/dev/null",
+          "echo \"deb [signed-by=/etc/apt/keyrings/who-fic.asc] https://who-fic-rust.github.io/who-fic-rust/apt stable main\" | sudo tee /etc/apt/sources.list.d/who-fic.list >/dev/null",
+          "sudo chmod 0644 /etc/apt/keyrings/who-fic.asc /etc/apt/sources.list.d/who-fic.list",
+          "sudo apt update",
+          "sudo apt install who-fic"
+        ]
+      },
       "winget": {
         "platforms": [
           "windows"
@@ -100,6 +121,41 @@
         "package_id": "who-fic-rust.who-fic",
         "available": false,
         "note": "Not in Microsoft's repository yet; until it is, use the Windows zip from the releases page."
+      },
+      "shell": {
+        "platforms": [
+          "macos",
+          "linux"
+        ],
+        "architectures": [
+          "arm64",
+          "x86_64"
+        ],
+        "commands": [
+          "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.sh | sh"
+        ]
+      },
+      "powershell": {
+        "platforms": [
+          "windows"
+        ],
+        "architectures": [
+          "x64",
+          "arm64"
+        ],
+        "commands": [
+          "powershell -ExecutionPolicy Bypass -c \"irm https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.ps1 | iex\""
+        ]
+      },
+      "cargo_binstall": {
+        "platforms": [
+          "macos",
+          "linux",
+          "windows"
+        ],
+        "commands": [
+          "cargo binstall who-fic-cli"
+        ]
       },
       "cargo": {
         "platforms": [

@@ -1,0 +1,488 @@
+#!/bin/sh
+# Verify a signed APT repository against a pinned OpenPGP fingerprint
+# (specs/who-fic-cli.md).
+# Usage: bin/verify-apt-repo [--no-pool] [--expect-key FINGERPRINT] REPODIR
+set -eu
+
+default_key="82BF111F447042D14B08AF68D2724C1A0E3153FD"
+no_pool=0
+expect_key="$default_key"
+repodir=""
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --no-pool)
+      no_pool=1
+      shift
+      ;;
+    --expect-key)
+      [ "$#" -ge 2 ] || { echo "verify-apt-repo: --expect-key requires a fingerprint" >&2; exit 2; }
+      expect_key="$2"
+      shift 2
+      ;;
+    --expect-key=*)
+      expect_key="${1#--expect-key=}"
+      shift
+      ;;
+    -h|--help)
+      echo "usage: bin/verify-apt-repo [--no-pool] [--expect-key FINGERPRINT] REPODIR"
+      exit 0
+      ;;
+    -*)
+      echo "verify-apt-repo: unknown option: $1" >&2
+      exit 2
+      ;;
+    *)
+      [ -z "$repodir" ] || { echo "verify-apt-repo: unexpected argument: $1" >&2; exit 2; }
+      repodir="$1"
+      shift
+      ;;
+  esac
+done
+
+[ -n "$repodir" ] || { echo "usage: bin/verify-apt-repo [--no-pool] [--expect-key FINGERPRINT] REPODIR" >&2; exit 2; }
+expect_key="$(printf '%s' "$expect_key" | tr '[:lower:]' '[:upper:]')"
+printf '%s\n' "$expect_key" | grep -Eqx '[0-9A-F]{40}' || {
+  echo "verify-apt-repo: invalid fingerprint: $expect_key" >&2
+  exit 2
+}
+
+for req in "$repodir/who-fic.asc" "$repodir/dists/stable/Release" "$repodir/dists/stable/InRelease" "$repodir/dists/stable/Release.gpg"; do
+  [ -s "$req" ] || { echo "verify-apt-repo: missing or empty file: $req" >&2; exit 1; }
+done
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-aptv.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+mkdir -m 0700 "$work/gnupg"
+
+show_out="$(GNUPGHOME="$work/gnupg" gpg --batch --with-colons --import-options show-only --import "$repodir/who-fic.asc")"
+primary_fpr="$(python3 - "$expect_key" <<'PYTHON' "$show_out"
+import sys
+
+expected = sys.argv[1]
+lines = sys.argv[2].splitlines()
+
+pub_count = 0
+primary_fpr = None
+sub_fprs = set()
+current = None
+
+for line in lines:
+    if not line:
+        continue
+    parts = line.split(":")
+    rec = parts[0]
+    if rec == "pub":
+        pub_count += 1
+        current = "pub"
+    elif rec == "sub":
+        current = "sub"
+    elif rec == "fpr" and len(parts) > 9:
+        fpr = parts[9].upper()
+        if current == "pub":
+            if primary_fpr is None:
+                primary_fpr = fpr
+            current = None
+        elif current == "sub":
+            sub_fprs.add(fpr)
+            current = None
+
+if pub_count != 1 or not primary_fpr:
+    sys.exit(f"verify-apt-repo: expected exactly one public key in who-fic.asc (found {pub_count})")
+if expected != primary_fpr and expected not in sub_fprs:
+    sys.exit(f"verify-apt-repo: key fingerprint {expected} not found in who-fic.asc (primary {primary_fpr})")
+print(primary_fpr)
+PYTHON
+)"
+
+GNUPGHOME="$work/gnupg" gpg --batch --dearmor --output "$work/keyring.gpg" "$repodir/who-fic.asc"
+
+inrelease_status="$(gpgv --keyring "$work/keyring.gpg" \
+  --weak-digest SHA1 --weak-digest MD5 --weak-digest RIPEMD160 \
+  --status-fd 1 \
+  "$repodir/dists/stable/InRelease")"
+
+# Extract the verified cleartext payload with gpg --verify --output, because
+# GnuPG's gpgv accepts -o/--output on the command line without writing the file.
+GNUPGHOME="$work/gnupg" gpg --batch --no-default-keyring \
+  --keyring "$work/keyring.gpg" \
+  --weak-digest SHA1 --weak-digest MD5 --weak-digest RIPEMD160 \
+  --output "$work/inrelease_body" --verify "$repodir/dists/stable/InRelease" >/dev/null 2>&1
+
+release_gpg_status="$(gpgv --keyring "$work/keyring.gpg" \
+  --weak-digest SHA1 --weak-digest MD5 --weak-digest RIPEMD160 \
+  --status-fd 1 \
+  "$repodir/dists/stable/Release.gpg" "$repodir/dists/stable/Release")"
+
+python3 - "$repodir" "$no_pool" "$expect_key" "$primary_fpr" \
+  "$work/inrelease_body" "$inrelease_status" "$release_gpg_status" <<'PYTHON'
+import gzip
+import hashlib
+import io
+import os
+import posixpath
+import re
+import sys
+import tarfile
+
+VERSION_RE = re.compile(r"^[0-9A-Za-z.+~-]+$")
+HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+HEX128_RE = re.compile(r"^[0-9a-f]{128}$")
+ARCHES = ("amd64", "arm64")
+EXPECTED_INDEX_PATHS = (
+    "main/binary-amd64/Packages",
+    "main/binary-amd64/Packages.gz",
+    "main/binary-arm64/Packages",
+    "main/binary-arm64/Packages.gz",
+)
+# OpenPGP hash algorithm IDs: SHA-256 (8), SHA-384 (9), SHA-512 (10).
+STRONG_HASH_ALGOS = {8, 9, 10}
+
+
+def fail(msg):
+    print(f"verify-apt-repo: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def check_validsig(label, status_text, expect_fpr, primary_fpr):
+    matched = False
+    for line in status_text.splitlines():
+        if not line.startswith("[GNUPG:] VALIDSIG "):
+            continue
+        fields = line[len("[GNUPG:] VALIDSIG "):].split()
+        if len(fields) < 10:
+            fail(f"{label}: malformed VALIDSIG line")
+        sig_fpr = fields[0].upper()
+        try:
+            # GnuPG VALIDSIG: <fpr> <date> <sig-ts> <expire-ts> <ver> <res> <pk> <hash> <class> <pk-fpr>
+            hash_algo = int(fields[7])
+        except ValueError:
+            fail(f"{label}: non-numeric hash algorithm in VALIDSIG")
+        pk_fpr = fields[9].upper()
+        if pk_fpr != primary_fpr:
+            fail(f"{label}: primary key fingerprint mismatch ({pk_fpr} != {primary_fpr})")
+        if expect_fpr != sig_fpr and expect_fpr != pk_fpr:
+            fail(f"{label}: signing key does not match expected fingerprint {expect_fpr}")
+        if hash_algo not in STRONG_HASH_ALGOS:
+            fail(f"{label}: weak digest algorithm ID {hash_algo}")
+        matched = True
+        break
+    if not matched:
+        fail(f"{label}: missing VALIDSIG status")
+
+
+def parse_ar(data, label):
+    if not data.startswith(b"!<arch>\n"):
+        fail(f"{label}: not an ar archive")
+    pos = 8
+    members = {}
+    order = []
+    while pos < len(data):
+        if pos + 60 > len(data):
+            fail(f"{label}: truncated ar header")
+        hdr = data[pos : pos + 60]
+        pos += 60
+        if hdr[58:60] != b"`\n":
+            fail(f"{label}: bad ar header terminator")
+        try:
+            name = hdr[0:16].decode("ascii").strip().rstrip("/")
+            size = int(hdr[48:58].decode("ascii").strip())
+        except (UnicodeDecodeError, ValueError):
+            fail(f"{label}: invalid ar header field")
+        if size < 0 or pos + size > len(data):
+            fail(f"{label}: truncated ar member {name}")
+        if name in members:
+            fail(f"{label}: duplicate ar member {name}")
+        members[name] = data[pos : pos + size]
+        order.append(name)
+        pos += size
+        if size % 2 == 1:
+            if pos >= len(data):
+                fail(f"{label}: missing ar padding byte after {name}")
+            pos += 1
+    return order, members
+
+
+def parse_rfc822_fields(text, label):
+    fields = {}
+    current_key = None
+    for raw_line in text.splitlines():
+        if raw_line.startswith((" ", "\t")):
+            if current_key is None:
+                fail(f"{label}: unexpected continuation line")
+            fields[current_key] = fields[current_key] + "\n" + raw_line
+        else:
+            if ":" not in raw_line:
+                fail(f"{label}: malformed line: {raw_line!r}")
+            key, val = raw_line.split(":", 1)
+            key = key.strip()
+            if not key:
+                fail(f"{label}: empty field name")
+            if key in fields:
+                fail(f"{label}: duplicate field {key}")
+            fields[key] = val.strip()
+            current_key = key
+    return fields
+
+
+def parse_checksum_section(value, label):
+    entries = {}
+    for line in value.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) != 3:
+            fail(f"Release {label}: malformed checksum line: {line!r}")
+        digest, size_str, rel_path = parts
+        try:
+            size = int(size_str)
+        except ValueError:
+            fail(f"Release {label}: invalid size for {rel_path}")
+        if rel_path in entries:
+            fail(f"Release {label}: duplicate entry for {rel_path}")
+        entries[rel_path] = (digest.lower(), size)
+    return entries
+
+
+def validate_tar_paths(tf, label):
+    for member in tf.getmembers():
+        norm = posixpath.normpath(member.name)
+        if member.name.startswith("/") or norm == ".." or norm.startswith("../"):
+            fail(f"{label}: unsafe tar path {member.name!r}")
+
+
+def verify_deb(path, expected_version, expected_arch, expected_size, expected_sha256, expected_sha512):
+    label = os.path.basename(path)
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError as exc:
+        fail(f"cannot read {path}: {exc}")
+    if len(data) != expected_size:
+        fail(f"{label}: size mismatch ({len(data)} != {expected_size})")
+    actual_sha256 = hashlib.sha256(data).hexdigest()
+    if actual_sha256 != expected_sha256:
+        fail(f"{label}: SHA256 mismatch")
+    actual_sha512 = hashlib.sha512(data).hexdigest()
+    if actual_sha512 != expected_sha512:
+        fail(f"{label}: SHA512 mismatch")
+
+    order, members = parse_ar(data, label)
+    if len(order) < 3 or order[0] != "debian-binary":
+        fail(f"{label}: invalid Debian package member layout")
+    if members["debian-binary"] != b"2.0\n":
+        fail(f"{label}: unsupported debian-binary version")
+
+    control_names = [n for n in order if n.startswith("control.tar")]
+    data_names = [n for n in order if n.startswith("data.tar")]
+    if len(control_names) != 1 or len(data_names) != 1:
+        fail(f"{label}: expected exactly one control.tar.* and one data.tar.*")
+
+    try:
+        with tarfile.open(fileobj=io.BytesIO(members[control_names[0]]), mode="r:*") as ctf:
+            validate_tar_paths(ctf, f"{label} control")
+            ctrl_members = [
+                m for m in ctf.getmembers()
+                if posixpath.normpath(m.name) == "control"
+            ]
+            if len(ctrl_members) != 1 or not ctrl_members[0].isfile():
+                fail(f"{label}: expected exactly one regular control file")
+            ctrl_text = ctf.extractfile(ctrl_members[0]).read().decode("utf-8")
+    except (tarfile.TarError, UnicodeDecodeError, OSError) as exc:
+        fail(f"{label}: cannot read control archive: {exc}")
+
+    ctrl = parse_rfc822_fields(ctrl_text, f"{label} control")
+    if ctrl.get("Package") != "who-fic":
+        fail(f"{label}: unexpected Package {ctrl.get('Package')!r}")
+    if ctrl.get("Version") != expected_version:
+        fail(f"{label}: unexpected Version {ctrl.get('Version')!r} (expected {expected_version!r})")
+    if ctrl.get("Architecture") != expected_arch:
+        fail(f"{label}: unexpected Architecture {ctrl.get('Architecture')!r} (expected {expected_arch!r})")
+
+    try:
+        with tarfile.open(fileobj=io.BytesIO(members[data_names[0]]), mode="r:*") as dtf:
+            validate_tar_paths(dtf, f"{label} data")
+            bins = [
+                m for m in dtf.getmembers()
+                if posixpath.normpath(m.name) == "usr/bin/who-fic"
+            ]
+            if len(bins) != 1 or not bins[0].isfile() or (bins[0].mode & 0o111) == 0:
+                fail(f"{label}: expected one regular executable usr/bin/who-fic")
+            if bins[0].size <= 0:
+                fail(f"{label}: usr/bin/who-fic is empty")
+    except (tarfile.TarError, OSError) as exc:
+        fail(f"{label}: cannot read data archive: {exc}")
+
+
+def main():
+    repodir = sys.argv[1]
+    no_pool = sys.argv[2] == "1"
+    expect_fpr = sys.argv[3]
+    primary_fpr = sys.argv[4]
+    inrelease_body_path = sys.argv[5]
+    inrelease_status = sys.argv[6]
+    release_gpg_status = sys.argv[7]
+
+    check_validsig("InRelease", inrelease_status, expect_fpr, primary_fpr)
+    check_validsig("Release.gpg", release_gpg_status, expect_fpr, primary_fpr)
+
+    release_path = os.path.join(repodir, "dists", "stable", "Release")
+    try:
+        with open(release_path, "rb") as fh:
+            release_bytes = fh.read()
+        with open(inrelease_body_path, "rb") as fh:
+            inrelease_body = fh.read()
+    except OSError as exc:
+        fail(f"cannot read Release metadata: {exc}")
+
+    if b"\r" in release_bytes:
+        fail("Release contains CR characters")
+    for idx, line in enumerate(release_bytes.split(b"\n"), 1):
+        if line.endswith((b" ", b"\t")):
+            fail(f"Release line {idx} has trailing whitespace")
+
+    if inrelease_body.rstrip(b"\n") != release_bytes.rstrip(b"\n"):
+        fail("InRelease cleartext does not match Release")
+
+    inrelease_path = os.path.join(repodir, "dists", "stable", "InRelease")
+    try:
+        with open(inrelease_path, "rb") as fh:
+            inrelease_raw = fh.read()
+    except OSError as exc:
+        fail(f"cannot read InRelease: {exc}")
+    if inrelease_raw.startswith(b"-----BEGIN PGP SIGNED MESSAGE-----"):
+        end_marker = b"-----END PGP SIGNATURE-----"
+        end_idx = inrelease_raw.find(end_marker)
+        if end_idx < 0:
+            fail("InRelease missing END PGP SIGNATURE marker")
+        trailing = inrelease_raw[end_idx + len(end_marker):]
+        if trailing not in (b"", b"\n", b"\r\n"):
+            fail("InRelease has unexpected trailing data after signature")
+
+    try:
+        release_text = release_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        fail(f"Release is not valid UTF-8: {exc}")
+
+    release = parse_rfc822_fields(release_text, "Release")
+    if release.get("Suite") != "stable":
+        fail(f"unexpected Suite: {release.get('Suite')!r}")
+    if release.get("Codename") != "stable":
+        fail(f"unexpected Codename: {release.get('Codename')!r}")
+    if release.get("Architectures") != "amd64 arm64":
+        fail(f"unexpected Architectures: {release.get('Architectures')!r}")
+    if release.get("Components") != "main":
+        fail(f"unexpected Components: {release.get('Components')!r}")
+    if "SHA256" not in release or "SHA512" not in release:
+        fail("Release missing SHA256 or SHA512 section")
+
+    sha256_map = parse_checksum_section(release["SHA256"], "SHA256")
+    sha512_map = parse_checksum_section(release["SHA512"], "SHA512")
+
+    expected_set = set(EXPECTED_INDEX_PATHS)
+    if set(sha256_map.keys()) != expected_set:
+        fail(f"Release SHA256 has unexpected index set: {sorted(sha256_map.keys())}")
+    if set(sha512_map.keys()) != expected_set:
+        fail(f"Release SHA512 has unexpected index set: {sorted(sha512_map.keys())}")
+
+    index_bytes = {}
+    for rel_path in EXPECTED_INDEX_PATHS:
+        full_path = os.path.join(repodir, "dists", "stable", rel_path)
+        try:
+            with open(full_path, "rb") as fh:
+                data = fh.read()
+        except OSError as exc:
+            fail(f"missing index file {rel_path}: {exc}")
+        exp256, exp_sz256 = sha256_map[rel_path]
+        exp512, exp_sz512 = sha512_map[rel_path]
+        if len(data) != exp_sz256 or len(data) != exp_sz512:
+            fail(f"{rel_path}: size mismatch against Release")
+        if hashlib.sha256(data).hexdigest() != exp256:
+            fail(f"{rel_path}: SHA256 mismatch against Release")
+        if hashlib.sha512(data).hexdigest() != exp512:
+            fail(f"{rel_path}: SHA512 mismatch against Release")
+        index_bytes[rel_path] = data
+
+    referenced = {}
+    seen_tuples = set()
+    for arch in ARCHES:
+        raw_pkg = index_bytes[f"main/binary-{arch}/Packages"]
+        raw_gz = index_bytes[f"main/binary-{arch}/Packages.gz"]
+        try:
+            decompressed = gzip.decompress(raw_gz)
+        except OSError as exc:
+            fail(f"main/binary-{arch}/Packages.gz: invalid gzip: {exc}")
+        if decompressed != raw_pkg:
+            fail(f"main/binary-{arch}/Packages.gz does not decompress to Packages")
+        try:
+            pkg_text = raw_pkg.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            fail(f"main/binary-{arch}/Packages is not valid UTF-8: {exc}")
+
+        stanzas = [s for s in pkg_text.strip().split("\n\n") if s.strip()]
+        if not stanzas:
+            fail(f"main/binary-{arch}/Packages contains no packages")
+        for idx, stanza_text in enumerate(stanzas, 1):
+            st = parse_rfc822_fields(stanza_text, f"Packages({arch})#{idx}")
+            pkg = st.get("Package")
+            ver = st.get("Version")
+            st_arch = st.get("Architecture")
+            fname = st.get("Filename")
+            size_str = st.get("Size", "")
+            sha256 = st.get("SHA256", "").lower()
+            sha512 = st.get("SHA512", "").lower()
+
+            if pkg != "who-fic":
+                fail(f"Packages({arch})#{idx}: unexpected Package {pkg!r}")
+            if st_arch != arch:
+                fail(f"Packages({arch})#{idx}: unexpected Architecture {st_arch!r}")
+            if not ver or not VERSION_RE.match(ver):
+                fail(f"Packages({arch})#{idx}: invalid Version {ver!r}")
+            expected_fname = f"pool/main/who-fic_{ver}_{arch}.deb"
+            if fname != expected_fname:
+                fail(f"Packages({arch})#{idx}: unexpected Filename {fname!r} (expected {expected_fname!r})")
+            try:
+                size = int(size_str)
+            except ValueError:
+                fail(f"Packages({arch})#{idx}: invalid Size {size_str!r}")
+            if size <= 0:
+                fail(f"Packages({arch})#{idx}: non-positive Size {size}")
+            if not HEX64_RE.match(sha256):
+                fail(f"Packages({arch})#{idx}: invalid SHA256")
+            if not HEX128_RE.match(sha512):
+                fail(f"Packages({arch})#{idx}: invalid SHA512")
+            key = (pkg, ver, st_arch)
+            if key in seen_tuples:
+                fail(f"Packages({arch})#{idx}: duplicate entry {key}")
+            seen_tuples.add(key)
+            base_name = os.path.basename(fname)
+            referenced[base_name] = (ver, arch, size, sha256, sha512)
+
+    if not no_pool:
+        pool_dir = os.path.join(repodir, "pool", "main")
+        if not os.path.isdir(pool_dir):
+            fail("missing pool/main directory")
+        actual_files = set(os.listdir(pool_dir))
+        expected_files = set(referenced.keys())
+        missing = sorted(expected_files - actual_files)
+        extra = sorted(actual_files - expected_files)
+        if missing:
+            fail(f"missing .deb files in pool/main: {missing}")
+        if extra:
+            fail(f"unexpected unreferenced files in pool/main: {extra}")
+        for base_name in sorted(referenced.keys()):
+            ver, arch, size, sha256, sha512 = referenced[base_name]
+            verify_deb(
+                os.path.join(pool_dir, base_name),
+                ver,
+                arch,
+                size,
+                sha256,
+                sha512,
+            )
+
+
+if __name__ == "__main__":
+    main()
+PYTHON

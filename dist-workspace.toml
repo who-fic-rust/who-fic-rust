@@ -1,0 +1,21 @@
+[workspace]
+members = ["cargo:."]
+
+# Config for 'dist' (specs/who-fic-cli.md).
+# CI uses .github/workflows/release.yml (SHA-pinned actions, immutable pairs)
+# rather than letting `dist generate` overwrite it.
+[dist]
+cargo-dist-version = "0.33.1"
+hosting = "github"
+source-tarball = false
+installers = ["shell", "powershell"]
+targets = [
+    "aarch64-apple-darwin",
+    "aarch64-unknown-linux-musl",
+    "aarch64-pc-windows-msvc",
+    "x86_64-apple-darwin",
+    "x86_64-unknown-linux-musl",
+    "x86_64-pc-windows-msvc",
+]
+install-path = "CARGO_HOME"
+install-updater = false

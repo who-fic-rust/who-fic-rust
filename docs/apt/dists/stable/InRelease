@@ -1,0 +1,29 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: who-fic-rust
+Label: who-fic
+Suite: stable
+Codename: stable
+Date: Mon, 28 Dec 2026 12:45:42 UTC
+Architectures: amd64 arm64
+Components: main
+Description: Command-line interface for the WHO Family of International Classifications
+SHA256:
+ 8056958e344e0990f60cbfc46df7ab63f3bcefb11ffc0f2a9a45a533e6271dbb              707 main/binary-amd64/Packages
+ 7006cab6365370fbbdf79e30721b29c380a860262348c418ba6d0aea80ae509c              482 main/binary-amd64/Packages.gz
+ 2284d692a09892c0dcc333a0752a04ba1d5e2fd9c776d9c3c0f1e1cec6581a08              707 main/binary-arm64/Packages
+ 21460b502b697e131670b02443de29c13fc8d61cff2b115c87a1f62a053ae3ce              483 main/binary-arm64/Packages.gz
+SHA512:
+ 71da7c5242a7820eafd11c75ecebcd5fec0719455eeb73a8ecbf61dd9e10d90c08f348684d7af42ad0eae43fffe3e220243cc948230bd5c1785aded2e69949be              707 main/binary-amd64/Packages
+ e51e9af49fa74c859465b6e1250d769c8545c71907a69868e7b94e38bb4491f033c8c146ab1ca163fa3e4bd9132bed472f108032e976ba7ca297387a55183cf1              482 main/binary-amd64/Packages.gz
+ ae28d05a2cef6559d80651662c455aaecfbf5beeb4c7006b0932eebdb46e7c438f2f603593009e04f6f901244527414db88593d901b0ac50c90f27e7aa66f097              707 main/binary-arm64/Packages
+ a7a9e76777acade58f831e951502d35a50a38053f158bd4afc4200cb6f91b87d8427f1d76b38a3583e6e65916f8404dc8e0c3f80961b9df96d826f83bcbc912d              483 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iJEEARYIADkWIQSCvxEfRHBC0UsIr2jSckwaDjFT/QUCazJZ9hsUgAAAAAAEAA5t
+YW51MiwyLjUrMS4xMiwwLDMACgkQ0nJMGg4xU/2CCAEA7n3VL1XALpLY7VgT2+do
+2sHrflg5E+a9pSYtVQ9VtlQBAK1ZZWZjC4aY/tArutuM5ycU5uoE1Du3GswzsRhb
+6bQM
+=6Wsc
+-----END PGP SIGNATURE-----

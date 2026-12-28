@@ -1,0 +1,83 @@
+#!/bin/sh
+# Assemble a complete signed APT repository for GitHub Pages by combining
+# committed metadata in docs/apt/ with .deb release assets from GitHub Releases
+# (specs/who-fic-cli.md).
+# Usage: bin/assemble-apt-pages [SRCDIR] [OUTDIR]
+set -eu
+
+if [ "$#" -gt 2 ]; then
+  echo "usage: bin/assemble-apt-pages [SRCDIR] [OUTDIR]" >&2
+  exit 2
+fi
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+srcdir="${1:-$root/docs/apt}"
+outdir="${2:-$root/_site/apt}"
+expect_key="${APT_EXPECT_KEY:-82BF111F447042D14B08AF68D2724C1A0E3153FD}"
+repo="${APT_GITHUB_REPO:-who-fic-rust/who-fic-rust}"
+
+"$root/bin/verify-apt-repo" --no-pool --expect-key "$expect_key" "$srcdir"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-aptp.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+cp -R "$srcdir" "$work/apt"
+mkdir -p "$work/apt/pool/main"
+
+pairs="$(python3 - "$srcdir" <<'PYTHON'
+import os, re, sys
+
+srcdir = sys.argv[1]
+VERSION_RE = re.compile(r"^[0-9A-Za-z.+~-]+$")
+pairs = set()
+
+for arch in ("amd64", "arm64"):
+    pkg_path = os.path.join(srcdir, "dists", "stable", "main", f"binary-{arch}", "Packages")
+    with open(pkg_path, "r", encoding="utf-8") as fh:
+        text = fh.read()
+    for stanza in text.strip().split("\n\n"):
+        if not stanza.strip():
+            continue
+        fields = {}
+        current = None
+        for line in stanza.splitlines():
+            if line.startswith((" ", "\t")):
+                if current:
+                    fields[current] += "\n" + line
+            elif ":" in line:
+                k, v = line.split(":", 1)
+                fields[k.strip()] = v.strip()
+                current = k.strip()
+        ver = fields.get("Version", "")
+        fname = fields.get("Filename", "")
+        expected_fname = f"pool/main/who-fic_{ver}_{arch}.deb"
+        if not VERSION_RE.match(ver) or fname != expected_fname:
+            sys.exit(f"assemble-apt-pages: unexpected package record for {arch}: {ver!r} {fname!r}")
+        pairs.add((ver, fname))
+
+for ver, fname in sorted(pairs):
+    print(f"{ver} {fname}")
+PYTHON
+)"
+
+OLD_IFS="$IFS"
+IFS='
+'
+for entry in $pairs; do
+  [ -n "$entry" ] || continue
+  ver="${entry%% *}"
+  fname="${entry#* }"
+  base_name="$(basename "$fname")"
+  url="https://github.com/$repo/releases/download/who-fic-cli-v$ver/$base_name"
+  curl -fsSL "$url" -o "$work/apt/$fname"
+done
+IFS="$OLD_IFS"
+
+"$root/bin/verify-apt-repo" --expect-key "$expect_key" "$work/apt"
+
+mkdir -p "$(dirname "$outdir")"
+rm -rf "$outdir.tmp"
+cp -R "$work/apt" "$outdir.tmp"
+rm -rf "$outdir"
+mv "$outdir.tmp" "$outdir"
+find "$outdir" -type d -exec chmod 0755 {} +
+find "$outdir" -type f -exec chmod 0644 {} +

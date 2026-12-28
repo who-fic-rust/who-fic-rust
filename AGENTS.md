@@ -74,7 +74,7 @@ before considering work done:
 ```sh
 cargo fmt --all --check
 bin/test-ci-local
-bin/test-release-scripts
+bin/test-release-scripts     # installs/uses cargo-dist when checking dist-workspace.toml
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --all-features
 cargo test --workspace --no-default-features
