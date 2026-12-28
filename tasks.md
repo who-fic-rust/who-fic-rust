@@ -1012,3 +1012,11 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       `IcdApiError::status()`.
 - [x] Resolved remaining 2026-12-26 audit P1 (`A35–A37`, `A39`, `A41`) and P2
       (`A42–A48`) findings with spec updates and regression tests.
+
+## Handoff from Claude (2026-12-28)
+
+Codex was editing this repository at handoff; its uncommitted changes were left as they were.
+
+- [ ] Release a new `who-fic-cli` so `cargo install` gets the release-profile fix (`9b46f5e`).
+- [ ] Look into the failed "Scheduled checks" run `52314947817` (`503ad04`).
+- [ ] Decide on the unmerged local branch `apt-package` (`b29c2f2`): keep or delete.
