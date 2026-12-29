@@ -21,7 +21,7 @@ esac
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
-exec python3 - "$root" "$binary" "$arch" "$outdir" "$version_arg" <<'PYTHON'
+exec python3 -B - "$root" "$binary" "$arch" "$outdir" "$version_arg" <<'PYTHON'
 import hashlib
 import io
 import lzma
@@ -31,6 +31,9 @@ import stat
 import sys
 import tarfile
 import tempfile
+
+sys.path.insert(0, os.path.join(sys.argv[1], "bin"))
+from release_elf import DEBIAN_TARGETS, check_elf
 
 EPOCH = 1577836800  # 2020-01-01T00:00:00Z
 VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
@@ -128,6 +131,10 @@ def main():
         fail(f"cannot read binary {binary}: {exc}")
     if not exe_bytes:
         fail(f"binary is empty: {binary}")
+    try:
+        check_elf(DEBIAN_TARGETS[arch], exe_bytes)
+    except ValueError as exc:
+        fail(f"{binary}: {exc}")
 
     license_path = os.path.join(root, "LICENSE.md")
     try:

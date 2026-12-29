@@ -8,7 +8,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/Formula" "$work/assets" "$work/who-fic-cli" "$work/workspace"
 cp "$root/bin/update-formula" "$root/bin/winget-manifests" "$root/bin/verify-windows-archive" \
   "$root/bin/build-deb" "$root/bin/prepare-deb" "$root/bin/verify-unix-archive" \
-  "$root/bin/verify-apt-repo" "$root/bin/build-apt-repo" \
+  "$root/bin/verify-apt-repo" "$root/bin/build-apt-repo" "$root/bin/release_elf.py" \
   "$root/bin/update-apt" "$root/bin/assemble-apt-pages" \
   "$root/bin/update-dist" "$root/bin/verify-dist" "$root/bin/publish-dist" "$work/bin/"
 cp "$root/Cargo.toml" "$root/dist-workspace.toml" "$root/LICENSE.md" "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/CHANGELOG.md" "$work/"
@@ -223,7 +223,7 @@ diff -r original manifests
 windows_fixture "$zip" aarch64
 
 # Debian package generator: reproducibility, inspection, and negative cases.
-printf '#!/bin/sh\necho amd64\n' > bin-amd64
+tar -xOf assets/who-fic-1.2.3-x86_64-unknown-linux-musl.tar.gz who-fic > bin-amd64
 chmod 0755 bin-amd64
 bin/build-deb bin-amd64 amd64 deb1 1.2.3
 bin/build-deb bin-amd64 amd64 deb2 1.2.3
@@ -240,6 +240,13 @@ test ! -e bad-deb
 printf 'not executable\n' > bin-noexec
 chmod 0644 bin-noexec
 reject bin/build-deb bin-noexec amd64 bad-deb 1.2.3
+test ! -e bad-deb
+chmod 0755 bin-noexec
+reject bin/build-deb bin-noexec amd64 bad-deb 1.2.3
+grep -Fq 'expected a little-endian ELF64 header' log
+test ! -e bad-deb
+reject bin/build-deb bin-amd64 arm64 bad-deb 1.2.3
+grep -Fq 'does not match aarch64-unknown-linux-musl' log
 test ! -e bad-deb
 
 # Probe real gpg-agent availability in a throwaway GNUPGHOME.
@@ -375,6 +382,21 @@ test -f assembled-apt/pool/main/who-fic_1.2.3_amd64.deb
 test -f assembled-apt/pool/main/who-fic_1.2.3_arm64.deb
 bin/verify-apt-repo --expect-key "$TEST_FPR" assembled-apt
 
+# Simulate a producer that packages amd64 bytes for both CPUs. Sign the
+# fixture with the test key so all metadata and package digests agree.
+mkdir -p producer/bin swapped-debs
+cp bin/build-deb bin/build-apt-repo bin/verify-apt-repo bin/release_elf.py producer/bin/
+cp Cargo.toml LICENSE.md producer/
+printf '\nDEBIAN_TARGETS["arm64"] = DEBIAN_TARGETS["amd64"]\n' >> producer/bin/release_elf.py
+cp apt-debs-1/who-fic_1.2.3_amd64.deb swapped-debs/
+producer/bin/build-deb bin-amd64 arm64 swapped-debs 1.2.3
+reject bin/build-apt-repo --no-pool --non-interactive swapped-debs bad-repo
+grep -Fq 'does not match aarch64-unknown-linux-musl' log
+test ! -e bad-repo
+producer/bin/build-apt-repo --non-interactive swapped-debs swapped-apt >/dev/null
+reject bin/verify-apt-repo --expect-key "$TEST_FPR" swapped-apt
+grep -Fq 'does not match aarch64-unknown-linux-musl' log
+
 # Tampered/corrupted/missing .deb in assemble-apt-pages must fail without creating output.
 mv assets/who-fic_1.2.3_amd64.deb saved-amd64.deb
 reject bin/assemble-apt-pages apt-repo-1 bad-assembled
@@ -448,7 +470,8 @@ test ! -e untouched-debs
 test ! -e untouched-repo
 
 # Reject .deb whose /usr/bin/who-fic bytes differ from the verified platform archive.
-printf '#!/bin/sh\necho different\n' > bin-diff
+cp bin-amd64 bin-diff
+printf 'different\n' >> bin-diff
 chmod 0755 bin-diff
 bin/build-deb bin-diff amd64 diff-deb 1.2.3
 cp diff-deb/who-fic_1.2.3_amd64.deb assets/who-fic_1.2.3_amd64.deb

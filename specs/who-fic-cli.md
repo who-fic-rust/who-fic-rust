@@ -86,7 +86,9 @@ read them even when root's `umask` is `077`.
 - `bin/build-deb <BINARY> <ARCH> <OUTDIR> [VERSION]` builds a reproducible
   Debian 2.0 package `who-fic_<VERSION>_<ARCH>.deb` (`amd64` or `arm64`) using
   the Python 3 standard library. `<BINARY>` must be a non-empty regular
-  executable; `<VERSION>` defaults to `who-fic-cli/Cargo.toml`.
+  executable with a Linux ELF64 header matching `<ARCH>`. Check the
+  bytes being packaged before creating output. `<VERSION>` defaults to
+  `who-fic-cli/Cargo.toml`.
 - `bin/prepare-deb <VERSION> <ARCH> <ARCHIVE> <OUTDIR> [EXISTING_DEB]`
   takes a checked Linux platform archive. Require one non-empty regular
   executable named `who-fic` at its root. Check the ELF header against
@@ -96,6 +98,8 @@ read them even when root's `umask` is `077`.
   unchanged. The release workflow and `bin/update-apt` share this offline step.
 - `bin/build-apt-repo [--no-pool] [--non-interactive] <DEBDIR> <OUTDIR>` indexes `amd64` and `arm64`
   `.deb` packages into `dists/stable/main/binary-<ARCH>/{Packages,Packages.gz}`,
+  checks the executable's ELF machine against the package architecture
+  before signing (including in `--no-pool` mode),
   writes `dists/stable/Release`, signs `InRelease` and `Release.gpg` (OpenPGP
   v4, SHA-256) and exports `who-fic.asc` with `APT_KEY_ID` (default
   `82BF111F447042D14B08AF68D2724C1A0E3153FD`), omits `pool/main/*.deb` when
@@ -110,6 +114,8 @@ read them even when root's `umask` is `077`.
   `Packages.gz` against `Packages`), and unless `--no-pool` is passed checks
   every `pool/main/*.deb` file's size, hashes, control metadata, and single
   regular executable `/usr/bin/who-fic` with no unreferenced `.deb` files.
+  For every package in the pool, check the ELF header against the indexed
+  architecture even when the hashes and control fields match.
 - `bin/update-apt [--debs-only] [--non-interactive] <VERSION> [DEB_DIRECTORY] [REPO_DIRECTORY]` checks the
   released Linux musl archives against their `.sha256` checksums and verifies
   each has one regular executable `who-fic` at the root; reuses an
@@ -124,13 +130,15 @@ read them even when root's `umask` is `077`.
   downloads the `.deb` files listed in `Packages` from the GitHub releases into
   `<OUTDIR>/pool/main/`, and verifies `<OUTDIR>` with full pool-enabled
   `bin/verify-apt-repo` against `82BF111F447042D14B08AF68D2724C1A0E3153FD`.
-- `bin/test-deb [amd64|arm64]` builds `who-fic`, stages a release archive,
-  prepares the matching `.deb` with `bin/prepare-deb`, signs a
+- `bin/test-deb [amd64|arm64]` builds `who-fic` for both Linux musl targets,
+  stages each release archive, prepares both matching packages with
+  `bin/prepare-deb`, signs a
   throwaway APT repository, and tests `apt-get update && apt-get install -y who-fic`,
   `who-fic check`, and `who-fic fake` in a clean `debian:stable-slim` container.
   Both the build and installation containers must report the requested
   architecture through `dpkg --print-architecture`. The installed package
-  and command must match the CLI manifest version.
+  and command must match the CLI manifest version. Check that the installed
+  package also reports the requested architecture.
 
 `who-fic-cli/Cargo.toml` also carries `[package.metadata.deb]`
 (`name = "who-fic"`, `depends = "libc6"` for native glibc `cargo deb` builds,

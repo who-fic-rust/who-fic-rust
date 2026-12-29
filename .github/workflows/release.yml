@@ -119,7 +119,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p bin
-          cp packaging-tools/bin/{build-deb,prepare-deb,verify-unix-archive,verify-windows-archive} bin/
+          cp packaging-tools/bin/{build-deb,prepare-deb,release_elf.py,verify-unix-archive,verify-windows-archive} bin/
       - name: Package and attach to the release
         shell: bash
         env:
@@ -238,7 +238,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         run: |
           mkdir -p bin
-          cp packaging-tools/bin/{update-dist,verify-dist,verify-unix-archive,verify-windows-archive,publish-dist} bin/
+          cp packaging-tools/bin/{update-dist,verify-dist,release_elf.py,verify-unix-archive,verify-windows-archive,publish-dist} bin/
           cp packaging-tools/dist-workspace.toml .
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:

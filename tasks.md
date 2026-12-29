@@ -898,6 +898,13 @@ The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
 
 ### December 29 release checks
 
+- [x] Reproduce direct packaging and APT signing of an ARM64 executable
+      labeled amd64. Check the ELF header during packaging, before signing
+      and when verifying the pool. Verify the published 0.5.0 packages
+      against the signed metadata. Rebuild both 0.6.0 packages and confirm
+      byte-for-byte equality with the previous builds. Replace the second
+      architecture's placeholder with a real cross-build in `bin/test-deb`.
+      Clean Podman installs passed on amd64 and arm64.
 - [x] Reproduce an ARM64 Linux executable packaged as amd64 despite
       a matching archive checksum. Verify ELF and Mach-O headers for
       releases, Debian package preparation, Homebrew and cargo-dist.
@@ -1154,3 +1161,34 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       and the pending hosted check.
 - [x] Keep `apt-package` parked. Its unique commit `b29c2f2` predates
       the verified APT implementation on `main`.
+
+## Handoff from Codex (2026-12-29)
+
+Local `main` includes the CLI 0.6.0 release preparation, Unix archive
+and Debian CPU checks, and the [ClaML fixes](#december-29-claml-parser-review).
+No push, tag or publication occurred. The [release checks](#december-29-release-checks)
+include clean amd64 and arm64 APT installs and rejection of a mislabeled
+package with valid test signatures and checksums.
+
+All three workspace test configurations passed (714 all features, 552
+without defaults, 562 default). Line coverage was 99.39%. Clippy, rustdoc,
+feature combinations, Serde forwarding, semver checks, dependency checks
+and the locked fuzz build passed.
+
+### Next steps
+
+1. Investigate intermittent Nextest `LEAK` warnings with
+   `cargo nextest run --profile smoke --workspace --lib --status-level pass`.
+   One parallel run flagged `normalizes_line_endings_in_text` and
+   `errors_describe_themselves_and_chain_sources` in `who-fic-claml`.
+   Both passed three isolated runs and the full 248-test suite passed
+   with `-j 1` without warnings. The cause remains unknown.
+2. Check `gh run list --workflow scheduled.yml` for a run newer than
+   `52314947817`. Confirm that all six targets actually ran on the host
+   triple before closing the scheduled fuzz task.
+3. When ready to release, repeat `cargo publish --locked --dry-run -p who-fic-cli`
+   on the clean release commit and follow [AGENTS/release.md](AGENTS/release.md).
+   The winget 0.5.0 submission remains separate.
+4. Resume the [FerroTERM follow-ups](#ferroterm-follow-ups) when a supported
+   ICD-10 export is available. Record the edition and aggregate findings
+   from `inspect_compact` and keep the export out of Git.

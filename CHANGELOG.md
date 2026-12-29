@@ -19,6 +19,7 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ### Fixed
 
+- Debian packaging and APT signing reject executables built for the wrong CPU. APT verification checks each package's ELF header when the pool is present.
 - `who-fic-claml` checks XML declaration fields and rejects missing versions, malformed values, duplicate fields and incorrect ordering.
 - `who-fic-claml` rejects forbidden XML 1.0 characters, malformed text references and literal `]]>` in character data, including in skipped elements.
 - Linux and macOS release jobs, Debian package preparation and Homebrew generation reject archives with the wrong executable format or CPU. The cargo-dist publisher checks all six archived executables before contacting GitHub.

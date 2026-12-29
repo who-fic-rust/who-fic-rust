@@ -34,19 +34,23 @@ run_container() {
     exec 3>&1 1>&2
     mkdir /src && tar -xf - -C /src && cd /src
     apt-get update -qq && apt-get install -qq -y python3 gpg gpgv >/dev/null
+    # Build both real executables in the requested container. Rust supplies
+    # the musl objects and linker for the other CPU.
     case "$arch" in
-      amd64) target=x86_64-unknown-linux-musl; other_arch=arm64 ;;
-      arm64) target=aarch64-unknown-linux-musl; other_arch=amd64 ;;
-      *) echo "unsupported architecture"; exit 1 ;;
+      amd64) export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld ;;
+      arm64) export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld ;;
     esac
-    rustup target add "$target"
-    cargo build --release --locked -p who-fic-cli --target "$target"
+    rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+    cargo build --release --locked -p who-fic-cli \
+      --target x86_64-unknown-linux-musl --target aarch64-unknown-linux-musl
     mkdir -p /debs
-    archive="/tmp/who-fic-$version-$target.tar.gz"
-    tar -czf "$archive" -C "target/$target/release" who-fic
-    bin/prepare-deb "$version" "$arch" "$archive" /debs
-    # Build a placeholder package for the sibling architecture so the index carries both.
-    bin/build-deb "target/$target/release/who-fic" "$other_arch" /debs
+    package_target() {
+      archive="/tmp/who-fic-$version-$2.tar.gz"
+      tar -czf "$archive" -C "target/$2/release" who-fic
+      bin/prepare-deb "$version" "$1" "$archive" /debs
+    }
+    package_target amd64 x86_64-unknown-linux-musl
+    package_target arm64 aarch64-unknown-linux-musl
     gpg --batch --openpgp --passphrase "" --quick-gen-key "who-fic throwaway test key" ed25519 sign 1d
     APT_GPG_BATCH=1 APT_KEY_ID="who-fic throwaway test key" bin/build-apt-repo /debs /repo
     tar -cf - -C /repo . >&3
@@ -63,6 +67,7 @@ run_container docker.io/library/debian:stable-slim '
   chmod 0644 /etc/apt/keyrings/who-fic.asc /etc/apt/sources.list.d/who-fic.list
   apt-get update
   apt-get install -y who-fic
+  test "$(dpkg-query -W -f="\${Architecture}" who-fic)" = "$arch"
   test "$(dpkg-query -W -f="\${Version}" who-fic)" = "$version"
   test "$(who-fic --version)" = "who-fic $version"
   who-fic check 8b20 KAB.DB.AD

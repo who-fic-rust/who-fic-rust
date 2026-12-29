@@ -114,8 +114,8 @@ release_gpg_status="$(gpgv --keyring "$work/keyring.gpg" \
   --status-fd 1 \
   "$repodir/dists/stable/Release.gpg" "$repodir/dists/stable/Release")"
 
-python3 - "$repodir" "$no_pool" "$expect_key" "$primary_fpr" \
-  "$work/inrelease_body" "$inrelease_status" "$release_gpg_status" <<'PYTHON'
+python3 -B - "$repodir" "$no_pool" "$expect_key" "$primary_fpr" \
+  "$work/inrelease_body" "$inrelease_status" "$release_gpg_status" "$(dirname "$0")" <<'PYTHON'
 import gzip
 import hashlib
 import io
@@ -124,6 +124,9 @@ import posixpath
 import re
 import sys
 import tarfile
+
+sys.path.insert(0, sys.argv[8])
+from release_elf import DEBIAN_TARGETS, ELF_HEADER_SIZE, check_elf
 
 VERSION_RE = re.compile(r"^[0-9A-Za-z.+~-]+$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -311,6 +314,9 @@ def verify_deb(path, expected_version, expected_arch, expected_size, expected_sh
                 fail(f"{label}: expected one regular executable usr/bin/who-fic")
             if bins[0].size <= 0:
                 fail(f"{label}: usr/bin/who-fic is empty")
+            check_elf(DEBIAN_TARGETS[expected_arch], dtf.extractfile(bins[0]).read(ELF_HEADER_SIZE))
+    except ValueError as exc:
+        fail(f"{label}: {exc}")
     except (tarfile.TarError, OSError) as exc:
         fail(f"{label}: cannot read data archive: {exc}")
 

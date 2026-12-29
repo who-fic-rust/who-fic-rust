@@ -202,6 +202,14 @@ the verified Linux archive and to check any existing package against
 those bytes. Both pairs for a Linux target must pass before any upload
 for that target.
 
+`bin/build-deb` checks the executable's ELF header against the requested
+architecture. `bin/build-apt-repo` repeats that check inside both packages
+before signing, even when generating pool-less metadata. Pages checks
+the downloaded packages again when verifying the assembled repository.
+Run `bin/test-deb amd64` and `bin/test-deb arm64` to exercise both installs.
+Each run builds both musl binaries and checks the installed package's
+architecture and version in a clean Debian container.
+
 To backfill just the Debian packages locally when both pairs are absent,
 upload the checksums before the packages. Then run `bin/update-apt`
 interactively to verify reuse and sign `docs/apt/`.

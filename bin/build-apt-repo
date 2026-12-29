@@ -43,7 +43,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-aptr.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/repo"
 
-python3 - "$debdir" "$work/repo" "$no_pool" <<'PYTHON'
+python3 -B - "$debdir" "$work/repo" "$no_pool" "$root/bin" <<'PYTHON'
 import gzip
 import hashlib
 import io
@@ -54,6 +54,9 @@ import shutil
 import sys
 import tarfile
 import time
+
+sys.path.insert(0, sys.argv[4])
+from release_elf import DEBIAN_TARGETS, ELF_HEADER_SIZE, check_elf
 
 DEB_RE = re.compile(r"^who-fic_([0-9A-Za-z.+~-]+)_(amd64|arm64)\.deb$")
 ARCHES = ("amd64", "arm64")
@@ -169,6 +172,9 @@ def inspect_deb(path, expected_ver, expected_arch):
             bins = [m for m in dtf.getmembers() if posixpath.normpath(m.name) == "usr/bin/who-fic"]
             if len(bins) != 1 or not bins[0].isfile() or (bins[0].mode & 0o111) == 0 or bins[0].size <= 0:
                 fail(f"{label}: expected one non-empty regular executable usr/bin/who-fic")
+            check_elf(DEBIAN_TARGETS[expected_arch], dtf.extractfile(bins[0]).read(ELF_HEADER_SIZE))
+    except ValueError as exc:
+        fail(f"{label}: {exc}")
     except (tarfile.TarError, OSError) as exc:
         fail(f"{label}: cannot read data archive: {exc}")
 

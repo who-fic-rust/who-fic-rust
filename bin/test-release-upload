@@ -40,7 +40,7 @@ ruby -ryaml -e '
 # come from the workflow revision, never application sources or metadata.
 mkdir -p packaging-tools/bin who-fic-cli
 cp "$root/dist-workspace.toml" packaging-tools/
-for tool in build-deb prepare-deb update-dist verify-dist verify-unix-archive verify-windows-archive publish-dist; do
+for tool in build-deb prepare-deb release_elf.py update-dist verify-dist verify-unix-archive verify-windows-archive publish-dist; do
   cp "$root/bin/$tool" packaging-tools/bin/
 done
 mkdir who-fic-cli/src
@@ -66,6 +66,7 @@ for bad_tag in who-fic-cli-v1.2.4 1.2.3; do
 done
 bash -eo pipefail dist-tools.sh
 cmp packaging-tools/dist-workspace.toml dist-workspace.toml
+cmp packaging-tools/bin/release_elf.py bin/release_elf.py
 for tool in update-dist verify-dist verify-unix-archive verify-windows-archive publish-dist; do test -x "bin/$tool"; done
 
 cat > bin/gh <<'GH'
@@ -160,7 +161,8 @@ rm uploads expected-backfill saved-deb saved-deb.sha256
 # A valid checksum alone cannot prove the two packages contain the same binary.
 mv "assets/$deb_name" original-deb
 mv "assets/$deb_name.sha256" original-deb.sha256
-printf 'different executable\n' > different
+cp x86_64-unknown-linux-musl different
+printf 'different executable\n' >> different
 chmod +x different
 "$root/bin/build-deb" different amd64 assets 1.2.3
 (cd assets && shasum -a 256 "$deb_name" > "$deb_name.sha256")
