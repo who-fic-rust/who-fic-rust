@@ -1153,7 +1153,7 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       with overflow checks and passed version, validation and fake-data checks.
 - [x] Repeat the locked CLI publish dry run on clean commit `28de2ec`.
       Cargo verified the package and the archive recorded that Git revision.
-- [ ] Publish `who-fic-cli` 0.6.0 and distribute the binaries following
+- [x] Publish `who-fic-cli` 0.6.0 and distribute the binaries following
       [the release process](AGENTS/release.md). Repeat the locked dry run
       on the clean release commit before publishing.
 - [x] Investigate scheduled run `52314947817` (`503ad04`). The [December 28
@@ -1219,3 +1219,26 @@ and the locked fuzz build passed.
       `rust-toolchain.toml` to `1.101.0` across manifests, CI, `bin/update-dist`,
       specs, docs, `llms.*`, and skills, and verified `make ci-minimum-supported-rust-version`
       on Rust `1.99` and `1.100`.
+- [x] Published all ten crates together (`cargo publish --workspace --locked`)
+      from commit `bc03df4`: `who-fic` / `who-fic-core` / `who-fic-icd` /
+      `who-fic-icf` / `who-fic-ichi` `0.10.0`, `who-fic-linearization` `0.6.0`,
+      `who-fic-claml` `0.7.0`, `who-fic-icd-api` `0.8.0`, `who-fic-fake`
+      `0.5.0`, and `who-fic-cli` `0.6.0`, verified via `cargo info` from
+      `/tmp`.
+- [x] Tagged all ten releases on `bc03df4` and pushed `main` and all ten tags
+      to all three mirrors (GitHub, GitLab, Codefloe). Verified hosted `CI`
+      (run `52608091595`), `Pages` (run `52608091625`), and `Release binaries`
+      for `who-fic-cli-v0.6.0` (run `52611991212`: all 6 platform binaries,
+      both `.deb` pairs, and all 16 `cargo-dist` assets).
+- [x] Built and uploaded all four `0.6.0` Homebrew bottles (`bin/update-formula 0.6.0`),
+      updated `Formula/who-fic.rb` in both this repository and
+      `who-fic-rust/homebrew-tap`, and generated `0.6.0` winget manifests in
+      `target/winget/manifests/w/who-fic-rust/who-fic/0.6.0`.
+- [ ] Run `bin/update-apt 0.6.0` interactively in a terminal with GPG
+      pinentry to sign `docs/apt/` with `82BF111F447042D14B08AF68D2724C1A0E3153FD`,
+      then commit and push `docs/apt/` so `Pages` deploys `/apt` for `0.6.0`.
+- [ ] Submit `0.6.0` winget manifests (`bin/winget-manifests 0.6.0`) to
+      `microsoft/winget-pkgs` once maintainer permissions/CLA are ready.
+- [ ] Peel annotated tags (`^{commit}`) in `.githooks/pre-push` so pushing
+      multiple release tags pointing to the same commit reuses the single
+      cached smoke stamp instead of re-running per tag object SHA.
