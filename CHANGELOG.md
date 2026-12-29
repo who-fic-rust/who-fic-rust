@@ -9,6 +9,8 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ## [Unreleased]
 
+## who-fic* [0.10.0], who-fic-linearization [0.6.0], who-fic-claml [0.7.0], who-fic-icd-api [0.8.0], who-fic-fake [0.5.0], and who-fic-cli [0.6.0] - 2026-12-29
+
 ### Changed (breaking)
 
 - Minimum supported Rust version (MSRV) raised from `1.98` to `1.99` (N-2 of stable `1.101.0`); `rust-toolchain.toml` pinned to `1.101.0`.

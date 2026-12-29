@@ -32,7 +32,7 @@ export has been converted from a different encoding.
 
 ```toml
 [dependencies]
-who-fic-claml = "0.6"
+who-fic-claml = "0.7"
 ```
 
 ## Example

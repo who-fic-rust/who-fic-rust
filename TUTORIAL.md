@@ -12,7 +12,7 @@ If you only need one classification, depend on its crate directly:
 
 ```toml
 [dependencies]
-who-fic-icd = "0.9"   # or who-fic-icf, who-fic-ichi
+who-fic-icd = "0.10"   # or who-fic-icf, who-fic-ichi
 ```
 
 If you need more than one, or want the shared `Classification`/`FicError`
@@ -22,7 +22,7 @@ is re-exported behind a feature (`claml`, `linearization`, `icd-api`,
 
 ```toml
 [dependencies]
-who-fic = "0.9"   # icd + icf + ichi all enabled by default
+who-fic = "0.10"   # icd + icf + ichi all enabled by default
 ```
 
 ```rust
@@ -159,8 +159,8 @@ precisely as the download-area steps above.
 
 ```toml
 [dependencies]
-who-fic-icd = { version = "0.9", features = ["linearization"] }
-who-fic-linearization = "0.5"
+who-fic-icd = { version = "0.10", features = ["linearization"] }
+who-fic-linearization = "0.6"
 ```
 
 ```rust

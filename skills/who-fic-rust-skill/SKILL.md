@@ -23,15 +23,15 @@ are fine as examples. Maintaining the repo is the sibling `who-fic-rust-maintain
 | `who-fic-claml` | Parser for ClaML (ISO 13120) XML, used by ICD-10 |
 | `who-fic-icd-api` | Async client for hosted (OAuth2 client id and secret from <https://icd.who.int/icdapi>) or local WHO ICD-API deployments; the only crate that uses the network |
 
-The lockstep crates (`who-fic`, `-core`, `-icd`, `-icf`, `-ichi`) use 0.9.x.
-`-linearization` uses 0.5.x, `-claml` 0.6.x, `-icd-api` 0.7.x, `-fake` 0.4.x and `-cli` 0.5.x.
+The lockstep crates (`who-fic`, `-core`, `-icd`, `-icf`, `-ichi`) use 0.10.x.
+`-linearization` uses 0.6.x, `-claml` 0.7.x, `-icd-api` 0.8.x, `-fake` 0.5.x and `-cli` 0.6.x.
 MSRV 1.99, edition 2024.
 
 ```toml
 [dependencies]
-who-fic-icd = "0.9"        # or who-fic-icf / who-fic-ichi; or `who-fic = "0.9"` for all three
+who-fic-icd = "0.10"       # or who-fic-icf / who-fic-ichi; or `who-fic = "0.10"` for all three
 # optional features on the classification crates: serde, claml, linearization
-# independent crates: who-fic-linearization = "0.5", who-fic-claml = "0.6", who-fic-icd-api = "0.7"
+# independent crates: who-fic-linearization = "0.6", who-fic-claml = "0.7", who-fic-icd-api = "0.8"
 ```
 
 The `who-fic` command: `brew install who-fic-rust/tap/who-fic`

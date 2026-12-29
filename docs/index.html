@@ -159,7 +159,7 @@
               "name": "What is the Minimum Supported Rust Version (MSRV) and SemVer policy?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "The workspace targets Rust 2024 edition with MSRV 1.99 (N-2 policy), pinned in the root Cargo.toml and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example who-fic = \"0.9\")."
+                "text": "The workspace targets Rust 2024 edition with MSRV 1.99 (N-2 policy), pinned in the root Cargo.toml and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example who-fic = \"0.10\")."
               }
             }
           ]
@@ -399,7 +399,7 @@
       <h2 id="quickstart-heading">Quick Start</h2>
       <p>Add the umbrella crate or pick an individual classification crate:</p>
       <pre><code>[dependencies]
-who-fic = "0.9"</code></pre>
+who-fic = "0.10"</code></pre>
       <pre><code>use std::str::FromStr;
 use who_fic::icd::icd10::Icd10Code;
 use who_fic::icd::icd11::Icd11Code;
@@ -474,7 +474,7 @@ sudo apt install who-fic</code></pre>
       </p>
       <h3>What is the Minimum Supported Rust Version (MSRV) and SemVer policy?</h3>
       <p>
-        The workspace targets Rust 2024 edition with MSRV <code>1.99</code> (N-2 policy), pinned in the root <code>Cargo.toml</code> and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example <code>who-fic = "0.9"</code>).
+        The workspace targets Rust 2024 edition with MSRV <code>1.99</code> (N-2 policy), pinned in the root <code>Cargo.toml</code> and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example <code>who-fic = "0.10"</code>).
       </p>
     </section>
   </main>

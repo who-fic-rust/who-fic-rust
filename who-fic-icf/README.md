@@ -24,7 +24,7 @@ compile-time-enforced part of the type system.
 
 ```toml
 [dependencies]
-who-fic-icf = "0.9"
+who-fic-icf = "0.10"
 ```
 
 ## Example
