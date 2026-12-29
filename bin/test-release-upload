@@ -29,9 +29,7 @@ ruby -ryaml -e '
       tools.dig("with", "ref") == "${{ github.sha }}"
     copy = steps.find { |s| s["run"]&.include?("cp packaging-tools/") }
     abort "dispatch tools must be copied on the same runners" unless copy.fetch("if") == tools.fetch("if")
-    if job == "build"
-      abort "older Windows tags need the ZIP verifier" unless tools.fetch("if").include?("runner.os != \x27macOS\x27")
-    end
+    abort "all platforms need dispatch tools" if tools.fetch("if").include?("runner.os")
     File.write("#{job}-tools.sh", copy.fetch("run"))
   end
   steps = jobs.fetch("build").fetch("steps")
@@ -42,7 +40,7 @@ ruby -ryaml -e '
 # come from the workflow revision, never application sources or metadata.
 mkdir -p packaging-tools/bin who-fic-cli
 cp "$root/dist-workspace.toml" packaging-tools/
-for tool in build-deb prepare-deb update-dist verify-dist verify-windows-archive publish-dist; do
+for tool in build-deb prepare-deb update-dist verify-dist verify-unix-archive verify-windows-archive publish-dist; do
   cp "$root/bin/$tool" packaging-tools/bin/
 done
 mkdir who-fic-cli/src
@@ -68,7 +66,7 @@ for bad_tag in who-fic-cli-v1.2.4 1.2.3; do
 done
 bash -eo pipefail dist-tools.sh
 cmp packaging-tools/dist-workspace.toml dist-workspace.toml
-for tool in update-dist verify-dist verify-windows-archive publish-dist; do test -x "bin/$tool"; done
+for tool in update-dist verify-dist verify-unix-archive verify-windows-archive publish-dist; do test -x "bin/$tool"; done
 
 cat > bin/gh <<'GH'
 #!/bin/sh
@@ -94,6 +92,16 @@ esac
 GH
 chmod +x bin/gh
 
+# Keep fixture header bytes independent of the machine running these tests.
+python3 - <<'PY'
+from pathlib import Path
+import struct
+for arch, elf, cpu in (("x86_64", 62, 0x01000007), ("aarch64", 183, 0x0100000C)):
+    Path(f"{arch}-unknown-linux-musl").write_bytes(
+        struct.pack("<7s9xHH44x", b"\x7fELF\x02\x01\x01", 3, elf))
+    Path(f"{arch}-apple-darwin").write_bytes(struct.pack("<II4xI16x", 0xFEEDFACF, cpu, 2))
+PY
+
 attach() (
   export LIST="$1"
   mkdir -p "$2/target/$TARGET/release" "$2/who-fic-cli" "$2/bin"
@@ -105,7 +113,8 @@ attach() (
   touch who-fic-cli/README.md
   case "$TARGET" in
     *-windows-*) cp ../tested.exe "target/$TARGET/release/who-fic.exe" ;;
-    *) echo "$2" > "target/$TARGET/release/who-fic"
+    *) cp "../${BUILD_FOR:-$TARGET}" "target/$TARGET/release/who-fic"
+       echo "$2" >> "target/$TARGET/release/who-fic"
        chmod +x "target/$TARGET/release/who-fic" ;;
   esac
   bash -eo pipefail ../attach.sh
@@ -120,6 +129,8 @@ reject() {
 }
 
 reject error listing-failed
+(BUILD_FOR=aarch64-unknown-linux-musl reject empty swapped-linux)
+grep -Fq "does not match $TARGET" log
 attach empty writer1 > first.log 2>&1 & first=$!
 attach empty writer2 > second.log 2>&1 & second=$!
 winners=0
@@ -194,6 +205,24 @@ reject current deb-wrong-name
 mv deb-checksum "assets/$deb_name.sha256"
 printf 'corrupted\n' > "assets/$deb_name"
 reject current deb-corrupted
+
+# A cross-compiled Mac binary must match its target even on a rerun.
+TARGET=x86_64-apple-darwin
+name="who-fic-1.2.3-$TARGET.tar.gz"
+(BUILD_FOR=aarch64-apple-darwin reject current swapped-mac)
+grep -Fq "does not match $TARGET" log
+attach current mac
+printf '%s.sha256\n%s\n' "$name" "$name" > expected-mac
+cmp uploads expected-mac
+mv uploads mac-uploads
+attach current mac-reuse
+test ! -e uploads
+cp aarch64-apple-darwin who-fic
+chmod +x who-fic
+tar -czf "assets/$name" who-fic
+(cd assets && shasum -a 256 "$name" > "$name.sha256")
+reject current swapped-published-mac
+grep -Fq "does not match $TARGET" log
 
 # Simulate the Windows archiver without requiring 7-Zip on the CI test host.
 cat > bin/7z <<'ZIP'

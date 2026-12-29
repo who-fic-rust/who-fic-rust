@@ -7,7 +7,8 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-reltest.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/bin" "$work/Formula" "$work/assets" "$work/who-fic-cli" "$work/workspace"
 cp "$root/bin/update-formula" "$root/bin/winget-manifests" "$root/bin/verify-windows-archive" \
-  "$root/bin/build-deb" "$root/bin/prepare-deb" "$root/bin/verify-apt-repo" "$root/bin/build-apt-repo" \
+  "$root/bin/build-deb" "$root/bin/prepare-deb" "$root/bin/verify-unix-archive" \
+  "$root/bin/verify-apt-repo" "$root/bin/build-apt-repo" \
   "$root/bin/update-apt" "$root/bin/assemble-apt-pages" \
   "$root/bin/update-dist" "$root/bin/verify-dist" "$root/bin/publish-dist" "$work/bin/"
 cp "$root/Cargo.toml" "$root/dist-workspace.toml" "$root/LICENSE.md" "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/CHANGELOG.md" "$work/"
@@ -61,7 +62,17 @@ reject() {
 # Exercise both already-published and newly built bottles.
 for platform in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-musl x86_64-unknown-linux-musl; do
   name="who-fic-1.2.3-$platform.tar.gz"
-  printf '%s\n' "$platform" > who-fic
+  python3 - "$platform" <<'PYTHON'
+from pathlib import Path
+import struct, sys
+platform = sys.argv[1]
+arm = platform.startswith("aarch64")
+if platform.endswith("darwin"):
+    header = struct.pack("<II4xI16x", 0xFEEDFACF, 0x0100000C if arm else 0x01000007, 2)
+else:
+    header = struct.pack("<7s9xHH44x", b"\x7fELF\x02\x01\x01", 2 if arm else 3, 183 if arm else 62)
+Path("who-fic").write_bytes(header)
+PYTHON
   chmod +x who-fic
   tar -czf "assets/$name" who-fic
   (cd assets && shasum -a 256 "$name" > "$name.sha256")
@@ -82,6 +93,18 @@ mv original.sha256 "assets/$name.sha256"
 # The platform archive can match its checksum but lack an executable.
 mv "assets/$name" original.tar.gz
 mv "assets/$name.sha256" original.sha256
+# Even a matching checksum can name the right file for the wrong CPU or OS.
+for other in aarch64-unknown-linux-musl x86_64-apple-darwin; do
+  cp "assets/who-fic-1.2.3-$other.tar.gz" "assets/$name"
+  (cd assets && shasum -a 256 "$name" > "$name.sha256")
+  reject bin/update-formula 1.2.3 rebuilt
+  grep -q "verify-unix-archive: .*x86_64-unknown-linux-musl" log
+  cmp original.rb Formula/who-fic.rb
+  diff -r first rebuilt
+  reject bin/update-apt --debs-only 1.2.3 rejected-debs
+  grep -q "verify-unix-archive: .*x86_64-unknown-linux-musl" log
+  test ! -e rejected-debs
+done
 chmod 0644 who-fic
 tar -czf "assets/$name" who-fic
 (cd assets && shasum -a 256 "$name" > "$name.sha256")
@@ -415,7 +438,7 @@ lic = open(sys.argv[2], "rb").read()
 open(sys.argv[1], "wb").write(
     b"!<arch>\n" + ar("debian-binary", b"2.0\n") +
     ar("control.tar.xz", t([("./", 0o755, None), ("./control", 0o644, ctrl)])) +
-    ar("data.tar.xz", t([("./", 0o755, None), ("./usr/bin/who-fic", 0o644, b"x86_64-unknown-linux-musl\n"), ("./usr/share/doc/who-fic/copyright", 0o644, lic)]))
+    ar("data.tar.xz", t([("./", 0o755, None), ("./usr/bin/who-fic", 0o644, open("who-fic", "rb").read()), ("./usr/share/doc/who-fic/copyright", 0o644, lic)]))
 )
 PYTHON
 sum="$(shasum -a 256 assets/who-fic_1.2.3_amd64.deb)"
@@ -528,7 +551,7 @@ import hashlib, io, lzma, sys, tarfile
 path = sys.argv[1]
 buf = io.BytesIO()
 with tarfile.open(fileobj=buf, mode="w", format=tarfile.USTAR_FORMAT) as tf:
-    data = b"x86_64-unknown-linux-musl\n"
+    data = open("who-fic", "rb").read()
     ti = tarfile.TarInfo("who-fic-cli-x86_64-unknown-linux-musl/who-fic")
     ti.mode = 0o644; ti.size = len(data)
     tf.addfile(ti, io.BytesIO(data))
@@ -648,6 +671,26 @@ DIST_GH
   reject_mapping who-fic-cli-installer.ps1 '/ArtifactDownloadUrls = @("https:/s/v1\.2\.3/v1.2.2/'
   reject_mapping dist-manifest.json 's/"aarch64-apple-darwin"/"x86_64-apple-darwin"/g'
   reject_mapping dist-manifest.json 's/"app_version": "1\.2\.3"/"app_version": "1.2.2"/'
+  # Stage the wrong CPU with consistent hashes in every file. The publisher
+  # must inspect the actual executable before contacting the release store.
+  cp -R dist-1 swapped
+  python3 - "swapped/$first_arc" <<'PYTHON'
+from pathlib import Path
+import hashlib, io, sys, tarfile
+archive = Path(sys.argv[1])
+old = hashlib.sha256(archive.read_bytes()).hexdigest()
+with tarfile.open(archive, "w:xz") as output:
+    data = Path("who-fic").read_bytes()
+    member = tarfile.TarInfo("who-fic-cli-aarch64-apple-darwin/who-fic")
+    member.mode, member.size = 0o755, len(data)
+    output.addfile(member, io.BytesIO(data))
+new = hashlib.sha256(archive.read_bytes()).hexdigest()
+for name in (archive.name + ".sha256", "sha256.sum", "dist-manifest.json", "who-fic-cli-installer.sh"):
+    path = archive.parent / name
+    path.write_bytes(path.read_bytes().replace(old.encode(), new.encode()))
+PYTHON
+  reject bin/publish-dist 1.2.3 swapped
+  grep -q 'expected a little-endian Mach-O' log
   test ! -e "$DIST_STORE.called"
   test ! -e "$DIST_UPLOADS"
 

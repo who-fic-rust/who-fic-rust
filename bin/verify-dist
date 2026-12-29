@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 
@@ -136,6 +137,14 @@ def verify(version, directory):
     if sorted(actual) != sorted(expected):
         raise ValueError("sha256.sum does not match the six archives")
     check_installers(directory, version, download_path, digests)
+    # A matching set of digests can still describe a mislabeled executable.
+    for name in ARCHIVES:
+        if name.endswith(".zip"):
+            command = [Path(__file__).with_name("verify-windows-archive")]
+        else:
+            command = [Path(__file__).with_name("verify-unix-archive"), "--dist"]
+        subprocess.run([*command, archive_target(name), directory / name],
+                       stdout=subprocess.DEVNULL, check=True)
 
 
 if __name__ == "__main__":
@@ -143,6 +152,8 @@ if __name__ == "__main__":
         sys.exit("usage: bin/verify-dist VERSION DIST_DIRECTORY")
     try:
         verify(sys.argv[1], Path(sys.argv[2]))
+    except subprocess.CalledProcessError as error:
+        sys.exit(error.returncode)
     except (OSError, ValueError, KeyError, TypeError) as error:
         sys.exit(f"verify-dist: {error}")
     print(*ARCHIVES, sep="\n")

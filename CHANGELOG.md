@@ -19,6 +19,7 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ### Fixed
 
+- Linux and macOS release jobs, Debian package preparation and Homebrew generation reject archives with the wrong executable format or CPU. The cargo-dist publisher checks all six archived executables before contacting GitHub.
 - Binary releases check the tag against Cargo's CLI package version. Windows jobs verify the ZIP architecture before upload and compare each new archive's executable with the tested build.
 - Homebrew packaging rejects empty executables even when archive checksums match. Debian installation tests check the requested container architecture and the installed package and CLI versions.
 - The winget and cargo-dist generators check each Windows executable's architecture against the requested target. Offline installer checks detect swapped archive checksums, incorrect platform choices and stale download URLs.

@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Check the executable in a Unix release archive without running it."""
+
+import argparse
+import lzma
+from pathlib import Path, PurePosixPath
+import struct
+import sys
+import tarfile
+
+
+# ELF e_machine and Mach-O cputype for the four Unix release targets.
+ELF = {"x86_64-unknown-linux-musl": 62, "aarch64-unknown-linux-musl": 183}
+MACH_O = {"x86_64-apple-darwin": 0x01000007, "aarch64-apple-darwin": 0x0100000C}
+
+
+def check_header(target, data):
+    if target in ELF:
+        # ELFCLASS64, ELFDATA2LSB, EV_CURRENT. Static PIE uses ET_DYN.
+        if len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01":
+            raise ValueError(f"expected a little-endian ELF64 header for {target}")
+        kind, machine = struct.unpack_from("<HH", data, 16)
+        if kind not in (2, 3) or machine != ELF[target]:
+            raise ValueError(f"ELF type {kind} or machine {machine} does not match {target}")
+    else:
+        if len(data) < 32 or data[:4] != b"\xcf\xfa\xed\xfe":
+            raise ValueError(f"expected a little-endian Mach-O 64-bit header for {target}")
+        cpu, kind = struct.unpack_from("<I4xI", data, 4)
+        if kind != 2 or cpu != MACH_O[target]:  # MH_EXECUTE
+            raise ValueError(f"Mach-O type {kind} or CPU {cpu:#x} does not match {target}")
+
+
+def verify(args):
+    path = PurePosixPath("who-fic")
+    if args.dist:
+        path = f"who-fic-cli-{args.target}" / path
+    elif args.bottle:
+        path = PurePosixPath("who-fic", args.bottle, "bin") / path
+    with tarfile.open(args.archive, "r:xz" if args.dist else "r:gz") as archive:
+        matches = [m for m in archive if PurePosixPath(m.name) == path]
+        if (len(matches) != 1 or not matches[0].isfile()
+                or not matches[0].mode & 0o111 or matches[0].size <= 0):
+            raise ValueError(f"expected one non-empty executable {path}")
+        data = archive.extractfile(matches[0]).read()
+    check_header(args.target, data)
+    if args.output:
+        args.output.write_bytes(data)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    layout = parser.add_mutually_exclusive_group()
+    layout.add_argument("--dist", action="store_true")
+    layout.add_argument("--bottle", metavar="VERSION")
+    parser.add_argument("target", choices=[*ELF, *MACH_O])
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("output", nargs="?", type=Path)
+    args = parser.parse_args()
+    try:
+        verify(args)
+    except (tarfile.TarError, OSError, EOFError, lzma.LZMAError, ValueError) as error:
+        sys.exit(f"verify-unix-archive: {args.archive}: {error}")

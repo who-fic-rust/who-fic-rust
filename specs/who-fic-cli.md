@@ -51,10 +51,11 @@ versions.
   already has instead of making it, and writes no formula when an archive or
   checksum is missing or wrong. Before either creating or reusing a bottle,
   require exactly one non-empty regular executable named `who-fic` at the
-  root of its platform archive. A downloaded bottle must have exactly one
-  non-empty regular executable at the expected path with the same bytes as the
-  verified archive for that platform. Validation failures leave both the
-  formula and the output directory intact.
+  root of its platform archive. Check the executable format and CPU against
+  the requested target with `bin/verify-unix-archive`. A downloaded bottle
+  must have exactly one non-empty regular executable at the expected path
+  with the same bytes as the verified archive for that platform. Validation
+  failures leave both the formula and the output directory intact.
 
 ## Debian and Ubuntu (APT)
 
@@ -88,10 +89,11 @@ read them even when root's `umask` is `077`.
   executable; `<VERSION>` defaults to `who-fic-cli/Cargo.toml`.
 - `bin/prepare-deb <VERSION> <ARCH> <ARCHIVE> <OUTDIR> [EXISTING_DEB]`
   takes a checked Linux platform archive. Require one non-empty regular
-  executable named `who-fic` at its root. Build the package from those
-  bytes, or verify an existing package's name, version, architecture and
-  executable bytes before copying it unchanged. The release workflow and
-  `bin/update-apt` share this offline step.
+  executable named `who-fic` at its root. Check the ELF header against
+  the requested Debian architecture before building or reusing a package.
+  Build the package from the verified bytes, or verify an existing package's
+  name, version, architecture and executable bytes before copying it
+  unchanged. The release workflow and `bin/update-apt` share this offline step.
 - `bin/build-apt-repo [--no-pool] [--non-interactive] <DEBDIR> <OUTDIR>` indexes `amd64` and `arm64`
   `.deb` packages into `dists/stable/main/binary-<ARCH>/{Packages,Packages.gz}`,
   writes `dists/stable/Release`, signs `InRelease` and `Release.gpg` (OpenPGP
@@ -222,6 +224,7 @@ SHA-256 verification should use `winget` or check the `.zip` against its
   Match each archive to its target triple and checksum file. Verify its
   bytes against that file, the complete `sha256.sum`, the manifest digest
   and the SHA-256 entry for that archive in the shell installer.
+  Verify the executable format and CPU in every staged archive.
   Check the first archive selected for each shell platform, including
   the Linux libc aliases, and both Windows architectures in PowerShell
   for the GNU and MSVC triples. Reject missing or duplicate mappings.
@@ -259,14 +262,28 @@ before uploading its checksum or accepting an existing pair. A fresh ZIP
 must contain the exact executable that the Windows runner tested. On reruns
 validate the published ZIP independently of any differences in a rebuild.
 For each Linux target, check both pairs and prepare the Debian package
-before uploading either pair. An existing verified platform archive
-supplies the executable even if a fresh build differs. For each
-pair, a failed asset listing, an incomplete pair, or a checksum that does not
-match the published file's name and bytes stops the job without uploading
-anything. Skip a verified pair. If both files are absent, upload the checksum
+before uploading either pair. For both Linux and macOS, check the
+architecture before uploading or accepting an existing archive.
+An existing verified platform archive supplies the executable even if
+a fresh build differs. Stop before uploading if the asset listing fails,
+either file of an existing pair is missing, or the checksum does not
+match the published file's name and bytes. Skip a verified pair.
+If both files are absent, upload the checksum
 first and then the archive or package, without overwriting either. An upload
 conflict fails the job. A partial pair requires manual review before another
 release attempt.
+
+`bin/verify-unix-archive [--dist | --bottle VERSION] TARGET ARCHIVE [OUTPUT]`
+checks a tar archive offline. Callers verify published release checksums
+separately. Require one non-empty regular executable named `who-fic`
+at the root of a gzip platform archive, in `who-fic-cli-<TARGET>/`
+(`--dist`, xz), or in `who-fic/<VERSION>/bin/` (`--bottle`, gzip).
+For Linux require a little-endian ELF64 header with type `ET_EXEC` or
+`ET_DYN` (for PIE) and the requested x86-64 or AArch64 machine.
+For macOS require a thin little-endian 64-bit Mach-O executable header
+with the corresponding CPU type. Optionally write the verified member to
+`OUTPUT`. These checks inspect headers without running the command or
+testing linkage.
 
 ## `who-fic fake`
 

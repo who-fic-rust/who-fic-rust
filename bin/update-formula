@@ -114,35 +114,15 @@ bottle() {
   status="$(curl -sSL -o "$work/$name" -w '%{http_code}' "$base/$name")"
   # Both branches need a usable release executable. A published bottle
   # must also contain the very same bytes, without being repacked.
-  python3 - "$work/$2.tar.gz" "$work/$name" "who-fic/$version/bin/who-fic" "$status" <<'PYTHON'
-import pathlib, sys, tarfile
-
-def executable(archive, path):
-    matches = [member for member in archive
-               if pathlib.PurePosixPath(member.name) == pathlib.PurePosixPath(path)]
-    if (len(matches) != 1 or not matches[0].isfile()
-            or not matches[0].mode & 0o111 or matches[0].size <= 0):
-        sys.exit(f"update-formula: expected one non-empty executable {path} in {archive.name}")
-    return archive.extractfile(matches[0])
-
-try:
-    with tarfile.open(sys.argv[1], "r:gz") as release:
-        expected = executable(release, "who-fic")
-        if sys.argv[4] != "200":
-            sys.exit(0)
-        with tarfile.open(sys.argv[2], "r:gz") as bottle:
-            actual = executable(bottle, sys.argv[3])
-            while True:
-                chunk = expected.read(65536)
-                if chunk != actual.read(65536):
-                    sys.exit(f"update-formula: {bottle.name} does not match its platform archive")
-                if not chunk:
-                    break
-except (tarfile.TarError, OSError, EOFError) as error:
-    sys.exit(f"update-formula: cannot read archive: {error}")
-PYTHON
+  "$root/bin/verify-unix-archive" "$2" "$work/$2.tar.gz" "$work/expected"
   case "$status" in
-    200) ;;
+    200)
+      "$root/bin/verify-unix-archive" --bottle "$version" "$2" "$work/$name" "$work/actual"
+      cmp -s "$work/expected" "$work/actual" || {
+        echo "update-formula: $name does not match its platform archive" >&2
+        exit 1
+      }
+      ;;
     404)
       keg="$work/$1/who-fic/$version"
       mkdir -p "$keg/bin" "$keg/.brew"

@@ -163,12 +163,13 @@ missing archive/checksum pairs and verifies existing ones. Dispatch from
 the branch containing the current packaging tools. Before creating a release,
 the workflow checks the tag against the `who-fic-cli` package version from
 offline Cargo metadata. It builds the tagged source. On manual runs it takes
-the Debian scripts, Windows ZIP verifier, cargo-dist scripts and dist
-configuration from the workflow revision, so an older tag can lack them.
-Each Windows runner verifies the ZIP checksum and executable architecture
-before uploading anything. For a new ZIP it also compares the executable
-byte-for-byte with the one it ran. A verified existing ZIP can differ from
-a fresh build.
+the Debian scripts, Unix and Windows archive verifiers, cargo-dist scripts
+and dist configuration from the workflow revision, so an older tag can
+lack them. Each runner checks the executable header against its target
+before uploading or accepting a published archive. Linux checks ELF,
+macOS checks Mach-O and Windows checks PE. For a new ZIP the Windows
+runner also compares the executable byte-for-byte with the one it ran.
+A verified existing ZIP can differ from a fresh build.
 A listing error, upload conflict, partial pair or mismatched checksum stops
 that target.
 Inspect any incomplete pair before retrying. The formula and winget manifests

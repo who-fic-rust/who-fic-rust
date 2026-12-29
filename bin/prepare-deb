@@ -2,7 +2,7 @@
 """Build or verify a Debian package using a checksum-verified release archive."""
 
 import io
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import posixpath
 import re
 import shutil
@@ -14,24 +14,6 @@ import tempfile
 
 def fail(message):
     sys.exit(f"prepare-deb: {message}")
-
-
-def read_executable(archive_path):
-    try:
-        with tarfile.open(archive_path, "r:gz") as tf:
-            matches = [
-                m for m in tf.getmembers()
-                if PurePosixPath(m.name) == PurePosixPath("who-fic")
-            ]
-            if len(matches) != 1 or not matches[0].isfile() or (matches[0].mode & 0o111) == 0 or matches[0].size <= 0:
-                fail(f"expected one non-empty regular executable who-fic in {archive_path}")
-            data = tf.extractfile(matches[0]).read()
-    except (tarfile.TarError, OSError, EOFError) as exc:
-        fail(f"cannot read archive {archive_path}: {exc}")
-
-    if not data:
-        fail(f"empty who-fic binary in {archive_path}")
-    return data
 
 
 def verify_package(deb_path, exp_ver, exp_arch, expected_bin):
@@ -125,16 +107,17 @@ def main():
         fail("invalid version")
     if arch not in ("amd64", "arm64"):
         fail("invalid architecture")
-    executable = read_executable(archive)
-    if len(sys.argv) == 6:
-        existing = Path(sys.argv[5])
-        verify_package(existing, version, arch, executable)
-        Path(outdir).mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(existing, Path(outdir) / f"who-fic_{version}_{arch}.deb")
-    else:
-        with tempfile.TemporaryDirectory() as work:
-            binary = Path(work) / "who-fic"
-            binary.write_bytes(executable)
+    target = {"amd64": "x86_64", "arm64": "aarch64"}[arch] + "-unknown-linux-musl"
+    verifier = Path(__file__).with_name("verify-unix-archive")
+    with tempfile.TemporaryDirectory() as work:
+        binary = Path(work) / "who-fic"
+        subprocess.run([verifier, target, archive, binary], check=True)
+        if len(sys.argv) == 6:
+            existing = Path(sys.argv[5])
+            verify_package(existing, version, arch, binary.read_bytes())
+            Path(outdir).mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(existing, Path(outdir) / f"who-fic_{version}_{arch}.deb")
+        else:
             binary.chmod(0o755)
             builder = Path(__file__).with_name("build-deb")
             subprocess.run([builder, binary, arch, outdir, version], check=True)

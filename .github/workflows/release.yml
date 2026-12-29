@@ -107,7 +107,7 @@ jobs:
           output="$("target/${{ matrix.target }}/release/who-fic.exe" fake --kind icd10 --count 2 --seed 1)"
           test "$(echo "$output" | wc -l)" -eq 3
       - name: Check out packaging tools for an older tag
-        if: github.event_name == 'workflow_dispatch' && runner.os != 'macOS'
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
@@ -115,11 +115,11 @@ jobs:
           sparse-checkout: bin
           persist-credentials: false
       - name: Use the workflow revision's platform tools
-        if: github.event_name == 'workflow_dispatch' && runner.os != 'macOS'
+        if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
           mkdir -p bin
-          cp packaging-tools/bin/{build-deb,prepare-deb,verify-windows-archive} bin/
+          cp packaging-tools/bin/{build-deb,prepare-deb,verify-unix-archive,verify-windows-archive} bin/
       - name: Package and attach to the release
         shell: bash
         env:
@@ -197,7 +197,9 @@ jobs:
           for item in "${items[@]}"; do
             "${hash[@]}" "$item" > "$item.sha256"
           done
-          if [[ "$TARGET" == *-windows-* ]]; then
+          if [[ "$TARGET" == *-apple-darwin ]]; then
+            bin/verify-unix-archive "$TARGET" "$archive"
+          elif [[ "$TARGET" == *-windows-* ]]; then
             # Validate the actual ZIP before the first upload. On reruns the
             # published build can differ from the runner's fresh executable.
             python bin/verify-windows-archive "$TARGET" "$archive" verified.exe
@@ -235,7 +237,8 @@ jobs:
       - name: Use the workflow revision's dist tools
         if: github.event_name == 'workflow_dispatch'
         run: |
-          cp packaging-tools/bin/{update-dist,verify-dist,verify-windows-archive,publish-dist} bin/
+          mkdir -p bin
+          cp packaging-tools/bin/{update-dist,verify-dist,verify-unix-archive,verify-windows-archive,publish-dist} bin/
           cp packaging-tools/dist-workspace.toml .
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:

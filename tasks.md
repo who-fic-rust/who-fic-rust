@@ -876,6 +876,17 @@ The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
 
 ### December 29 release checks
 
+- [x] Reproduce an ARM64 Linux executable packaged as amd64 despite
+      a matching archive checksum. Verify ELF and Mach-O headers for
+      releases, Debian package preparation, Homebrew and cargo-dist.
+      Check all six published 0.5.0 cargo-dist archives and all four
+      locally built 0.6.0 Unix platform archives. In local copies of the
+      published release, swap each executable for the other CPU and update
+      every digest. The verifier rejected all six swaps. Rebuilt Homebrew bottles
+      and the formula matched the earlier 0.6.0 outputs byte-for-byte.
+      Clean offline Debian amd64 and arm64 containers installed 0.6.0
+      from the same temporary signed APT repository and passed
+      `--version`, `check` and `fake`.
 - [x] Check the release tag against the CLI package version from offline
       Cargo metadata. Reproduce and reject a tag matching only the Debian
       metadata version. Verify the 0.5.0 and 0.6.0 source trees separately.
@@ -1111,6 +1122,8 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       sources, licenses and release profile. All 28 tests and doctests
       passed from the unpacked crate. An offline locked install compiled
       with overflow checks and passed version, validation and fake-data checks.
+- [x] Repeat the locked CLI publish dry run on clean commit `28de2ec`.
+      Cargo verified the package and the archive recorded that Git revision.
 - [ ] Publish `who-fic-cli` 0.6.0 and distribute the binaries following
       [the release process](AGENTS/release.md). Repeat the locked dry run
       on the clean release commit before publishing.

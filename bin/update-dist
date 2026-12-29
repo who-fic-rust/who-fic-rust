@@ -59,26 +59,12 @@ extract_verified() {
       "$root/bin/verify-windows-archive" "$1" "$archive" "$3" >/dev/null
       return
       ;;
-    *.tar.gz) compression=gz member=who-fic ;;
-    *.tar.xz) compression=xz member="who-fic-cli-$1/who-fic" ;;
+    *.tar.gz) set -- "$1" "$archive" "$3" ;;
+    *.tar.xz) set -- --dist "$1" "$archive" "$3" ;;
     *) echo "update-dist: unexpected archive $2" >&2; exit 1 ;;
   esac
-  verify_sha256_file "$archive.sha256" "$archive" "$2"
-  python3 - "$archive" "$compression" "$member" "$3" <<'PYTHON'
-from pathlib import Path, PurePosixPath
-import sys, tarfile
-
-archive, compression, member, output = sys.argv[1:]
-try:
-    with tarfile.open(archive, "r:" + compression) as tf:
-        matches = [m for m in tf if PurePosixPath(m.name) == PurePosixPath(member)]
-        if (len(matches) != 1 or not matches[0].isfile()
-                or not matches[0].mode & 0o111 or matches[0].size <= 0):
-            sys.exit(f"update-dist: expected one non-empty regular executable {member} in {archive}")
-        Path(output).write_bytes(tf.extractfile(matches[0]).read())
-except (tarfile.TarError, OSError, EOFError) as exc:
-    sys.exit(f"update-dist: cannot read archive {archive}: {exc}")
-PYTHON
+  verify_sha256_file "$archive.sha256" "$archive" "${archive##*/}"
+  "$root/bin/verify-unix-archive" "$@"
 }
 
 process_target() {
