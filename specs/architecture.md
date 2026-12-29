@@ -374,7 +374,9 @@ per-classification structural invariants (`chapter`, singleton `Cluster` vs
 wrappers so that malformed inputs reach the element and row parsers, and
 the typed classification `*Index` adapters (`Icd10ClamlIndex`,
 `Icd11LinearizationIndex`, `IcfLinearizationIndex`,
-`IchiLinearizationIndex`). Keep generated corpora and artifacts local.
+`IchiLinearizationIndex`). For UTF-8 inputs without a literal `<`, the
+`claml` target also checks that a label and a skipped element agree on
+whether the same character data is valid. Keep generated corpora and artifacts local.
 Reduce any panic to a synthetic regression test in the appropriate crate
 (RCA-TEST-6).
 

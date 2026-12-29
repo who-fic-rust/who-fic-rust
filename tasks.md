@@ -874,6 +874,20 @@ The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
       10,000 local iterations each.
 - [ ] Confirm the next hosted scheduled run executes all six fuzz targets.
 
+### December 29 ClaML parser review
+
+- [x] Reject forbidden XML 1.0 characters, invalid text references and
+      literal `]]>` in character data. Check attributes and skipped content
+      as well as titles and labels. Both reader entry points report the same
+      byte offset for a bad reference following a multibyte character.
+      Compared 378 synthetic literal, decimal and hexadecimal character
+      cases in titles, class codes and skipped elements with Expat.
+      All acceptance decisions matched.
+- [x] Compare label and skipped-element parsing for text without a literal
+      `<` in the ClaML fuzz target. Run 100,000 iterations with synthetic
+      seeds. Confirm `inspect_compact` emits no counts or source text for
+      malformed input and still counts a valid escaped period.
+
 ### December 29 release checks
 
 - [x] Reproduce an ARM64 Linux executable packaged as amd64 despite

@@ -32,6 +32,16 @@ declaration within the root, including in skipped or flattened content. Processi
 anywhere in the document must have a valid XML 1.0 `PITarget` (`Name` other than
 ASCII case-insensitive `xml`, followed by end-of-instruction or XML whitespace).
 
+Enforce the [XML 1.0 character range](https://www.w3.org/TR/xml/#charsets)
+on literal input throughout the document and on decoded character references,
+including normalized attributes. Reject malformed [references](https://www.w3.org/TR/xml/#sec-references)
+even in skipped subtrees. In text, preserve unknown named references only
+when the name is a valid XML name. Reject a literal `]]>` in
+[character data](https://www.w3.org/TR/xml/#syntax). An escaped closing
+angle bracket is valid. Reference syntax inside CDATA, comments and
+processing instructions is literal text. Report these violations as
+`ClamlError::Xml` at the parser's byte position.
+
 Read the full attribute list on every start or empty tag (modeled or skipped).
 Element and attribute names must be XML 1.0 names, including in skipped
 and flattened content. Attributes must be separated by XML whitespace after a quoted value. No

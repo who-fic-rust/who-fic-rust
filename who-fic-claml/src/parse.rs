@@ -69,6 +69,11 @@ fn xml_invalid_data(message: &'static str, position: u64) -> ClamlError {
     )
 }
 
+/// XML 1.0 §2.2. Rust chars already exclude surrogate code points.
+fn invalid_xml_char(c: char) -> bool {
+    matches!(c, '\0'..='\u{8}' | '\u{B}' | '\u{C}' | '\u{E}'..='\u{1F}' | '\u{FFFE}' | '\u{FFFF}')
+}
+
 /// Checks XML 1.0 `NameStartChar` (excluding non-characters).
 fn is_xml_name_start_char(c: char) -> bool {
     matches!(
@@ -161,9 +166,16 @@ fn validate_element(element: &BytesStart<'_>, position: u64) -> Result<(), Claml
         if !is_xml_name(attribute.key.as_ref()) {
             return Err(xml_invalid_data("invalid attribute name", position));
         }
-        let _ = attribute
+        let value = attribute
             .normalized_value(XmlVersion::Implicit1_0)
             .map_err(|source| ClamlError::xml(source, position))?;
+        // The raw tag check cannot see characters introduced by references.
+        if value.chars().any(invalid_xml_char) {
+            return Err(xml_invalid_data(
+                "invalid XML attribute character",
+                position,
+            ));
+        }
     }
     Ok(())
 }
@@ -176,7 +188,16 @@ fn read_document_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, C
         .read_event()
         .map_err(|source| ClamlError::xml(source, reader.error_position()))?;
     let position = reader.buffer_position();
+    if event.chars().any(invalid_xml_char) {
+        return Err(xml_invalid_data("invalid XML character", position));
+    }
     match &event {
+        Event::Text(t) if t.contains("]]>") => {
+            return Err(xml_invalid_data(
+                "literal ']]>' in character data",
+                position,
+            ));
+        }
         Event::PI(pi) => validate_pi(pi.as_ref(), position)?,
         Event::Start(e) | Event::Empty(e) => validate_element(e, position)?,
         _ => {}
@@ -185,7 +206,7 @@ fn read_document_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, C
 }
 
 /// Within the root, declarations are forbidden even in skipped subtrees.
-fn read_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, ClamlError> {
+fn read_content_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, ClamlError> {
     let position = reader.buffer_position();
     match read_document_event(reader)? {
         Event::Decl(_) | Event::DocType(_) => Err(xml_invalid_data(
@@ -194,6 +215,15 @@ fn read_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, ClamlError
         )),
         event => Ok(event),
     }
+}
+
+/// Structural readers discard character data but must still check references.
+fn read_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, ClamlError> {
+    let event = read_content_event(reader)?;
+    if let Event::GeneralRef(reference) = &event {
+        resolve_reference(reference, reader.buffer_position())?;
+    }
+    Ok(event)
 }
 
 /// Extract modeled values after read_document_event has checked the full tag.
@@ -229,32 +259,19 @@ fn reference_code(
     code.ok_or_else(|| ClamlError::missing_attribute(name, "code", reader.buffer_position()))
 }
 
-/// Appends the resolved text of a `GeneralRef` event (`&name;` or
-/// `&#NNN;`) to `text`. Unknown named entities (not one of the five
-/// predefined XML entities) are passed through verbatim as `&name;`,
-/// since resolving custom DTD-declared entities is out of scope.
-fn append_general_ref(
-    text: &mut String,
-    reference: &BytesRef<'_>,
-    reader: &Reader<&[u8]>,
-) -> Result<(), ClamlError> {
-    if let Some(ch) = reference
+/// Resolve numeric references and check names without expanding custom entities.
+fn resolve_reference(reference: &BytesRef<'_>, position: u64) -> Result<Option<char>, ClamlError> {
+    match reference
         .resolve_char_ref()
-        .map_err(|source| ClamlError::xml(source, reader.buffer_position()))?
+        .map_err(|source| ClamlError::xml(source, position))?
     {
-        text.push(ch);
-        return Ok(());
+        Some(c) if invalid_xml_char(c) => Err(xml_invalid_data(
+            "invalid XML character reference",
+            position,
+        )),
+        None if !is_xml_name(reference) => Err(xml_invalid_data("invalid entity name", position)),
+        resolved => Ok(resolved),
     }
-    let name = reference.as_ref();
-    match quick_xml::escape::resolve_predefined_entity(name) {
-        Some(resolved) => text.push_str(resolved),
-        None => {
-            text.push('&');
-            text.push_str(name);
-            text.push(';');
-        }
-    }
-    Ok(())
 }
 
 fn increment_depth(depth: u32, position: u64) -> Result<u32, ClamlError> {
@@ -289,10 +306,6 @@ fn skip_element(reader: &mut Reader<&[u8]>) -> Result<(), ClamlError> {
     }
 }
 
-/// Reads events until the end tag matching the element whose start tag was
-/// just consumed, concatenating all text found anywhere within (including
-/// inside nested markup, which is otherwise discarded) into a single
-/// string. Used for `Title` and `Label`.
 /// Whether an element of ClaML 2.0 label content is a block. Its text is
 /// separated from the text around it; other elements are inline.
 fn is_block(local_name: &str) -> bool {
@@ -326,6 +339,7 @@ fn append_text(text: &mut String, piece: &str, at_boundary: &mut bool) {
     text.push_str(piece);
 }
 
+/// Read the text of a title or label, including text within nested markup.
 fn read_flattened_text(
     reader: &mut Reader<&[u8]>,
     element: &'static str,
@@ -335,7 +349,7 @@ fn read_flattened_text(
     let mut at_boundary = false;
     loop {
         let position = reader.buffer_position();
-        match read_event(reader)? {
+        match read_content_event(reader)? {
             Event::Start(e) => {
                 depth = increment_depth(depth, position)?;
                 at_boundary |= is_block(e.local_name().as_ref());
@@ -353,9 +367,15 @@ fn read_flattened_text(
             Event::Text(t) => append_text(&mut text, &t.xml10_content(), &mut at_boundary),
             Event::CData(t) => append_text(&mut text, &t.xml10_content(), &mut at_boundary),
             Event::GeneralRef(r) => {
-                let mut piece = String::new();
-                append_general_ref(&mut piece, &r, reader)?;
-                append_text(&mut text, &piece, &mut at_boundary);
+                if let Some(c) = resolve_reference(&r, reader.buffer_position())? {
+                    append_text(&mut text, c.encode_utf8(&mut [0; 4]), &mut at_boundary);
+                } else if let Some(value) = quick_xml::escape::resolve_predefined_entity(&r) {
+                    append_text(&mut text, value, &mut at_boundary);
+                } else {
+                    append_text(&mut text, "&", &mut at_boundary);
+                    text.push_str(&r);
+                    text.push(';');
+                }
             }
             Event::Eof => {
                 return Err(ClamlError::unexpected_eof(
@@ -893,6 +913,85 @@ mod tests {
         let xml =
             "<ClaML><Title>T &amp; U &#65; &custom;<b>in</b><![CDATA[<raw>]]></Title></ClaML>";
         assert_eq!(parse(xml).unwrap().title(), Some("T & U A &custom;in<raw>"));
+    }
+
+    #[test]
+    fn xml_characters_are_checked_in_literals_and_references() {
+        for invalid in [
+            "\0", "\u{1}", "\u{B}", "\u{C}", "\u{1F}", "\u{FFFE}", "\u{FFFF}", "&#1;", "&#xB;",
+            "&#31;", "&#xFFFF;",
+        ] {
+            for xml in [
+                format!("<ClaML><Title>a{invalid}b</Title></ClaML>"),
+                format!("<ClaML><Class code='A{invalid}'/></ClaML>"),
+                format!("<ClaML><Other><Meta value='{invalid}'/></Other></ClaML>"),
+                format!("<ClaML><Other>{invalid}</Other></ClaML>"),
+            ] {
+                assert!(
+                    matches!(parse(&xml), Err(ClamlError::Xml { .. })),
+                    "{xml:?}"
+                );
+            }
+        }
+        for xml in [
+            "<!--\u{1}--><ClaML/>",
+            "<ClaML/><?test \u{1}?>",
+            "<ClaML><Title><![CDATA[\u{1}]]></Title></ClaML>",
+        ] {
+            assert!(matches!(parse(xml), Err(ClamlError::Xml { .. })), "{xml:?}");
+        }
+    }
+
+    #[test]
+    fn malformed_text_is_rejected_even_when_skipped() {
+        for invalid in [
+            "&#xZZ;",
+            "&#xD800;",
+            "&#1114112;",
+            "&1name;",
+            "&a$;",
+            "a]]>b",
+        ] {
+            for content in [
+                invalid.to_owned(),
+                format!("<Other><Meta>{invalid}</Meta></Other>"),
+                format!("<Class code='A'><SuperClass code='B'>{invalid}</SuperClass></Class>"),
+                format!(
+                    "<Class code='A'><Rubric><Label><Term>{invalid}</Term></Label></Rubric></Class>"
+                ),
+            ] {
+                let xml = format!("<ClaML>{content}</ClaML>");
+                assert!(matches!(parse(&xml), Err(ClamlError::Xml { .. })), "{xml}");
+            }
+        }
+    }
+
+    #[test]
+    fn invalid_skipped_reference_reports_its_byte_position_through_both_entry_points() {
+        let prefix = "<ClaML><Other>é&#1;";
+        let expected = u64::try_from(prefix.len()).unwrap();
+        let xml = format!("{prefix}</Other></ClaML>");
+        for result in [parse(&xml), ClamlDocument::from_reader(xml.as_bytes())] {
+            assert!(matches!(
+                result,
+                Err(ClamlError::Xml { position, .. }) if position == expected
+            ));
+        }
+    }
+
+    #[test]
+    fn xml_character_boundaries_and_literal_reference_syntax_are_preserved() {
+        let doc = parse(
+            "<!--&#1;--><ClaML><?test &#1;?><Title>A&#9;&#10;&#13;&#x20;&#xD7FF;\
+             &#xE000;&#xFFFD;&#x10000;&#x10FFFF;&é:nom;]]&gt;<![CDATA[&#1;]]>Z</Title>\
+             <Class code='A&#x9;&#13;&#xA;Z'/></ClaML>",
+        )
+        .unwrap();
+        assert_eq!(
+            doc.title(),
+            Some("A\t\n\r \u{D7FF}\u{E000}\u{FFFD}\u{10000}\u{10FFFF}&é:nom;]]>&#1;Z")
+        );
+        assert_eq!(doc.classes()[0].code(), "A\t\r\nZ");
     }
 
     #[test]

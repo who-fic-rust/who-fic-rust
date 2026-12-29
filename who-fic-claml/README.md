@@ -19,6 +19,11 @@ This crate parses XML the *user* supplies (obtained under WHO's or the
 relevant maintainer's own terms) — it does not fetch, bundle, or embed
 classification content.
 
+XML 1.0 character and reference checks also apply to skipped elements
+and attributes. Titles and labels keep well-formed unknown entity names
+such as `&custom;` verbatim. The parser does not load external entity
+definitions.
+
 ## Install
 
 ```toml

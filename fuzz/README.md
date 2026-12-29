@@ -25,8 +25,9 @@ includes extensions and clusters. The ICF target includes qualified codes. The t
 original bytes and inputs wrapped in a synthetic document or prefixed
 with a known header, and also exercise the typed classification `*Index`
 adapters (`Icd10ClamlIndex`, `Icd11LinearizationIndex`,
-`IcfLinearizationIndex`, `IchiLinearizationIndex`). Overflow checks are
-enabled in release builds.
+`IcfLinearizationIndex`, `IchiLinearizationIndex`). For text without a
+literal `<`, the ClaML target compares acceptance in a label and a
+skipped element. Overflow checks are enabled in release builds.
 
 For longer runs, omit `-runs`. To exercise a specific successful path,
 place a small invented input in `fuzz/corpus/<target>/`. For example,

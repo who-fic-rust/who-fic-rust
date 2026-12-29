@@ -24,7 +24,13 @@ fuzz_target!(|input: &[u8]| {
         let xml = format!(
             r#"<ClaML><Class code="A00"><Rubric kind="preferred"><Label xml:lang="en">{text}</Label></Rubric></Class></ClaML>"#
         );
-        if let Ok(doc) = xml.parse::<ClamlDocument>() {
+        let label = xml.parse::<ClamlDocument>();
+        // With no opening delimiter the input cannot change either wrapper.
+        if !text.contains('<') {
+            let skipped = format!("<ClaML><Other>{text}</Other></ClaML>");
+            assert_eq!(label.is_ok(), skipped.parse::<ClamlDocument>().is_ok());
+        }
+        if let Ok(doc) = label {
             check_doc(&doc);
         }
     }
