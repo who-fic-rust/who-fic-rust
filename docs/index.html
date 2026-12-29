@@ -23,7 +23,7 @@
             "name": "Rust",
             "url": "https://www.rust-lang.org/"
           },
-          "runtimePlatform": "Rust 2024 Edition (MSRV 1.98)",
+          "runtimePlatform": "Rust 2024 Edition (MSRV 1.99)",
           "author": {
             "@type": "Person",
             "name": "Joel Parker Henderson"
@@ -159,7 +159,7 @@
               "name": "What is the Minimum Supported Rust Version (MSRV) and SemVer policy?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "The workspace targets Rust 2024 edition with MSRV 1.98 (N-2 policy), pinned in the root Cargo.toml and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example who-fic = \"0.9\")."
+                "text": "The workspace targets Rust 2024 edition with MSRV 1.99 (N-2 policy), pinned in the root Cargo.toml and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example who-fic = \"0.9\")."
               }
             }
           ]
@@ -432,7 +432,7 @@ sudo apt install who-fic</code></pre>
       <pre><code>powershell -ExecutionPolicy Bypass -c "irm https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.ps1 | iex"</code></pre>
       <p>With <a href="https://github.com/cargo-bins/cargo-binstall">cargo-binstall</a>:</p>
       <pre><code>cargo binstall who-fic-cli</code></pre>
-      <p>On any platform with Rust 1.98 or later:</p>
+      <p>On any platform with Rust 1.99 or later:</p>
       <pre><code>cargo install who-fic-cli</code></pre>
       <p>Check the syntax of codes and print their canonical form (not whether WHO assigns them):</p>
       <pre><code>who-fic check 8b20 KAB.DB.AD</code></pre>
@@ -474,14 +474,14 @@ sudo apt install who-fic</code></pre>
       </p>
       <h3>What is the Minimum Supported Rust Version (MSRV) and SemVer policy?</h3>
       <p>
-        The workspace targets Rust 2024 edition with MSRV <code>1.98</code> (N-2 policy), pinned in the root <code>Cargo.toml</code> and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example <code>who-fic = "0.9"</code>).
+        The workspace targets Rust 2024 edition with MSRV <code>1.99</code> (N-2 policy), pinned in the root <code>Cargo.toml</code> and checked in CI. All crates are pre-1.0, so breaking changes bump the minor version; pin with the minor version (for example <code>who-fic = "0.9"</code>).
       </p>
     </section>
   </main>
 
   <footer>
     <p>
-      Minimum supported Rust version (MSRV): <code>1.98</code>.
+      Minimum supported Rust version (MSRV): <code>1.99</code>.
       Code licensed under your choice of
       <code>MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0</code>
       (repository code only, excluding WHO classification content).

@@ -94,7 +94,7 @@ read them even when root's `umask` is `077`.
   executable named `who-fic` at its root. Check the ELF header against
   the requested Debian architecture before building or reusing a package.
   Build the package from the verified bytes, or verify an existing package's
-  name, version, architecture and executable bytes before copying it
+  name, version, architecture, archive path/member safety and executable bytes before copying it
   unchanged. The release workflow and `bin/update-apt` share this offline step.
 - `bin/build-apt-repo [--no-pool] [--non-interactive] <DEBDIR> <OUTDIR>` indexes `amd64` and `arm64`
   `.deb` packages into `dists/stable/main/binary-<ARCH>/{Packages,Packages.gz}`,
@@ -168,7 +168,8 @@ runtime is linked statically, so no redistributable is needed.
 - `bin/verify-windows-archive <TARGET> <ZIP> [OUTPUT_EXE]` checks the
   ZIP offline for release uploads, winget and `bin/update-dist`. Require a single
   SHA-256 record in `<ZIP>.sha256` naming the archive, allowing the Windows
-  binary marker `*`. Check the bytes and require one regular `who-fic.exe`
+  binary marker `*`. Reject unsafe archive paths (absolute paths, drives,
+  `..` traversal) and non-regular/non-directory Unix member types. Check the bytes and require one regular `who-fic.exe`
   at the root. Read the DOS and PE signatures and the COFF machine field
   without executing the binary. Require AMD64 for `x86_64-pc-windows-msvc`
   or ARM64 for `aarch64-pc-windows-msvc`. On success write the executable
@@ -283,7 +284,8 @@ release attempt.
 
 `bin/verify-unix-archive [--dist | --bottle VERSION] TARGET ARCHIVE [OUTPUT]`
 checks a tar archive offline. Callers verify published release checksums
-separately. Require one non-empty regular executable named `who-fic`
+separately. Reject unsafe archive paths (absolute paths or `..` traversal)
+and symlinks or other non-regular/non-directory member types. Require one non-empty regular executable named `who-fic`
 at the root of a gzip platform archive, in `who-fic-cli-<TARGET>/`
 (`--dist`, xz), or in `who-fic/<VERSION>/bin/` (`--bottle`, gzip).
 For Linux require a little-endian ELF64 header with type `ET_EXEC` or

@@ -24,7 +24,7 @@ what's correct per WHO's rules.
 ```
 
 **Environment**
-- Rust version (`rustc --version`, workspace MSRV is 1.98):
+- Rust version (`rustc --version`, workspace MSRV is 1.99):
 - OS:
 - Crate features enabled (if not default):
 

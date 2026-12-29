@@ -9,6 +9,10 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ## [Unreleased]
 
+### Changed (breaking)
+
+- Minimum supported Rust version (MSRV) raised from `1.98` to `1.99` (N-2 of stable `1.101.0`); `rust-toolchain.toml` pinned to `1.101.0`.
+
 ### Added
 
 - The `inspect_compact` example in `who-fic-icd` counts possible compact ICD-10 subcategories and matching direct parent links in a caller-supplied ClaML file.
@@ -19,6 +23,8 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ### Fixed
 
+- `bin/verify-unix-archive`, `bin/verify-windows-archive`, and `bin/prepare-deb` reject unsafe archive paths (absolute paths, drives, `..` traversal) and symlinks or other unsupported member types. `bin/test-release-scripts` bounds its `gpg-agent` probe with a short timeout so sandboxed runs fall back to the test shim instead of hanging.
+- `who-fic-icd-api` example configuration (`examples/common/mod.rs`) rejects WHATWG-repaired base URLs (`http:///...`, `http://@...`, backslashes, whitespace/control characters) and URLs exceeding 8,192 serialized bytes before building a client, matching `IcdApiClient`.
 - Debian packaging and APT signing reject executables built for the wrong CPU. APT verification checks each package's ELF header when the pool is present.
 - `who-fic-claml` checks XML declaration fields and rejects missing versions, malformed values, duplicate fields and incorrect ordering.
 - `who-fic-claml` rejects forbidden XML 1.0 characters, malformed text references and literal `]]>` in character data, including in skipped elements.

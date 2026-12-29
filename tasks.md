@@ -103,7 +103,7 @@ See [specs/who-fic-ichi.md](specs/who-fic-ichi.md).
 ## Phase 6 — Release readiness
 
 - [x] CI workflow: fmt, clippy `-D warnings`, test, doc, feature matrix, MSRV
-- [x] Decide and pin MSRV (`rust-version` in `[workspace.package]`) — 1.98 today
+- [x] Decide and pin MSRV (`rust-version` in `[workspace.package]`) — 1.99 today
       (N-2 policy)
 - [x] Per-crate README + crates.io metadata (description, keywords,
       categories, docs.rs config)
@@ -1177,18 +1177,45 @@ and the locked fuzz build passed.
 
 ### Next steps
 
-1. Investigate intermittent Nextest `LEAK` warnings with
-   `cargo nextest run --profile smoke --workspace --lib --status-level pass`.
-   One parallel run flagged `normalizes_line_endings_in_text` and
-   `errors_describe_themselves_and_chain_sources` in `who-fic-claml`.
-   Both passed three isolated runs and the full 248-test suite passed
-   with `-j 1` without warnings. The cause remains unknown.
+1. ~~Investigate intermittent Nextest `LEAK` warnings with
+   `cargo nextest run --profile smoke --workspace --lib --status-level pass`.~~
+   **Resolved (2026-12-29):** The cause was the interactive shell exporting
+   `CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER="kache test-runner"` when
+   running `cargo nextest` directly outside `bin/ci-local` (which unsets
+   `kache` runners in clean-room mode). Nextest launches `who-fic-claml`
+   first (`1/248`..`25/248`), wrapping each of the 248 unit tests in
+   `kache test-runner` (~150–240 ms/test vs ~10 ms/test direct); under
+   parallel cold-start contention `kache test-runner`'s background helper
+   can hold inherited stdio pipes past nextest's 100 ms `leak-timeout`.
+   `who-fic-claml` tests are purely synchronous in-memory checks with no
+   subprocesses or threads. Run via `bin/ci-local` or unset
+   `CARGO_TARGET_*_RUNNER` for clean-room nextest runs.
 2. Check `gh run list --workflow scheduled.yml` for a run newer than
-   `52314947817`. Confirm that all six targets actually ran on the host
-   triple before closing the scheduled fuzz task.
+   `52314947817` (checked 2026-12-29: still only `52314947817` because
+   local commits `28de2ec..HEAD` have not been pushed yet). Confirm that
+   all six targets actually ran on the host triple after pushing before
+   closing the scheduled fuzz task.
 3. When ready to release, repeat `cargo publish --locked --dry-run -p who-fic-cli`
    on the clean release commit and follow [AGENTS/release.md](AGENTS/release.md).
    The winget 0.5.0 submission remains separate.
 4. Resume the [FerroTERM follow-ups](#ferroterm-follow-ups) when a supported
    ICD-10 export is available. Record the edition and aggregate findings
    from `inspect_compact` and keep the export out of Git.
+
+### December 29 follow-up review and MSRV N-2 update
+
+- [x] Bounded `bin/test-release-scripts`'s `gpg-agent` probe with a 5-second
+      timeout so sandboxed environments fall back promptly to the built-in
+      test shim instead of hanging while keeping real `gpg`/`gpgv` checks
+      against `docs/apt/`.
+- [x] Enforced archive path-traversal and member-type safety across
+      `bin/prepare-deb`, `bin/verify-unix-archive`, and
+      `bin/verify-windows-archive` (with specs and offline regression tests).
+- [x] Aligned `who-fic-icd-api/examples/common/mod.rs` base URL validation
+      with `IcdApiClient`'s `parse_endpoint` (rejecting WHATWG-repaired
+      forms, backslashes, whitespace/control chars, and >8 KiB serialized
+      URLs before building a client).
+- [x] Updated workspace MSRV to `1.99` (N-2 of stable `1.101.0`) and
+      `rust-toolchain.toml` to `1.101.0` across manifests, CI, `bin/update-dist`,
+      specs, docs, `llms.*`, and skills, and verified `make ci-minimum-supported-rust-version`
+      on Rust `1.99` and `1.100`.

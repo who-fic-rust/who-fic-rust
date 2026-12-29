@@ -2,7 +2,7 @@
 
 > Rust crates for the World Health Organization Family of International Classifications: parse and validate ICD-10, ICD-11, ICF and ICHI codes, read WHO's export formats that the user supplies, and call WHO's live ICD-API. The crates never embed WHO classification content (titles, definitions, full code lists).
 
-Licensed under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0 or CC-BY-SA-4.0. MSRV: Rust 1.98.
+Licensed under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-only, OGL-UK-3.0 or CC-BY-SA-4.0. MSRV: Rust 1.99.
 
 ## Crates
 
@@ -25,7 +25,7 @@ Licensed under any one of MIT, Apache-2.0, BSD-3-Clause, GPL-2.0-only, GPL-3.0-o
 - macOS and Linux, shell installer (`cargo-dist`, SHA-256 verified): `curl --proto '=https' --tlsv1.2 -LsSf https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.sh | sh`
 - Windows, PowerShell installer (`cargo-dist`): `powershell -ExecutionPolicy Bypass -c "irm https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.ps1 | iex"`
 - Prebuilt via `cargo-binstall`: `cargo binstall who-fic-cli`
-- Any platform, Rust 1.98 or later: `cargo install who-fic-cli`
+- Any platform, Rust 1.99 or later: `cargo install who-fic-cli`
 - [Prebuilt binaries](https://github.com/who-fic-rust/who-fic-rust/releases): macOS, Linux and Windows, arm64 and x86_64
 
 ## Docs

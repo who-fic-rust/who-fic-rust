@@ -112,6 +112,6 @@ Items intentionally deferred from `--smoke` (default local loop) to `--fast`, `-
 | `cargo deny check` + `cargo audit --deny warnings` | Deferred | Deferred | Deferred | Yes (`--no-fetch` if DB present) | `deny` + `audit` jobs, and weekly in `scheduled.yml` |
 | `fuzz/` check & Criterion bench `--test` | Deferred | Fuzz on `fuzz=true` | Deferred | Yes | `fuzz` job checks `fuzz/`; `scheduled.yml` runs each target for two minutes a week; no bench |
 | Line coverage of at least 99% (`bin/test-coverage --check`) | Deferred | Deferred | Deferred | Manual | `coverage` job |
-| `cargo +1.98 check --workspace --all-targets --all-features --locked` (MSRV) | Deferred | Deferred | Deferred | Manual (`make ci-minimum-supported-rust-version`) | `msrv` job |
+| `cargo +1.99 check --workspace --all-targets --all-features --locked` (MSRV) | Deferred | Deferred | Deferred | Manual (`make ci-minimum-supported-rust-version`) | `msrv` job |
 | `cargo semver-checks check-release --workspace --all-features` | Deferred | Deferred | Deferred | Manual | `semver` job (PRs) |
 | GitHub Pages build/deploy (`.github/workflows/pages.yml`) | Deferred | Deferred | Deferred | Deferred | `pages` workflow on `main` |

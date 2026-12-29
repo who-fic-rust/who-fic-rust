@@ -60,8 +60,17 @@ def verify_package(deb_path, exp_ver, exp_arch, expected_bin):
     if len(ctrl_names) != 1 or len(data_names) != 1:
         fail(f"{deb_path}: expected one control.tar.* and one data.tar.*")
 
+    def validate_tar_paths(tf, section):
+        for member in tf.getmembers():
+            norm = posixpath.normpath(member.name)
+            if member.name.startswith("/") or norm == ".." or norm.startswith("../"):
+                fail(f"{deb_path} {section}: unsafe tar path {member.name!r}")
+            if not (member.isfile() or member.isdir()):
+                fail(f"{deb_path} {section}: unsupported tar member type {member.name!r}")
+
     try:
         with tarfile.open(fileobj=io.BytesIO(members[ctrl_names[0]]), mode="r:*") as ctf:
+            validate_tar_paths(ctf, "control")
             ctrls = [m for m in ctf.getmembers() if posixpath.normpath(m.name) == "control"]
             if len(ctrls) != 1 or not ctrls[0].isfile():
                 fail(f"{deb_path}: expected one regular control file")
@@ -91,6 +100,7 @@ def verify_package(deb_path, exp_ver, exp_arch, expected_bin):
 
     try:
         with tarfile.open(fileobj=io.BytesIO(members[data_names[0]]), mode="r:*") as dtf:
+            validate_tar_paths(dtf, "data")
             bins = [m for m in dtf.getmembers() if posixpath.normpath(m.name) == "usr/bin/who-fic"]
             if len(bins) != 1 or not bins[0].isfile() or (bins[0].mode & 0o111) == 0:
                 fail(f"{deb_path}: expected one regular executable usr/bin/who-fic")

@@ -34,7 +34,14 @@ def verify(args):
     elif args.bottle:
         path = PurePosixPath("who-fic", args.bottle, "bin") / path
     with tarfile.open(args.archive, "r:xz" if args.dist else "r:gz") as archive:
-        matches = [m for m in archive if PurePosixPath(m.name) == path]
+        members = archive.getmembers()
+        for member in members:
+            p = PurePosixPath(member.name)
+            if p.is_absolute() or ".." in p.parts:
+                raise ValueError(f"unsafe archive path {member.name!r}")
+            if not (member.isfile() or member.isdir()):
+                raise ValueError(f"unsupported archive member type {member.name!r}")
+        matches = [m for m in members if PurePosixPath(m.name) == path]
         if (len(matches) != 1 or not matches[0].isfile()
                 or not matches[0].mode & 0o111 or matches[0].size <= 0):
             raise ValueError(f"expected one non-empty executable {path}")

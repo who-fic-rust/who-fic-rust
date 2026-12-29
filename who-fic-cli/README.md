@@ -55,7 +55,7 @@ With [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall):
 cargo binstall who-fic-cli
 ```
 
-Any platform, with Rust 1.98 or later:
+Any platform, with Rust 1.99 or later:
 
 ```sh
 cargo install who-fic-cli

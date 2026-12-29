@@ -166,19 +166,27 @@ fn example_config_rejects_invalid_values_instead_of_switching_modes() {
             assert!(result.is_err(), "{key}");
         }
     }
+    let oversized = format!("http://localhost/{}", "a".repeat(8 * 1024));
     for base in [
         "invalid",
         "file:///tmp",
         "http://user:pass@localhost",
+        "http://@localhost",
+        "http:///localhost",
         "http://localhost/?q=x",
         "http://localhost/#frag",
+        "http://localhost\\prefix",
+        " http://localhost:8080 ",
+        "http://localhost:8080\t",
+        oversized.as_str(),
     ] {
         assert!(
             example_config::builder_from_env(|name| match name {
                 BASE => Ok(base.into()),
                 _ => Err(VarError::NotPresent),
             })
-            .is_err()
+            .is_err(),
+            "expected invalid base URL to be rejected: {base:?}"
         );
     }
 }

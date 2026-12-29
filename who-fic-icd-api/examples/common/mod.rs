@@ -44,14 +44,25 @@ pub fn builder_from_env(
     match (id, secret, base) {
         (Some(id), Some(secret), None) => Ok(IcdApiClient::builder(id, secret)),
         (None, None, Some(base)) => {
-            let valid = reqwest::Url::parse(&base).is_ok_and(|url| {
-                matches!(url.scheme(), "http" | "https")
-                    && url.has_host()
-                    && url.username().is_empty()
-                    && url.password().is_none()
-                    && url.query().is_none()
-                    && url.fragment().is_none()
-            });
+            const MAX_REQUEST_URL_BYTES: usize = 8 * 1024;
+            let authority = base
+                .strip_prefix("http://")
+                .or_else(|| base.strip_prefix("https://"))
+                .and_then(|rest| rest.split('/').next());
+            let syntax_ok = base.len() <= MAX_REQUEST_URL_BYTES
+                && authority.is_some_and(|a| !a.is_empty() && !a.contains('@'))
+                && !base.contains(['?', '#', '\\'])
+                && !base.chars().any(|c| c.is_whitespace() || c.is_control());
+            let valid = syntax_ok
+                && reqwest::Url::parse(&base).is_ok_and(|url| {
+                    matches!(url.scheme(), "http" | "https")
+                        && url.has_host()
+                        && url.username().is_empty()
+                        && url.password().is_none()
+                        && url.query().is_none()
+                        && url.fragment().is_none()
+                        && url.as_str().len() <= MAX_REQUEST_URL_BYTES
+                });
             if !valid {
                 return Err("WHO_ICD_API_BASE_URL must be an HTTP(S) deployment URL without credentials, query or fragment".into());
             }

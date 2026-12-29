@@ -122,6 +122,23 @@ reject bin/update-formula 1.2.3 rebuilt
 grep -q 'expected one non-empty executable' log
 test "$(cat Formula/who-fic.rb)" = unchanged
 diff -r first rebuilt
+# Unsafe archive paths or symlinks in a platform archive must be rejected.
+python3 - "assets/$name" <<'PYTHON'
+import io, sys, tarfile
+with tarfile.open(sys.argv[1], "w:gz") as tf:
+    data = open("who-fic", "rb").read()
+    ti = tarfile.TarInfo("who-fic")
+    ti.mode, ti.size = 0o755, len(data)
+    tf.addfile(ti, io.BytesIO(data))
+    bad = tarfile.TarInfo("../escape")
+    bad.mode, bad.size = 0o644, 1
+    tf.addfile(bad, io.BytesIO(b"x"))
+PYTHON
+(cd assets && shasum -a 256 "$name" > "$name.sha256")
+reject bin/update-formula 1.2.3 rebuilt
+grep -q 'unsafe archive path' log
+test "$(cat Formula/who-fic.rb)" = unchanged
+diff -r first rebuilt
 mv original.tar.gz "assets/$name"
 mv original.sha256 "assets/$name.sha256"
 chmod 0755 who-fic
@@ -172,6 +189,8 @@ with zipfile.ZipFile(path, "w") as zf:
     zf.writestr(entry, header)
     if mode == "duplicate":
         zf.writestr("WHO-FIC.EXE", header)
+    if mode == "traversal":
+        zf.writestr("../escape.txt", b"x")
 digest = hashlib.sha256(path.read_bytes()).hexdigest()
 record = f"{digest} *{path.name}\r\n" if arch == "x86_64" else f"{digest}  {path.name}\n"
 Path(f"{path}.sha256").write_bytes(record.encode("ascii"))
@@ -215,7 +234,7 @@ zip=assets/who-fic-1.2.3-aarch64-pc-windows-msvc.zip
 windows_fixture "$zip" x86_64
 reject bin/winget-manifests 1.2.3 manifests
 grep -q "does not match aarch64" log
-for mode in bad-pe duplicate link; do
+for mode in bad-pe duplicate link traversal; do
   windows_fixture "$zip" aarch64 "$mode"
   reject bin/winget-manifests 1.2.3 manifests
 done
@@ -249,7 +268,8 @@ reject bin/build-deb bin-amd64 arm64 bad-deb 1.2.3
 grep -Fq 'does not match aarch64-unknown-linux-musl' log
 test ! -e bad-deb
 
-# Probe real gpg-agent availability in a throwaway GNUPGHOME.
+# Probe real gpg-agent availability in a throwaway GNUPGHOME with a short
+# timeout so sandboxed environments where gpg-agent hangs fall back promptly.
 REAL_GPG="$(command -v gpg || true)"
 REAL_GPGV="$(command -v gpgv || true)"
 TEST_GNUPG="$work/gnupg"
@@ -257,9 +277,38 @@ mkdir -m 0700 "$TEST_GNUPG"
 use_real_gpg=0
 if [ -n "$REAL_GPG" ] && [ -n "$REAL_GPGV" ] && \
    command -v gpgconf >/dev/null 2>&1 && \
-   GNUPGHOME="$TEST_GNUPG" gpgconf --homedir "$TEST_GNUPG" --launch gpg-agent >/dev/null 2>&1 && \
-   GNUPGHOME="$TEST_GNUPG" "$REAL_GPG" --batch --openpgp --passphrase "" \
-     --quick-gen-key "who-fic offline test <test@example.invalid>" ed25519 sign 1d >/dev/null 2>&1; then
+   python3 - "$TEST_GNUPG" "$REAL_GPG" <<'PYTHON'
+import os, signal, subprocess, sys
+
+homedir, real_gpg = sys.argv[1:3]
+env = os.environ.copy()
+env["GNUPGHOME"] = homedir
+
+def run_bounded(cmd):
+    proc = subprocess.Popen(
+        cmd,
+        env=env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    try:
+        return proc.wait(timeout=5) == 0
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        proc.wait()
+        return False
+
+ok = run_bounded(["gpgconf", "--homedir", homedir, "--launch", "gpg-agent"]) and run_bounded([
+    real_gpg, "--batch", "--openpgp", "--passphrase", "",
+    "--quick-gen-key", "who-fic offline test <test@example.invalid>", "ed25519", "sign", "1d",
+])
+sys.exit(0 if ok else 1)
+PYTHON
+then
   use_real_gpg=1
   export GNUPGHOME="$TEST_GNUPG"
   TEST_FPR="$(gpg --batch --with-colons --list-secret-keys "who-fic offline test" | awk -F: '$1 == "fpr" { print toupper($10); exit }')"
@@ -478,6 +527,34 @@ cp diff-deb/who-fic_1.2.3_amd64.deb assets/who-fic_1.2.3_amd64.deb
 sum="$(shasum -a 256 assets/who-fic_1.2.3_amd64.deb)"
 printf '%s  who-fic_1.2.3_amd64.deb\n' "${sum%% *}" > assets/who-fic_1.2.3_amd64.deb.sha256
 reject bin/update-apt 1.2.3 untouched-debs untouched-repo
+test ! -e untouched-debs
+test ! -e untouched-repo
+# Reject reused .deb containing an unsafe tar traversal path.
+python3 - assets/who-fic_1.2.3_amd64.deb "$root/LICENSE.md" <<'PYTHON'
+import io, lzma, sys, tarfile
+EPOCH = 1577836800
+def t(entries):
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w", format=tarfile.USTAR_FORMAT) as tf:
+        for n, m, d in entries:
+            ti = tarfile.TarInfo(n); ti.uid = ti.gid = 0; ti.uname = ti.gname = "root"; ti.mtime = EPOCH; ti.mode = m
+            if d is None: ti.type = tarfile.DIRTYPE; tf.addfile(ti)
+            else: ti.type = tarfile.REGTYPE; ti.size = len(d); tf.addfile(ti, io.BytesIO(d))
+    return lzma.compress(b.getvalue(), format=lzma.FORMAT_XZ, check=lzma.CHECK_CRC64, preset=6)
+def ar(n, d):
+    return f"{n:<16}{EPOCH:<12}0     0     100644  {len(d):<10}`\n".encode() + d + (b"\n" if len(d) % 2 else b"")
+ctrl = b"Package: who-fic\nVersion: 1.2.3\nArchitecture: amd64\nMaintainer: Test\nDescription: test\n"
+lic = open(sys.argv[2], "rb").read()
+open(sys.argv[1], "wb").write(
+    b"!<arch>\n" + ar("debian-binary", b"2.0\n") +
+    ar("control.tar.xz", t([("./", 0o755, None), ("./control", 0o644, ctrl)])) +
+    ar("data.tar.xz", t([("./", 0o755, None), ("./usr/bin/who-fic", 0o755, open("bin-amd64", "rb").read()), ("../escape", 0o644, b"x"), ("./usr/share/doc/who-fic/copyright", 0o644, lic)]))
+)
+PYTHON
+sum="$(shasum -a 256 assets/who-fic_1.2.3_amd64.deb)"
+printf '%s  who-fic_1.2.3_amd64.deb\n' "${sum%% *}" > assets/who-fic_1.2.3_amd64.deb.sha256
+reject bin/update-apt 1.2.3 untouched-debs untouched-repo
+grep -q 'unsafe tar path' log
 test ! -e untouched-debs
 test ! -e untouched-repo
 mv saved-deb assets/who-fic_1.2.3_amd64.deb

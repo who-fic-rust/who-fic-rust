@@ -45,10 +45,10 @@ features, every other crate. Shared logic goes in `who-fic-core`.
 
 - Edition: 2024
 - License: `MIT OR Apache-2.0 OR BSD-3-Clause OR GPL-2.0-only OR GPL-3.0-only OR OGL-UK-3.0 OR CC-BY-SA-4.0` (code only; see "Licensing" below)
-- MSRV: 1.98, pinned via `rust-version` in `[workspace.package]` (N-2 of stable) —
+- MSRV: 1.99, pinned via `rust-version` in `[workspace.package]` (N-2 of stable) —
   every crate inherits it, and CI's `msrv` job runs
-  `cargo +1.98 check --workspace --all-targets --all-features --locked` (a
-  compile check only — it does not run tests on 1.98).
+  `cargo +1.99 check --workspace --all-targets --all-features --locked` (a
+  compile check only — it does not run tests on 1.99).
 
 New subcrates are added as workspace members named with their parent
 crate's name as prefix — e.g. `who-fic-icd-api` (the WHO ICD-API client,
@@ -394,7 +394,7 @@ doctests; unreachable lines count as uncovered rather than being excluded),
 `fuzz` (`cargo check --manifest-path fuzz/Cargo.toml --locked` and
 `bin/test-scheduled-fuzz`),
 `doc` (`cargo doc --workspace --all-features --no-deps` with
-`RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo +1.98 check --workspace
+`RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo +1.99 check --workspace
 --all-targets --all-features --locked`), `audit`
 (`cargo audit --deny warnings`), `deny` (`EmbarkStudios/cargo-deny-action`
 against `deny.toml`). For fast local verification, use `bin/ci-local`

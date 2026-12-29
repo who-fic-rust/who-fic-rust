@@ -25,7 +25,7 @@ are fine as examples. Maintaining the repo is the sibling `who-fic-rust-maintain
 
 The lockstep crates (`who-fic`, `-core`, `-icd`, `-icf`, `-ichi`) use 0.9.x.
 `-linearization` uses 0.5.x, `-claml` 0.6.x, `-icd-api` 0.7.x, `-fake` 0.4.x and `-cli` 0.5.x.
-MSRV 1.98, edition 2024.
+MSRV 1.99, edition 2024.
 
 ```toml
 [dependencies]
