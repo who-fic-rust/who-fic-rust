@@ -31,6 +31,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: refs/tags/${{ env.TAG }}
+      - name: Check the tag matches the crate version
+        shell: bash
+        run: |
+          [[ "$TAG" =~ ^who-fic-cli-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          # A dependency or packaging table can declare its own version.
+          python3 - "$TAG" <<'PY'
+          import json, subprocess, sys
+          metadata = subprocess.check_output([
+              "cargo", "metadata", "--manifest-path", "who-fic-cli/Cargo.toml",
+              "--offline", "--no-deps", "--format-version=1",
+          ])
+          packages = json.loads(metadata)["packages"]
+          version, = (p["version"] for p in packages if p["name"] == "who-fic-cli")
+          if sys.argv[1] != f"who-fic-cli-v{version}":
+              sys.exit(f"Tag {sys.argv[1]} does not match who-fic-cli {version}")
+          PY
       # rustup installs the toolchain that rust-toolchain.toml selects.
       - run: cargo test --workspace --all-features --locked
 
@@ -82,10 +98,6 @@ jobs:
       # Run in the checkout, so the target goes to the toolchain that
       # rust-toolchain.toml selects.
       - run: rustup target add ${{ matrix.target }}
-      - name: Check the tag matches the crate version
-        shell: bash
-        # Git may check out CRLF line endings on Windows.
-        run: tr -d '\r' < who-fic-cli/Cargo.toml | grep -Fx "version = \"${TAG#who-fic-cli-v}\""
       - run: cargo build --release --locked -p who-fic-cli --target ${{ matrix.target }}
       # The test job runs on Linux only.
       - name: Run the Windows binary
@@ -94,6 +106,20 @@ jobs:
         run: |
           output="$("target/${{ matrix.target }}/release/who-fic.exe" fake --kind icd10 --count 2 --seed 1)"
           test "$(echo "$output" | wc -l)" -eq 3
+      - name: Check out packaging tools for an older tag
+        if: github.event_name == 'workflow_dispatch' && runner.os != 'macOS'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: packaging-tools
+          sparse-checkout: bin
+          persist-credentials: false
+      - name: Use the workflow revision's platform tools
+        if: github.event_name == 'workflow_dispatch' && runner.os != 'macOS'
+        shell: bash
+        run: |
+          mkdir -p bin
+          cp packaging-tools/bin/{build-deb,prepare-deb,verify-windows-archive} bin/
       - name: Package and attach to the release
         shell: bash
         env:
@@ -109,7 +135,7 @@ jobs:
           # checksum of each published file, so never replace one.
           # Keep the listing outside the condition so a failed read stops Bash.
           assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-          publish_pair() {
+          verify_pair() {
             local item="$1"
             local has_archive=false
             local has_checksum=false
@@ -132,18 +158,15 @@ jobs:
                 END { if (NR != 1) exit 1 }
               ' "$dir/$item.sha256" || { echo "Invalid published checksum for $item" >&2; exit 1; }
               echo "Verified existing $item and checksum."
-              return 0
             fi
-            "${hash[@]}" "$item" > "$item.sha256"
-            # A conflicting checksum upload must stop us before we attach the file.
-            gh release upload "$TAG" "$item.sha256"
-            gh release upload "$TAG" "$item"
           }
-          build_archive=true
-          if grep -Fxq "$name" <<< "$assets" && grep -Fxq "$name.sha256" <<< "$assets"; then
-            build_archive=false
-          fi
-          if [[ "$build_archive" == true ]]; then
+          # Verify both Linux pairs before uploading any missing files.
+          items=()
+          verify_pair "$name"
+          archive="existing/$name/$name"
+          if ! grep -Fxq "$name" <<< "$assets"; then
+            archive="$name"
+            items+=("$name")
             mkdir package
             cp "target/$TARGET/release/$exe" LICENSE.md who-fic-cli/README.md package/
             case "$TARGET" in
@@ -155,7 +178,6 @@ jobs:
                 ;;
             esac
           fi
-          publish_pair "$name"
           deb_arch=""
           case "$TARGET" in
             x86_64-unknown-linux-musl) deb_arch=amd64 ;;
@@ -164,15 +186,33 @@ jobs:
           if [[ -n "$deb_arch" ]]; then
             version="${TAG#who-fic-cli-v}"
             deb_name="who-fic_${version}_${deb_arch}.deb"
-            build_deb=true
-            if grep -Fxq "$deb_name" <<< "$assets" && grep -Fxq "$deb_name.sha256" <<< "$assets"; then
-              build_deb=false
+            verify_pair "$deb_name"
+            if grep -Fxq "$deb_name" <<< "$assets"; then
+              bin/prepare-deb "$version" "$deb_arch" "$archive" . "existing/$deb_name/$deb_name"
+            else
+              bin/prepare-deb "$version" "$deb_arch" "$archive" .
+              items+=("$deb_name")
             fi
-            if [[ "$build_deb" == true ]]; then
-              bin/build-deb "target/$TARGET/release/who-fic" "$deb_arch" . "$version"
-            fi
-            publish_pair "$deb_name"
           fi
+          for item in "${items[@]}"; do
+            "${hash[@]}" "$item" > "$item.sha256"
+          done
+          if [[ "$TARGET" == *-windows-* ]]; then
+            # Validate the actual ZIP before the first upload. On reruns the
+            # published build can differ from the runner's fresh executable.
+            python bin/verify-windows-archive "$TARGET" "$archive" verified.exe
+            if [[ "$archive" == "$name" ]]; then
+              cmp -s verified.exe "target/$TARGET/release/$exe" || {
+                echo "Packaged executable differs from the tested Windows build." >&2
+                exit 1
+              }
+            fi
+          fi
+          for item in "${items[@]}"; do
+            # A conflicting checksum upload must stop us before we attach the file.
+            gh release upload "$TAG" "$item.sha256"
+            gh release upload "$TAG" "$item"
+          done
 
   dist:
     name: Build cargo-dist installers and manifest
@@ -184,6 +224,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: refs/tags/${{ env.TAG }}
+      - name: Check out packaging tools for an older tag
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: packaging-tools
+          sparse-checkout: bin
+          persist-credentials: false
+      - name: Use the workflow revision's dist tools
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          cp packaging-tools/bin/{update-dist,verify-dist,verify-windows-archive,publish-dist} bin/
+          cp packaging-tools/dist-workspace.toml .
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: cargo-dist@0.33.1

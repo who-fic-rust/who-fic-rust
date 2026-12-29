@@ -212,7 +212,10 @@ async fn example() -> Result<(), Box<dyn std::error::Error>> {
 
 The same example is available in
 [`who-fic-icd-api/examples/lookup_code.rs`](who-fic-icd-api/examples/lookup_code.rs)
-and also accepts a quoted cluster such as `'DD51&XK8G/ME24.2&XT5R'`.
+and also accepts a quoted cluster. Pass the MMS release as the second
+argument or omit it to use `2024-01`. This also works with
+[`search_and_traverse`](who-fic-icd-api/examples/search_and_traverse.rs),
+which takes a quoted search query in place of a code.
 Both API examples reject mixed settings. For hosted access, unset
 `WHO_ICD_API_BASE_URL`. For an unauthenticated local deployment, unset
 `WHO_ICD_API_CLIENT_ID` and `WHO_ICD_API_CLIENT_SECRET` first.
@@ -221,8 +224,12 @@ Both API examples reject mixed settings. For hosted access, unset
 WHO_ICD_API_CLIENT_ID=... WHO_ICD_API_CLIENT_SECRET=... \
     cargo run --example lookup_code -p who-fic-icd-api -- 1A00
 WHO_ICD_API_BASE_URL=http://localhost:8080 \
-    cargo run --example lookup_code -p who-fic-icd-api -- 1A00
+    cargo run --example lookup_code -p who-fic-icd-api -- 'DD51&XK8G/ME24.2&XT5R' 2025-01
 ```
+
+The local parser checks the cluster's syntax. The API can still reject a
+combination for the requested release. On success, the example prints
+the resolved code and the axes the API returned.
 
 ## Where to go next
 

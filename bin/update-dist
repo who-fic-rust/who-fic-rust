@@ -51,6 +51,36 @@ verify_sha256_file() {
   }
 }
 
+# Use the same validation for new platform archives and reused dist archives.
+extract_verified() {
+  archive="$work/src/$2"
+  case "$2" in
+    *.zip)
+      "$root/bin/verify-windows-archive" "$1" "$archive" "$3" >/dev/null
+      return
+      ;;
+    *.tar.gz) compression=gz member=who-fic ;;
+    *.tar.xz) compression=xz member="who-fic-cli-$1/who-fic" ;;
+    *) echo "update-dist: unexpected archive $2" >&2; exit 1 ;;
+  esac
+  verify_sha256_file "$archive.sha256" "$archive" "$2"
+  python3 - "$archive" "$compression" "$member" "$3" <<'PYTHON'
+from pathlib import Path, PurePosixPath
+import sys, tarfile
+
+archive, compression, member, output = sys.argv[1:]
+try:
+    with tarfile.open(archive, "r:" + compression) as tf:
+        matches = [m for m in tf if PurePosixPath(m.name) == PurePosixPath(member)]
+        if (len(matches) != 1 or not matches[0].isfile()
+                or not matches[0].mode & 0o111 or matches[0].size <= 0):
+            sys.exit(f"update-dist: expected one non-empty regular executable {member} in {archive}")
+        Path(output).write_bytes(tf.extractfile(matches[0]).read())
+except (tarfile.TarError, OSError, EOFError) as exc:
+    sys.exit(f"update-dist: cannot read archive {archive}: {exc}")
+PYTHON
+}
+
 process_target() {
   target="$1"
   case "$target" in
@@ -71,80 +101,17 @@ process_target() {
 
   curl -fsSL "$base/$src_name.sha256" -o "$work/src/$src_name.sha256"
   curl -fsSL "$base/$src_name" -o "$work/src/$src_name"
-  verify_sha256_file "$work/src/$src_name.sha256" "$work/src/$src_name" "$src_name"
-
-  python3 - "$work/src/$src_name" "$src_ext" "$exe_name" "$work/bins/$target-$exe_name" <<'PYTHON'
-import os, pathlib, sys, tarfile, zipfile
-
-archive_path, ext, exe_name, out_path = sys.argv[1:5]
-
-try:
-    if ext == "tar.gz":
-        with tarfile.open(archive_path, "r:gz") as tf:
-            matches = [
-                m for m in tf.getmembers()
-                if pathlib.PurePosixPath(m.name) == pathlib.PurePosixPath(exe_name)
-            ]
-            if len(matches) != 1 or not matches[0].isfile() or (matches[0].mode & 0o111) == 0 or matches[0].size <= 0:
-                sys.exit(f"update-dist: expected one non-empty regular executable {exe_name} in {archive_path}")
-            data = tf.extractfile(matches[0]).read()
-    else:
-        with zipfile.ZipFile(archive_path, "r") as zf:
-            matches = [
-                info for info in zf.infolist()
-                if not info.is_dir() and pathlib.PurePosixPath(info.filename) == pathlib.PurePosixPath(exe_name)
-            ]
-            if len(matches) != 1 or matches[0].file_size <= 0:
-                sys.exit(f"update-dist: expected one non-empty regular {exe_name} in {archive_path}")
-            data = zf.read(matches[0])
-except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError) as exc:
-    sys.exit(f"update-dist: cannot read archive {archive_path}: {exc}")
-
-if not data:
-    sys.exit(f"update-dist: empty executable {exe_name} in {archive_path}")
-with open(out_path, "wb") as fh:
-    fh.write(data)
-os.chmod(out_path, 0o755 if ext == "tar.gz" else 0o644)
-PYTHON
+  extract_verified "$target" "$src_name" "$work/bins/$target-$exe_name"
 
   arc_status="$(curl -sSL -o "$work/src/$dst_name" -w '%{http_code}' "$base/$dst_name")"
   sha_status="$(curl -sSL -o "$work/src/$dst_name.sha256" -w '%{http_code}' "$base/$dst_name.sha256")"
 
   if [ "$arc_status" = "200" ] && [ "$sha_status" = "200" ]; then
-    verify_sha256_file "$work/src/$dst_name.sha256" "$work/src/$dst_name" "$dst_name"
-    python3 - "$work/src/$dst_name" "$dst_ext" "$target" "$exe_name" "$work/bins/$target-$exe_name" <<'PYTHON'
-import pathlib, sys, tarfile, zipfile
-
-dst_path, ext, target, exe_name, bin_path = sys.argv[1:6]
-expected = open(bin_path, "rb").read()
-expected_tar_path = pathlib.PurePosixPath(f"who-fic-cli-{target}/{exe_name}")
-expected_zip_path = pathlib.PurePosixPath(exe_name)
-
-try:
-    if ext == "tar.xz":
-        with tarfile.open(dst_path, "r:xz") as tf:
-            matches = [
-                m for m in tf.getmembers()
-                if pathlib.PurePosixPath(m.name) == expected_tar_path
-            ]
-            if len(matches) != 1 or not matches[0].isfile() or (matches[0].mode & 0o111) == 0:
-                sys.exit(f"update-dist: expected one regular executable {expected_tar_path} in {dst_path}")
-            actual = tf.extractfile(matches[0]).read()
-    else:
-        with zipfile.ZipFile(dst_path, "r") as zf:
-            matches = [
-                info for info in zf.infolist()
-                if not info.is_dir() and pathlib.PurePosixPath(info.filename) == expected_zip_path
-            ]
-            if len(matches) != 1:
-                sys.exit(f"update-dist: expected one regular {expected_zip_path} in {dst_path}")
-            actual = zf.read(matches[0])
-except (tarfile.TarError, zipfile.BadZipFile, OSError, EOFError) as exc:
-    sys.exit(f"update-dist: cannot read reused archive {dst_path}: {exc}")
-
-if actual != expected:
-    sys.exit(f"update-dist: {dst_path} executable does not match verified platform archive")
-PYTHON
+    extract_verified "$target" "$dst_name" "$work/bins/reused"
+    cmp -s "$work/bins/$target-$exe_name" "$work/bins/reused" || {
+      echo "update-dist: $dst_name executable does not match verified platform archive" >&2
+      exit 1
+    }
     cp "$work/src/$dst_name" "$work/ws/target/distrib/$dst_name"
     cp "$work/src/$dst_name.sha256" "$work/ws/target/distrib/$dst_name.sha256"
   elif [ "$arc_status" = "404" ] && [ "$sha_status" = "404" ]; then
@@ -300,10 +267,18 @@ PYTHON
 (cd "$work/ws" && dist build --tag="$tag" --artifacts=global --no-local-paths --output-format=json > "$work/raw.json")
 rm -f "$work/ws/target/distrib/local-dist-manifest.json"
 
-python3 - "$work" "$work/raw.json" "$work/ws/target/distrib" <<'PYTHON'
-import hashlib, json, os, sys
+# Reruns can use a different host or Cargo version. Preserve the original
+# build provenance, but require an exact match for the release itself.
+manifest_status="$(curl -sSL -o "$work/published.json" -w '%{http_code}' "$base/dist-manifest.json")"
+case "$manifest_status" in
+  200|404) ;;
+  *) echo "update-dist: manifest HTTP $manifest_status" >&2; exit 1 ;;
+esac
 
-work_dir, raw_path, distrib_dir = sys.argv[1:4]
+python3 - "$work" "$work/raw.json" "$work/ws/target/distrib" "$manifest_status" <<'PYTHON'
+import json, os, sys
+
+work_dir, raw_path, distrib_dir, status = sys.argv[1:]
 
 def scrub(obj):
     if isinstance(obj, dict):
@@ -319,33 +294,32 @@ def scrub(obj):
 with open(raw_path, "r", encoding="utf-8") as fh:
     manifest = scrub(json.load(fh))
 
+if status == "200":
+    with open(os.path.join(work_dir, "published.json"), "rb") as fh:
+        published = fh.read()
+    try:
+        systems = json.loads(published)["systems"]
+        for key, system in manifest["systems"].items():
+            for field in ("cargo_version_line", "build_environment"):
+                original = systems[key][field]
+                if type(original) is not type(system[field]):
+                    sys.exit(f"update-dist: invalid published {field}")
+                system[field] = original
+    except (ValueError, KeyError, TypeError) as exc:
+        sys.exit(f"update-dist: invalid published manifest: {exc}")
+
 manifest_text = json.dumps(manifest, indent=2) + "\n"
+if status == "200" and manifest_text.encode("utf-8") != published:
+    sys.exit("update-dist: generated release differs from published dist-manifest.json")
 for forbidden in (work_dir, os.path.realpath(work_dir)):
     if forbidden in manifest_text:
         sys.exit(f"update-dist: local path leaked into dist-manifest.json: {forbidden}")
 
 with open(os.path.join(distrib_dir, "dist-manifest.json"), "w", encoding="utf-8") as fh:
     fh.write(manifest_text)
-
-expected_archives = [
-    "who-fic-cli-aarch64-apple-darwin.tar.xz",
-    "who-fic-cli-x86_64-apple-darwin.tar.xz",
-    "who-fic-cli-aarch64-unknown-linux-musl.tar.xz",
-    "who-fic-cli-x86_64-unknown-linux-musl.tar.xz",
-    "who-fic-cli-x86_64-pc-windows-msvc.zip",
-    "who-fic-cli-aarch64-pc-windows-msvc.zip",
-]
-sha_sum_text = open(os.path.join(distrib_dir, "sha256.sum"), "r", encoding="utf-8").read()
-sh_text = open(os.path.join(distrib_dir, "who-fic-cli-installer.sh"), "r", encoding="utf-8").read()
-ps1_text = open(os.path.join(distrib_dir, "who-fic-cli-installer.ps1"), "r", encoding="utf-8").read()
-
-for arc in expected_archives:
-    digest = hashlib.sha256(open(os.path.join(distrib_dir, arc), "rb").read()).hexdigest()
-    if f"{digest} *{arc}" not in sha_sum_text:
-        sys.exit(f"update-dist: sha256.sum missing checksum for {arc}")
-    if not arc.endswith(".zip") and digest not in sh_text:
-        sys.exit(f"update-dist: who-fic-cli-installer.sh missing checksum for {arc}")
 PYTHON
+
+"$root/bin/verify-dist" "$version" "$work/ws/target/distrib" >/dev/null
 
 mkdir -p "$(dirname "$outdir")"
 rm -rf "$outdir.tmp.$$"

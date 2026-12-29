@@ -169,16 +169,21 @@ PY
 
   if command -v python3 >/dev/null 2>&1; then
     python3 - "$ROOT" <<'PY'
-import pathlib, re, sys
+import os, pathlib, re, sys
 
 root = pathlib.Path(sys.argv[1])
 link_re = re.compile(r'\[[^\]]*\]\(([^)]+)\)')
 local_host_re = re.compile(r'[A-Za-z0-9-]+\.local(?:[^A-Za-z0-9_.-]|$)')
 errors = []
 
-for md in sorted(root.rglob("*.md")):
-    if any(p in md.parts for p in ("target", ".git")):
-        continue
+def markdown_files():
+    for directory, dirs, files in os.walk(root):
+        dirs[:] = [name for name in dirs if name not in ("target", ".git")]
+        for name in files:
+            if name.endswith(".md"):
+                yield pathlib.Path(directory) / name
+
+for md in sorted(markdown_files()):
     text = md.read_text(encoding="utf-8")
     stripped = re.sub(r'```.*?```', '', text, flags=re.S)
     for m in link_re.finditer(stripped):
@@ -204,7 +209,7 @@ PY
 
 check_rust_policy() {
   # Reject unchecked arithmetic helpers (RCA-ENF-5).
-  if git -C "$ROOT" grep -nE -w '((saturating|wrapping|overflowing)_[[:alnum:]_]+|unwrap_unchecked)' -- 'who-fic*/src/**' 'who-fic*/examples/**'; then
+  if git -C "$ROOT" grep --untracked -nE -w '((saturating|wrapping|overflowing)_[[:alnum:]_]+|unwrap_unchecked)' -- 'who-fic*/src/**' 'who-fic*/examples/**'; then
     echo "Found forbidden unchecked arithmetic or unwrap_unchecked helper" >&2
     return 1
   else
@@ -228,10 +233,6 @@ check_rust_policy() {
   fi
 }
 
-run_self_tests() {
-  "$SCRIPT_DIR/test-ci-local"
-}
-
 run_lib_tests() {
   # Usage: run_lib_tests <label_suffix> <pkg_args...>
   suffix="$1"
@@ -244,20 +245,20 @@ run_lib_tests() {
 }
 
 run_feature_matrix_tests() {
-  label="$1"
+  matrix_label="$1"
   shift
   if [ "$USE_NEXTEST" = "1" ]; then
-    run_step "nextest ci ($label)" cargo nextest run --profile ci --workspace "$@"
-    run_step "doctests ($label)" cargo test --workspace "$@" --doc
+    run_step "nextest ci ($matrix_label)" cargo nextest run --profile ci --workspace "$@"
+    run_step "doctests ($matrix_label)" cargo test --workspace "$@" --doc
   else
-    run_step "cargo test ($label)" cargo test --workspace "$@"
+    run_step "cargo test ($matrix_label)" cargo test --workspace "$@"
   fi
 }
 
 run_smoke() {
   run_step "doc/link checks" check_docs
   if [ "${CI_SKIP_SELF_TEST:-0}" != "1" ] && [ -x "$SCRIPT_DIR/test-ci-local" ]; then
-    run_step "test-ci-local" run_self_tests
+    run_step "test-ci-local" "$SCRIPT_DIR/test-ci-local"
   fi
   run_step "rust policy checks (RCA-ENF-5 + missing_docs)" check_rust_policy
   run_step "cargo fmt check" cargo fmt --all -- --check
@@ -269,13 +270,7 @@ run_changed() {
   effective_base="$BASE_REF"
   if [ -z "$effective_base" ]; then
     # If working tree is clean and upstream exists, compare against upstream..HEAD.
-    dirty="$(
-      {
-        git -C "$ROOT" diff --name-only
-        git -C "$ROOT" diff --cached --name-only
-        git -C "$ROOT" ls-files --others --exclude-standard
-      } | awk 'NF'
-    )"
+    dirty="$(git -C "$ROOT" status --porcelain --untracked-files=normal)" || exit 2
     if [ -z "$dirty" ] && git -C "$ROOT" rev-parse --verify '@{upstream}' >/dev/null 2>&1; then
       effective_base="@{upstream}..HEAD"
     fi
@@ -288,6 +283,8 @@ run_changed() {
     scope="$("$SCRIPT_DIR/ci-changes" --format=env)" || exit "$?"
   fi
   eval "$scope"
+  # Require the classifier's full output even when a field is empty.
+  : "${rust?}" "${crates?}" "${fuzz?}" "${docs?}" "${scripts?}" "${ci?}"
 
   if [ "$docs" = "true" ] || [ "$scripts" = "true" ] || [ "$ci" = "true" ] || [ "$rust" = "true" ]; then
     run_step "doc/link checks" check_docs
@@ -295,17 +292,21 @@ run_changed() {
 
   if [ "$scripts" = "true" ] || [ "$ci" = "true" ]; then
     if [ "${CI_SKIP_SELF_TEST:-0}" != "1" ] && [ -x "$SCRIPT_DIR/test-ci-local" ]; then
-      run_step "test-ci-local" run_self_tests
+      if [ "$rust" = "true" ]; then
+        run_step "test-ci-local" "$SCRIPT_DIR/test-ci-local"
+      else
+        run_step "test-ci-local" "$SCRIPT_DIR/test-ci-local" --no-cargo
+      fi
     fi
   fi
 
   if [ "$fuzz" = "true" ] && [ -f "$ROOT/fuzz/Cargo.toml" ]; then
-    run_step "fuzz Cargo check" cargo check --manifest-path fuzz/Cargo.toml
+    run_step "fuzz Cargo check" cargo check --manifest-path fuzz/Cargo.toml --locked
   fi
 
   if [ "$rust" != "true" ]; then
     if [ "$LIST_ONLY" = "1" ]; then
-      echo "cargo: skipped (rust=false)"
+      echo "workspace Cargo checks skipped (rust=false)"
     else
       echo "==> no Rust workspace changes detected; 0 Cargo workspace invocations"
     fi
@@ -329,7 +330,7 @@ run_changed() {
 run_fast() {
   run_step "doc/link checks" check_docs
   if [ "${CI_SKIP_SELF_TEST:-0}" != "1" ] && [ -x "$SCRIPT_DIR/test-ci-local" ]; then
-    run_step "test-ci-local" run_self_tests
+    run_step "test-ci-local" "$SCRIPT_DIR/test-ci-local"
   fi
   run_step "rust policy checks (RCA-ENF-5 + missing_docs)" check_rust_policy
   run_step "cargo fmt check" cargo fmt --all -- --check
@@ -365,7 +366,7 @@ run_full() {
   fi
 
   if [ -f "$ROOT/fuzz/Cargo.toml" ]; then
-    run_step "fuzz Cargo check" cargo check --manifest-path fuzz/Cargo.toml
+    run_step "fuzz Cargo check" cargo check --manifest-path fuzz/Cargo.toml --locked
   fi
 
   run_step "cargo bench smoke (--test)" cargo bench --workspace --all-features -- --test

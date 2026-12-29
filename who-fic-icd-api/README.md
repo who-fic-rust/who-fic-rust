@@ -70,9 +70,25 @@ WHO_ICD_API_BASE_URL=http://localhost:8080 \
     cargo run --example lookup_code -p who-fic-icd-api -- 1A00
 ```
 
+To check a cluster against a specific MMS release, quote the cluster
+and pass the release as the second argument. Use a release available
+on your deployment. The example shows the locally parsed stems, then
+the code and axes returned by the API.
+
+```sh
+WHO_ICD_API_BASE_URL=http://localhost:8080 \
+    cargo run --example lookup_code -p who-fic-icd-api -- 'DD51&XK8G/ME24.2&XT5R' 2025-01
+```
+
 [`examples/search_and_traverse.rs`](examples/search_and_traverse.rs) covers
-two more operations: free-text `search`, and following the first identified
-hit's `parent` URI list one level up in the hierarchy.
+free-text search and one level of parents for the first hit with a numeric
+Foundation ID. Both examples default to MMS `2024-01` when the release is
+omitted. Quote a multiword query so it occupies one argument.
+
+```sh
+WHO_ICD_API_BASE_URL=http://localhost:8080 \
+    cargo run --example search_and_traverse -p who-fic-icd-api -- 'example query' 2025-01
+```
 
 ## What this crate implements
 

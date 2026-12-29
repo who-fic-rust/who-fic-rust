@@ -1,0 +1,36 @@
+#!/usr/bin/env ruby
+# Exercise the scheduled command on stable without starting libFuzzer.
+require "json"
+require "open3"
+require "shellwords"
+require "yaml"
+
+Dir.chdir(File.expand_path("..", __dir__))
+metadata, status = Open3.capture2("cargo", "metadata", "--manifest-path", "fuzz/Cargo.toml",
+                                  "--locked", "--offline", "--no-deps", "--format-version=1")
+abort "Cannot read fuzz workspace metadata" unless status.success?
+bins = JSON.parse(metadata).fetch("packages").flat_map { |p| p.fetch("targets") }
+names = bins.select { |t| t.fetch("kind").include?("bin") }.map { |t| t.fetch("name") }
+job = YAML.load_file(".github/workflows/scheduled.yml").fetch("jobs").fetch("fuzz")
+matrix = job.fetch("strategy").fetch("matrix").fetch("target")
+abort "Scheduled targets #{matrix.inspect} must match #{names.inspect}" unless
+  !names.empty? && matrix.sort == names.sort
+
+commands = job.fetch("steps").map { |s| s["run"] }.compact.select { |s| s.include?("fuzz run") }
+abort "Expected one scheduled fuzz run step" unless commands.length == 1
+stubs = <<~'BASH'
+  rustc() {
+    [[ "$*" == "+nightly --print host-tuple" ]] || return 1
+    echo fixture-host
+  }
+  cargo() { printf '%s\0' "$@"; }
+BASH
+matrix.each do |name|
+  script = stubs + commands.first.gsub('${{ matrix.target }}') { Shellwords.escape(name) }
+  output, status = Open3.capture2("bash", "-eo", "pipefail", "-c", script)
+  actual = output.split("\0")
+  expected = %W[+nightly fuzz run --target fixture-host #{name} -- -max_total_time=120 -timeout=25 -max_len=4096]
+  abort "Unexpected scheduled command for #{name}: #{actual.inspect}" unless
+    status.success? && actual == expected
+end
+puts "Verified scheduled fuzz commands for #{matrix.join(', ')}"

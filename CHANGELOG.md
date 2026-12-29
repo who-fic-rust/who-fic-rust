@@ -11,13 +11,23 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ### Added
 
+- The `inspect_compact` example in `who-fic-icd` counts possible compact ICD-10 subcategories and matching direct parent links in a caller-supplied ClaML file.
+- Both ICD-API examples accept an optional MMS release after the code or query. The default remains `2024-01`. Search traversal skips references without numeric Foundation IDs.
 - Debian and Ubuntu (`.deb`) packages for `who-fic` (`amd64` and `arm64`, statically linked with musl) and a locally GPG-signed APT repository (`82BF111F447042D14B08AF68D2724C1A0E3153FD`) published at `https://who-fic-rust.github.io/who-fic-rust/apt` (`stable main`).
 - Reproducible APT tooling (`bin/build-deb`, `bin/build-apt-repo`, `bin/verify-apt-repo`, `bin/update-apt`, `bin/assemble-apt-pages`, `bin/test-deb`), release `.deb` + `.deb.sha256` attachment on Linux musl targets in `.github/workflows/release.yml`, and verified `/apt` assembly in `.github/workflows/pages.yml`.
 - `cargo-dist` (`0.33.1`) configuration (`dist-workspace.toml`, `[profile.dist]`), deterministic generator and non-clobbering publisher (`bin/update-dist`, `bin/publish-dist`), shell installer (`who-fic-cli-installer.sh`, SHA-256 verified), PowerShell installer (`who-fic-cli-installer.ps1`), `sha256.sum`, and `dist-manifest.json` (enabling `cargo binstall who-fic-cli`), wired into `.github/workflows/release.yml` and tested in `.github/workflows/ci.yml`.
 
 ### Fixed
 
-- `cargo install` of the command builds with integer overflow checks again: the published crate now repeats the release profile, which crates.io drops from the workspace root.
+- Binary releases check the tag against Cargo's CLI package version. Windows jobs verify the ZIP architecture before upload and compare each new archive's executable with the tested build.
+- Homebrew packaging rejects empty executables even when archive checksums match. Debian installation tests check the requested container architecture and the installed package and CLI versions.
+- The winget and cargo-dist generators check each Windows executable's architecture against the requested target. Offline installer checks detect swapped archive checksums, incorrect platform choices and stale download URLs.
+- Manual binary release runs can use current packaging tools with older tags. Linux jobs check both pairs before uploading and rebuild missing Debian packages from the published executable. Installer regeneration preserves the original build environment and Cargo version in an existing manifest.
+- `bin/publish-dist` checks all existing release files before uploading missing ones. `bin/verify-dist` checks staged archives, manifests and installer references offline. Homebrew generation rejects checksums naming a different archive.
+- Scheduled fuzzing uses nightly Rust's host target. CI checks the scheduled parser list, compiler target and run limits. MSRV checks fail if workspace discovery fails, and compiler-wrapper tests run independently of host test runners.
+- `who-fic-claml` rejects declarations inside the root, repeated doctypes and invalid XML element and attribute names, including in skipped elements.
+- `who-fic-icd-api` validates hosts and ports before authentication, redacts malformed endpoints, and includes serialized path prefixes and token URLs in its URL limit. Typed clusters are size-checked before formatting.
+- `who-fic-cli` 0.6.0 restores integer overflow checks for `cargo install`. The release tests check the normalized manifest inside the standalone crate.
 - Resolved the remaining 2026-12-26 audit P1 and P2 findings (`A35–A37`, `A39`, `A41`, `A42–A48`):
   - `bin/make-ci-minimum-supported-rust-version` now invokes `rustup run <toolchain>` and checks resolved `rustc -V`, `cargo -V`, and `RUSTC` (`A35`).
   - `.githooks/pre-push` now caches only clean working trees or isolated commit trees and checks pushed commits that differ from `HEAD` in a temporary detached worktree (`A36`).

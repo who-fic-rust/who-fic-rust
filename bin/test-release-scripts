@@ -5,15 +5,34 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 "$root/bin/test-release-upload"
 work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-reltest.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/bin" "$work/Formula" "$work/assets" "$work/who-fic-cli"
-cp "$root/bin/update-formula" "$root/bin/winget-manifests" \
-  "$root/bin/build-deb" "$root/bin/verify-apt-repo" "$root/bin/build-apt-repo" \
+mkdir -p "$work/bin" "$work/Formula" "$work/assets" "$work/who-fic-cli" "$work/workspace"
+cp "$root/bin/update-formula" "$root/bin/winget-manifests" "$root/bin/verify-windows-archive" \
+  "$root/bin/build-deb" "$root/bin/prepare-deb" "$root/bin/verify-apt-repo" "$root/bin/build-apt-repo" \
   "$root/bin/update-apt" "$root/bin/assemble-apt-pages" \
-  "$root/bin/update-dist" "$root/bin/publish-dist" "$work/bin/"
+  "$root/bin/update-dist" "$root/bin/verify-dist" "$root/bin/publish-dist" "$work/bin/"
 cp "$root/Cargo.toml" "$root/dist-workspace.toml" "$root/LICENSE.md" "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/CHANGELOG.md" "$work/"
 cp "$root/who-fic-cli/Cargo.toml" "$root/who-fic-cli/README.md" "$work/who-fic-cli/"
 cd "$work"
 export PATH="$work/bin:$PATH" ASSETS="$work/assets" COPYFILE_DISABLE=1
+
+# Workspace builds ignore the member profile. Check what cargo install
+# actually receives, without resolving registry dependencies in this fixture.
+current_cli_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' who-fic-cli/Cargo.toml)"
+package="who-fic-cli-$current_cli_version"
+cp -R Cargo.toml "$root"/who-fic "$root"/who-fic-* workspace/
+cargo package --manifest-path workspace/Cargo.toml -p who-fic-cli \
+  --offline --no-verify --exclude-lockfile --target-dir target
+tar -xOf "target/package/$package.crate" "$package/Cargo.toml" > packaged.toml
+for manifest in Cargo.toml packaged.toml; do
+  awk '
+    /^\[/ { release = ($0 == "[profile.release]") }
+    release && /^overflow-checks = true$/ { found = 1 }
+    END { exit !found }
+  ' "$manifest" || {
+    echo "test-release-scripts: missing release overflow checks in $manifest" >&2
+    exit 1
+  }
+done
 
 cat > bin/curl <<'CURL'
 #!/bin/sh
@@ -49,6 +68,17 @@ for platform in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-m
 done
 bin/update-formula 1.2.3 first >/dev/null
 cp Formula/who-fic.rb original.rb
+# Generate twice before supplying any bottles for reuse.
+(umask 077 && bin/update-formula 1.2.3 rebuilt >/dev/null)
+diff -r first rebuilt
+cmp original.rb Formula/who-fic.rb
+# A matching digest for the wrong archive is not a release checksum.
+mv "assets/$name.sha256" original.sha256
+awk '{print $1 "  wrong.tar.gz"}' original.sha256 > "assets/$name.sha256"
+reject bin/update-formula 1.2.3 rejected
+cmp original.rb Formula/who-fic.rb
+test ! -e rejected
+mv original.sha256 "assets/$name.sha256"
 # The platform archive can match its checksum but lack an executable.
 mv "assets/$name" original.tar.gz
 mv "assets/$name.sha256" original.sha256
@@ -59,6 +89,16 @@ printf 'unchanged\n' > Formula/who-fic.rb
 reject bin/update-formula 1.2.3 rejected
 test ! -e rejected
 test "$(cat Formula/who-fic.rb)" = unchanged
+# A zero-byte member can have both the executable bit and a valid checksum.
+mkdir empty
+: > empty/who-fic
+chmod 0755 empty/who-fic
+tar -czf "assets/$name" -C empty who-fic
+(cd assets && shasum -a 256 "$name" > "$name.sha256")
+reject bin/update-formula 1.2.3 rebuilt
+grep -q 'expected one non-empty executable' log
+test "$(cat Formula/who-fic.rb)" = unchanged
+diff -r first rebuilt
 mv original.tar.gz "assets/$name"
 mv original.sha256 "assets/$name.sha256"
 chmod 0755 who-fic
@@ -84,19 +124,51 @@ reject bin/update-formula 1.2.3 rejected
 cmp original.rb Formula/who-fic.rb
 test ! -e rejected
 
-# Each architecture must have a single record for its own archive.
-digest="$(printf '%064d' 1)"
+# Synthetic DOS and COFF headers are enough to check the machine field.
+windows_fixture() {
+  python3 - "$@" <<'PYTHON'
+import hashlib, stat, struct, sys, zipfile
+from pathlib import Path
+
+path = Path(sys.argv[1])
+arch = sys.argv[2]
+mode = sys.argv[3] if len(sys.argv) > 3 else "valid"
+header = bytearray(128)
+header[:2] = b"MZ"
+struct.pack_into("<I", header, 60, 80)
+struct.pack_into("<4sH", header, 80, b"PE\0\0", {"x86_64": 0x8664, "aarch64": 0xAA64}[arch])
+if mode == "bad-pe":
+    header[80] = 0
+if mode == "different":
+    header.extend(b"changed")
+with zipfile.ZipFile(path, "w") as zf:
+    entry = zipfile.ZipInfo("who-fic.exe")
+    if mode == "link":
+        entry.create_system = 3
+        entry.external_attr = (stat.S_IFLNK | 0o777) << 16
+    zf.writestr(entry, header)
+    if mode == "duplicate":
+        zf.writestr("WHO-FIC.EXE", header)
+digest = hashlib.sha256(path.read_bytes()).hexdigest()
+record = f"{digest} *{path.name}\r\n" if arch == "x86_64" else f"{digest}  {path.name}\n"
+Path(f"{path}.sha256").write_bytes(record.encode("ascii"))
+PYTHON
+}
+
 for arch in x86_64 aarch64; do
-  name="who-fic-1.2.3-$arch-pc-windows-msvc.zip"
-  case "$arch" in
-    x86_64) printf '%s *%s\r\n' "$digest" "$name" ;;
-    aarch64) printf '%s  %s\n' "$digest" "$name" ;;
-  esac > "assets/$name.sha256"
+  windows_fixture "assets/who-fic-1.2.3-$arch-pc-windows-msvc.zip" "$arch"
 done
 out="$(bin/winget-manifests 1.2.3 manifests)"
-test "$(grep -c "InstallerSha256: $digest$" "$out"/*.installer.yaml)" = 2
 cp -R manifests original
 for file in assets/*.zip.sha256; do
+  archive="${file%.sha256}"
+  digest="$(awk '{print toupper($1)}' "$file")"
+  grep -Fqx "  InstallerSha256: $digest" "$out"/*.installer.yaml
+  mv "$archive" saved-zip
+  reject bin/winget-manifests 1.2.3 manifests
+  printf 'wrong bytes\n' > "$archive"
+  reject bin/winget-manifests 1.2.3 manifests
+  mv saved-zip "$archive"
   mv "$file" saved
   reject bin/winget-manifests 1.2.3 manifests
   printf '%s  wrong.zip\n' "$digest" > "$file"
@@ -114,6 +186,18 @@ for file in assets/*.zip.sha256; do
   diff -r original manifests
   mv saved "$file"
 done
+
+# A valid checksum alone cannot establish the target or executable type.
+zip=assets/who-fic-1.2.3-aarch64-pc-windows-msvc.zip
+windows_fixture "$zip" x86_64
+reject bin/winget-manifests 1.2.3 manifests
+grep -q "does not match aarch64" log
+for mode in bad-pe duplicate link; do
+  windows_fixture "$zip" aarch64 "$mode"
+  reject bin/winget-manifests 1.2.3 manifests
+done
+diff -r original manifests
+windows_fixture "$zip" aarch64
 
 # Debian package generator: reproducibility, inspection, and negative cases.
 printf '#!/bin/sh\necho amd64\n' > bin-amd64
@@ -394,22 +478,7 @@ if [ -n "${CI:-}" ] && ! command -v dist >/dev/null 2>&1; then
 fi
 if command -v dist >/dev/null 2>&1; then
   (cd "$root" && dist generate --check)
-  current_cli_version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/who-fic-cli/Cargo.toml")"
   (cd "$root" && dist plan --tag="who-fic-cli-v$current_cli_version" >/dev/null)
-
-  # Build valid minimal Windows .zip fixtures matching the 1.2.3 archives.
-  python3 - assets <<'PYTHON'
-import hashlib, os, zipfile, sys
-assets_dir = sys.argv[1]
-for arch in ("x86_64", "aarch64"):
-    name = f"who-fic-1.2.3-{arch}-pc-windows-msvc.zip"
-    path = os.path.join(assets_dir, name)
-    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("who-fic.exe", f"MZ-{arch}-fake-exe\n".encode("ascii"))
-    digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
-    with open(path + ".sha256", "w", encoding="ascii") as fh:
-        fh.write(f"{digest} *{name}\r\n")
-PYTHON
 
   bin/update-dist 1.2.3 dist-1 >/dev/null
   test "$(ls dist-1 | wc -l | tr -d ' ')" = 16
@@ -422,10 +491,29 @@ PYTHON
   # Reuse path: copy published who-fic-cli-* archives and verify byte-identical output.
   cp dist-1/who-fic-cli-*.tar.xz dist-1/who-fic-cli-*.tar.xz.sha256 \
     dist-1/who-fic-cli-*.zip dist-1/who-fic-cli-*.zip.sha256 assets/
+  # A release built on another runner keeps its original build metadata.
+  python3 - dist-1/dist-manifest.json <<'PYTHON'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+manifest = json.loads(path.read_text())
+for system in manifest["systems"].values():
+    system["cargo_version_line"] = "cargo 1.98.0 (fixture)"
+    system["build_environment"] = {"macos": {"os_version": "fixture"}}
+path.write_text(json.dumps(manifest, indent=2) + "\n")
+PYTHON
+  cp dist-1/dist-manifest.json assets/
   bin/update-dist 1.2.3 dist-2 >/dev/null
   for file in dist-1/*; do
     cmp "$file" "dist-2/${file##*/}"
   done
+
+  # Build metadata is the only permitted difference. Preserve existing output.
+  sed 's/"announcement_title": .*/"announcement_title": "different release",/' \
+    dist-1/dist-manifest.json > assets/dist-manifest.json
+  reject bin/update-dist 1.2.3 dist-2
+  grep -q 'generated release differs' log
+  diff -r dist-1 dist-2
+  cp dist-1/dist-manifest.json assets/
 
   # Negative cases for update-dist: incomplete pair, non-exec tar.xz member, mismatched zip exe.
   mv assets/who-fic-cli-x86_64-unknown-linux-musl.tar.xz.sha256 saved-dist-sha
@@ -455,15 +543,9 @@ PYTHON
 
   mv assets/who-fic-cli-x86_64-pc-windows-msvc.zip saved-dist-zip
   mv assets/who-fic-cli-x86_64-pc-windows-msvc.zip.sha256 saved-dist-zip-sha
-  python3 - assets/who-fic-cli-x86_64-pc-windows-msvc.zip <<'PYTHON'
-import hashlib, sys, zipfile
-path = sys.argv[1]
-with zipfile.ZipFile(path, "w") as zf:
-    zf.writestr("who-fic.exe", b"different-exe")
-digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
-open(path + ".sha256", "w").write(f"{digest}  who-fic-cli-x86_64-pc-windows-msvc.zip\n")
-PYTHON
+  windows_fixture assets/who-fic-cli-x86_64-pc-windows-msvc.zip x86_64 different
   reject bin/update-dist 1.2.3 rejected-dist
+  grep -q "executable does not match verified platform archive" log
   test ! -e rejected-dist
   mv saved-dist-zip assets/who-fic-cli-x86_64-pc-windows-msvc.zip
   mv saved-dist-zip-sha assets/who-fic-cli-x86_64-pc-windows-msvc.zip.sha256
@@ -500,6 +582,7 @@ PYTHON
   cat > bin/gh <<'DIST_GH'
 #!/bin/sh
 set -eu
+touch "$DIST_STORE.called"
 test "$1" = release && test "$2" != "" || exit 2
 cmd="$2"
 shift 2
@@ -535,10 +618,50 @@ case "$cmd" in
 esac
 DIST_GH
   chmod +x bin/gh
+  # A stale local directory or a damaged artifact must fail even on a new tag.
+  first_arc=who-fic-cli-aarch64-apple-darwin.tar.xz
+  reject bin/publish-dist 1.2.4 dist-1
+  for file in "$first_arc" "$first_arc.sha256" sha256.sum dist-manifest.json; do
+    cp "dist-1/$file" saved-artifact
+    printf 'damaged\n' >> "dist-1/$file"
+    reject bin/publish-dist 1.2.3 dist-1
+    mv saved-artifact "dist-1/$file"
+  done
+  # All original digests and tags can still be present in a broken installer.
+  reject_mapping() {
+    file="dist-1/$1"
+    shift
+    cp "$file" saved-artifact
+    sed "$@" saved-artifact > "$file"
+    reject bin/publish-dist 1.2.3 dist-1
+    mv saved-artifact "$file"
+  }
+  arm="$(awk '{print $1}' "dist-1/$first_arc.sha256")"
+  intel="$(awk '{print $1}' dist-1/who-fic-cli-x86_64-apple-darwin.tar.xz.sha256)"
+  test "$arm" != "$intel"
+  reject_mapping who-fic-cli-installer.sh \
+    -e "s/$arm/SWAP/" -e "s/$intel/$arm/" -e "s/SWAP/$intel/"
+  reject_mapping who-fic-cli-installer.sh 's/_archive="who-fic-cli-aarch64/_archive="who-fic-cli-x86_64/'
+  reject_mapping who-fic-cli-installer.ps1 's/who-fic-cli-aarch64-/who-fic-cli-x86_64-/'
+  reject_mapping who-fic-cli-installer.ps1 's/"aarch64-pc-windows-gnu"/"aarch64-pc-windows-msvc"/'
+  reject_mapping who-fic-cli-installer.sh '/ARTIFACT_DOWNLOAD_URLS="https:/s/v1\.2\.3/v1.2.2/'
+  reject_mapping who-fic-cli-installer.ps1 '/ArtifactDownloadUrls = @("https:/s/v1\.2\.3/v1.2.2/'
+  reject_mapping dist-manifest.json 's/"aarch64-apple-darwin"/"x86_64-apple-darwin"/g'
+  reject_mapping dist-manifest.json 's/"app_version": "1\.2\.3"/"app_version": "1.2.2"/'
+  test ! -e "$DIST_STORE.called"
+  test ! -e "$DIST_UPLOADS"
+
+  # No early archive uploads when a later, already published file differs.
+  printf '{}\n' > dist-store/dist-manifest.json
+  reject bin/publish-dist 1.2.3 dist-1
+  test ! -e "$DIST_UPLOADS"
+  rm dist-store/dist-manifest.json
   : > "$DIST_UPLOADS"
   bin/publish-dist 1.2.3 dist-1 >/dev/null
   test "$(ls dist-store | wc -l | tr -d ' ')" = 16
   test "$(wc -l < "$DIST_UPLOADS" | tr -d ' ')" = 16
+  test "$(sed -n '1p' "$DIST_UPLOADS")" = "$first_arc.sha256"
+  test "$(sed -n '2p' "$DIST_UPLOADS")" = "$first_arc"
   rm -f "$DIST_UPLOADS"
   bin/publish-dist 1.2.3 dist-1 >/dev/null
   test ! -e "$DIST_UPLOADS"

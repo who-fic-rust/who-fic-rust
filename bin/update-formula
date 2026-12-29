@@ -31,8 +31,13 @@ sha256() {
 asset() {
   name="who-fic-$version-$1.tar.gz"
   curl -fsSL "$base/$name.sha256" -o "$work/$1.sha256"
-  sha="$(cut -d ' ' -f 1 "$work/$1.sha256")"
-  echo "$sha" | grep -Eqx '[0-9a-f]{64}' || { echo "update-formula: bad checksum for $name" >&2; exit 1; }
+  sha="$(LC_ALL=C awk -v archive="$name" '
+    { sub(/\r$/, "") }
+    NR != 1 || NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-fA-F]/ { exit 1 }
+    $2 != archive && $2 != ("*" archive) { exit 1 }
+    { print tolower($1) }
+    END { if (NR != 1) exit 1 }
+  ' "$work/$1.sha256")" || { echo "update-formula: bad checksum for $name" >&2; exit 1; }
   curl -fsSL "$base/$name" -o "$work/$1.tar.gz"
   actual="$(sha256 "$work/$1.tar.gz")"
   [ "$actual" = "$sha" ] || { echo "update-formula: $name does not match its checksum" >&2; exit 1; }
@@ -115,8 +120,9 @@ import pathlib, sys, tarfile
 def executable(archive, path):
     matches = [member for member in archive
                if pathlib.PurePosixPath(member.name) == pathlib.PurePosixPath(path)]
-    if len(matches) != 1 or not matches[0].isfile() or not matches[0].mode & 0o111:
-        sys.exit(f"update-formula: expected one executable {path} in {archive.name}")
+    if (len(matches) != 1 or not matches[0].isfile()
+            or not matches[0].mode & 0o111 or matches[0].size <= 0):
+        sys.exit(f"update-formula: expected one non-empty executable {path} in {archive.name}")
     return archive.extractfile(matches[0])
 
 try:

@@ -63,7 +63,7 @@ else
 fi
 
 HEAD_SHA="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo none)"
-STATUS_OUT="$(git -C "$ROOT" status --porcelain)"
+STATUS_OUT="$(git -C "$ROOT" status --porcelain --untracked-files=normal)"
 IS_CLEAN=0
 [ -z "$STATUS_OUT" ] && IS_CLEAN=1
 

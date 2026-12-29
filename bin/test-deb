@@ -11,25 +11,40 @@ case "${1:-$(uname -m)}" in
   arm64|aarch64) platform=linux/arm64 ;;
   *) echo "usage: bin/test-deb [amd64|arm64]" >&2; exit 2 ;;
 esac
+arch="${platform#linux/}"
+version="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/who-fic-cli/Cargo.toml")"
+test -n "$version" || { echo "test-deb: missing CLI version" >&2; exit 1; }
 work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-debtest.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
+# A cached image can be for another architecture even with --platform.
+run_container() {
+  "$docker" run --rm -i --platform "$platform" -e "arch=$arch" -e "version=$version" "$1" sh -euc '
+    actual="$(dpkg --print-architecture)"
+    if [ "$actual" != "$arch" ]; then
+      echo "test-deb: requested $arch, container reports $actual" >&2
+      exit 1
+    fi
+  '"$2"
+}
+
 # Stage 1: build and sign. The repository leaves the container as a tar on stdout.
 (cd "$root" && git ls-files -co --exclude-standard -z | xargs -0 tar -cf -) |
-  "$docker" run --rm -i --platform "$platform" docker.io/library/rust:slim-bookworm sh -euc '
+  run_container docker.io/library/rust:slim-bookworm '
     exec 3>&1 1>&2
     mkdir /src && tar -xf - -C /src && cd /src
     apt-get update -qq && apt-get install -qq -y python3 gpg gpgv >/dev/null
-    case "$(dpkg --print-architecture)" in
+    case "$arch" in
       amd64) target=x86_64-unknown-linux-musl; other_arch=arm64 ;;
       arm64) target=aarch64-unknown-linux-musl; other_arch=amd64 ;;
       *) echo "unsupported architecture"; exit 1 ;;
     esac
-    arch="$(dpkg --print-architecture)"
     rustup target add "$target"
     cargo build --release --locked -p who-fic-cli --target "$target"
     mkdir -p /debs
-    bin/build-deb "target/$target/release/who-fic" "$arch" /debs
+    archive="/tmp/who-fic-$version-$target.tar.gz"
+    tar -czf "$archive" -C "target/$target/release" who-fic
+    bin/prepare-deb "$version" "$arch" "$archive" /debs
     # Build a placeholder package for the sibling architecture so the index carries both.
     bin/build-deb "target/$target/release/who-fic" "$other_arch" /debs
     gpg --batch --openpgp --passphrase "" --quick-gen-key "who-fic throwaway test key" ed25519 sign 1d
@@ -38,7 +53,7 @@ trap 'rm -rf "$work"' EXIT
   ' > "$work/repo.tar"
 
 # Stage 2: a clean system with strict umask 077 that only trusts the repository key.
-"$docker" run --rm -i --platform "$platform" docker.io/library/debian:stable-slim sh -euc '
+run_container docker.io/library/debian:stable-slim '
   umask 077
   mkdir -p /repo
   tar -xf - -C /repo
@@ -48,8 +63,9 @@ trap 'rm -rf "$work"' EXIT
   chmod 0644 /etc/apt/keyrings/who-fic.asc /etc/apt/sources.list.d/who-fic.list
   apt-get update
   apt-get install -y who-fic
-  who-fic --version
+  test "$(dpkg-query -W -f="\${Version}" who-fic)" = "$version"
+  test "$(who-fic --version)" = "who-fic $version"
   who-fic check 8b20 KAB.DB.AD
   who-fic fake --count 1 --seed 1
 ' < "$work/repo.tar"
-echo "test-deb: apt install who-fic passed"
+echo "test-deb: apt install who-fic $version ($arch) passed"

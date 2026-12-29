@@ -18,9 +18,57 @@ ruby -ryaml -e '
   abort "release runs must serialize by tag" unless
     concurrency.fetch("group").include?(workflow.fetch("env").fetch("TAG")) &&
     concurrency.fetch("cancel-in-progress") == false
-  steps = workflow.fetch("jobs").fetch("build").fetch("steps")
+  jobs = workflow.fetch("jobs")
+  abort "release must wait for tag tests" unless jobs.fetch("release").fetch("needs") == "test"
+  check = jobs.fetch("test").fetch("steps").find { |s| s["name"] == "Check the tag matches the crate version" }
+  File.write("check-tag.sh", check.fetch("run"))
+  %w[build dist].each do |job|
+    steps = jobs.fetch(job).fetch("steps")
+    tools = steps.find { |s| s.dig("with", "path") == "packaging-tools" }
+    abort "missing dispatch checkout" unless tools && tools.fetch("if").include?("workflow_dispatch") &&
+      tools.dig("with", "ref") == "${{ github.sha }}"
+    copy = steps.find { |s| s["run"]&.include?("cp packaging-tools/") }
+    abort "dispatch tools must be copied on the same runners" unless copy.fetch("if") == tools.fetch("if")
+    if job == "build"
+      abort "older Windows tags need the ZIP verifier" unless tools.fetch("if").include?("runner.os != \x27macOS\x27")
+    end
+    File.write("#{job}-tools.sh", copy.fetch("run"))
+  end
+  steps = jobs.fetch("build").fetch("steps")
   puts steps.find { |step| step["name"] == "Package and attach to the release" }.fetch("run")
 ' "$root/.github/workflows/release.yml" > attach.sh
+
+# Simulate a tag predating the packaging tools. Only scripts and dist config
+# come from the workflow revision, never application sources or metadata.
+mkdir -p packaging-tools/bin who-fic-cli
+cp "$root/dist-workspace.toml" packaging-tools/
+for tool in build-deb prepare-deb update-dist verify-dist verify-windows-archive publish-dist; do
+  cp "$root/bin/$tool" packaging-tools/bin/
+done
+mkdir who-fic-cli/src
+echo 'fn main() {}' > who-fic-cli/src/main.rs
+cat > who-fic-cli/Cargo.toml <<'TOML'
+[package]
+name = "who-fic-cli"
+version = "1.2.3"
+edition = "2024"
+
+[package.metadata.deb]
+version = "1.2.4"
+TOML
+bash -eo pipefail check-tag.sh
+for bad_tag in who-fic-cli-v1.2.4 1.2.3; do
+  if TAG="$bad_tag" bash -eo pipefail check-tag.sh 2> tag.log; then
+    echo "unexpected tag accepted: $bad_tag" >&2
+    exit 1
+  fi
+  if [ "$bad_tag" = who-fic-cli-v1.2.4 ]; then
+    grep -Fq "Tag $bad_tag does not match who-fic-cli 1.2.3" tag.log
+  fi
+done
+bash -eo pipefail dist-tools.sh
+cmp packaging-tools/dist-workspace.toml dist-workspace.toml
+for tool in update-dist verify-dist verify-windows-archive publish-dist; do test -x "bin/$tool"; done
 
 cat > bin/gh <<'GH'
 #!/bin/sh
@@ -50,13 +98,16 @@ attach() (
   export LIST="$1"
   mkdir -p "$2/target/$TARGET/release" "$2/who-fic-cli" "$2/bin"
   cd "$2"
-  cp "$root/bin/build-deb" bin/build-deb
-  chmod +x bin/build-deb
+  ln -s ../packaging-tools packaging-tools
+  bash -eo pipefail ../build-tools.sh
   printf '[workspace.package]\nauthors = ["Joel Parker Henderson <joel@joelparkerhenderson.com>"]\n' > Cargo.toml
   printf 'Example license text.\n' > LICENSE.md
   touch who-fic-cli/README.md
-  echo "$2" > "target/$TARGET/release/who-fic"
-  chmod +x "target/$TARGET/release/who-fic"
+  case "$TARGET" in
+    *-windows-*) cp ../tested.exe "target/$TARGET/release/who-fic.exe" ;;
+    *) echo "$2" > "target/$TARGET/release/who-fic"
+       chmod +x "target/$TARGET/release/who-fic" ;;
+  esac
   bash -eo pipefail ../attach.sh
 )
 
@@ -90,7 +141,30 @@ attach current backfill-deb
 test "$(wc -l < uploads | tr -d ' ')" = 2
 printf '%s.sha256\n%s\n' "$deb_name" "$deb_name" > expected-backfill
 cmp uploads expected-backfill
+# The fresh build contains "backfill-deb". The published archive contains
+# the winning writer's bytes. Repackaging it must reproduce the original deb.
+cmp saved-deb "assets/$deb_name"
 rm uploads expected-backfill saved-deb saved-deb.sha256
+
+# A valid checksum alone cannot prove the two packages contain the same binary.
+mv "assets/$deb_name" original-deb
+mv "assets/$deb_name.sha256" original-deb.sha256
+printf 'different executable\n' > different
+chmod +x different
+"$root/bin/build-deb" different amd64 assets 1.2.3
+(cd assets && shasum -a 256 "$deb_name" > "$deb_name.sha256")
+reject current wrong-executable
+mv original-deb "assets/$deb_name"
+mv original-deb.sha256 "assets/$deb_name.sha256"
+
+# Never upload a new platform archive before noticing a broken Debian pair.
+mv "assets/$name" saved-tar
+mv "assets/$name.sha256" saved-tar.sha256
+mv "assets/$deb_name.sha256" saved-sha
+reject current missing-tar-incomplete-deb
+mv saved-sha "assets/$deb_name.sha256"
+mv saved-tar "assets/$name"
+mv saved-tar.sha256 "assets/$name.sha256"
 
 # Negative cases for the .tar.gz pair.
 mv "assets/$name" archive
@@ -121,16 +195,59 @@ mv deb-checksum "assets/$deb_name.sha256"
 printf 'corrupted\n' > "assets/$deb_name"
 reject current deb-corrupted
 
-# Windows sha256sum may mark binary files and use CRLF, and must not upload a .deb.
-TARGET=x86_64-pc-windows-msvc
-name="who-fic-1.2.3-$TARGET.zip"
-printf 'archive\n' > "assets/$name"
-digest="$(shasum -a 256 "assets/$name")"
-printf '%s *%s\r\n' "${digest%% *}" "$name" > "assets/$name.sha256"
+# Simulate the Windows archiver without requiring 7-Zip on the CI test host.
+cat > bin/7z <<'ZIP'
+#!/bin/sh
+set -eu
+test "$1" = a && test "$2" = -tzip
+shift 2
+if [ -n "${REPLACE_EXE:-}" ]; then cp "$REPLACE_EXE" who-fic.exe; fi
+python3 -m zipfile -c "$@"
+ZIP
+chmod +x bin/7z
+if ! command -v python >/dev/null 2>&1; then
+  printf '%s\n' '#!/bin/sh' 'exec python3 "$@"' > bin/python
+  chmod +x bin/python
+fi
 if ! command -v sha256sum >/dev/null 2>&1; then
   printf '%s\n' '#!/bin/sh' 'exec shasum -a 256 "$@"' > bin/sha256sum
   chmod +x bin/sha256sum
 fi
-attach current windows
-test ! -e uploads
+
+for arch in x86_64 aarch64; do
+  TARGET="$arch-pc-windows-msvc"
+  name="who-fic-1.2.3-$TARGET.zip"
+  python3 - "$arch" <<'PY'
+import pathlib, struct, sys
+for arch, machine in (("x86_64", 0x8664), ("aarch64", 0xAA64)):
+    header = bytearray(128)
+    header[:2] = b"MZ"
+    struct.pack_into("<I", header, 60, 80)
+    struct.pack_into("<4sH", header, 80, b"PE\0\0", machine)
+    pathlib.Path("tested.exe" if sys.argv[1] == arch else "wrong.exe").write_bytes(header)
+PY
+  cp tested.exe different.exe
+  echo changed >> different.exe
+  (REPLACE_EXE="$work/wrong.exe" reject current "wrong-machine-$arch")
+  grep -Fq "does not match $TARGET" log
+  (REPLACE_EXE="$work/different.exe" reject current "different-bytes-$arch")
+  grep -Fq 'differs from the tested Windows build' log
+  attach current "windows-$arch"
+  printf '%s.sha256\n%s\n' "$name" "$name" > expected-windows
+  cmp uploads expected-windows
+  mv uploads "uploads-$arch"
+  # Windows sha256sum may mark binary files and use CRLF.
+  digest="$(shasum -a 256 "assets/$name")"
+  printf '%s *%s\r\n' "${digest%% *}" "$name" > "assets/$name.sha256"
+  cp different.exe tested.exe
+  attach current "reuse-$arch"
+  test ! -e uploads
+  # A checksum that matches the ZIP cannot establish the executable's target.
+  mv wrong.exe who-fic.exe
+  python3 -m zipfile -c "assets/$name" who-fic.exe
+  digest="$(shasum -a 256 "assets/$name")"
+  printf '%s *%s\r\n' "${digest%% *}" "$name" > "assets/$name.sha256"
+  reject current "wrong-published-machine-$arch"
+  grep -Fq "does not match $TARGET" log
+done
 echo "Release upload tests passed"

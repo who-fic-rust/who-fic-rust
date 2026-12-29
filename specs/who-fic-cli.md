@@ -5,6 +5,13 @@ binary is `who-fic`. Arguments are parsed with `clap`.
 
 Versions independently, starting at 0.1.0.
 
+## Cargo installation
+
+Both the workspace and the packaged CLI must set `overflow-checks = true`
+in `[profile.release]` (RCA-ENF-4). Cargo uses the root profile for
+workspace builds. When `cargo install` builds the standalone crate, only
+the CLI's own profile is available.
+
 ## Homebrew
 
 The tap is <https://github.com/who-fic-rust/homebrew-tap>:
@@ -37,14 +44,15 @@ because the binaries run on macOS 11 or later; Homebrew also uses them on later
 versions.
 
 - `bin/update-formula <VERSION> [BOTTLE_DIRECTORY]` checks the released archives
-  against their checksums, writes the bottles (by default to
+  against their checksums, requiring a single SHA-256 record naming
+  the downloaded archive. It writes the bottles (by default to
   `target/homebrew/<VERSION>/`) and the formula that pins them. A bottle names no
   user, and a second run makes the same files. It uses a bottle that the release
   already has instead of making it, and writes no formula when an archive or
   checksum is missing or wrong. Before either creating or reusing a bottle,
-  require exactly one regular executable named `who-fic` at the root of
-  its platform archive. A downloaded bottle must have exactly one
-  regular executable at the expected path with the same bytes as the
+  require exactly one non-empty regular executable named `who-fic` at the
+  root of its platform archive. A downloaded bottle must have exactly one
+  non-empty regular executable at the expected path with the same bytes as the
   verified archive for that platform. Validation failures leave both the
   formula and the output directory intact.
 
@@ -78,6 +86,12 @@ read them even when root's `umask` is `077`.
   Debian 2.0 package `who-fic_<VERSION>_<ARCH>.deb` (`amd64` or `arm64`) using
   the Python 3 standard library. `<BINARY>` must be a non-empty regular
   executable; `<VERSION>` defaults to `who-fic-cli/Cargo.toml`.
+- `bin/prepare-deb <VERSION> <ARCH> <ARCHIVE> <OUTDIR> [EXISTING_DEB]`
+  takes a checked Linux platform archive. Require one non-empty regular
+  executable named `who-fic` at its root. Build the package from those
+  bytes, or verify an existing package's name, version, architecture and
+  executable bytes before copying it unchanged. The release workflow and
+  `bin/update-apt` share this offline step.
 - `bin/build-apt-repo [--no-pool] [--non-interactive] <DEBDIR> <OUTDIR>` indexes `amd64` and `arm64`
   `.deb` packages into `dists/stable/main/binary-<ARCH>/{Packages,Packages.gz}`,
   writes `dists/stable/Release`, signs `InRelease` and `Release.gpg` (OpenPGP
@@ -108,9 +122,13 @@ read them even when root's `umask` is `077`.
   downloads the `.deb` files listed in `Packages` from the GitHub releases into
   `<OUTDIR>/pool/main/`, and verifies `<OUTDIR>` with full pool-enabled
   `bin/verify-apt-repo` against `82BF111F447042D14B08AF68D2724C1A0E3153FD`.
-- `bin/test-deb [amd64|arm64]` builds `who-fic`, packages `.deb`, signs a
+- `bin/test-deb [amd64|arm64]` builds `who-fic`, stages a release archive,
+  prepares the matching `.deb` with `bin/prepare-deb`, signs a
   throwaway APT repository, and tests `apt-get update && apt-get install -y who-fic`,
   `who-fic check`, and `who-fic fake` in a clean `debian:stable-slim` container.
+  Both the build and installation containers must report the requested
+  architecture through `dpkg --print-architecture`. The installed package
+  and command must match the CLI manifest version.
 
 `who-fic-cli/Cargo.toml` also carries `[package.metadata.deb]`
 (`name = "who-fic"`, `depends = "libc6"` for native glibc `cargo deb` builds,
@@ -130,13 +148,21 @@ The Windows package is `who-fic-rust.who-fic` in the community repository
 from the same GitHub release as a portable command, checked by SHA-256. The C
 runtime is linked statically, so no redistributable is needed.
 
-- `bin/winget-manifests <VERSION>` writes the version, installer and locale
-  manifests from the checksums in the release, to
-  `target/winget/manifests/w/who-fic-rust/who-fic/<VERSION>/`. It writes
-  nothing when a checksum is missing or malformed. Each checksum file
-  must contain exactly one SHA-256 record naming the expected archive.
-  The filename may have the binary marker `*` used by Windows `sha256sum`.
+- `bin/winget-manifests <VERSION> [OUTPUT_DIRECTORY]` writes the version,
+  installer and locale manifests to
+  `<OUTPUT_DIRECTORY>/manifests/w/who-fic-rust/who-fic/<VERSION>/`.
+  The output directory defaults to `target/winget`. Download both Windows
+  archives and their checksums and verify both before writing any manifests.
+  Leave existing output intact if an archive or checksum fails validation.
   The published manifests live in `microsoft/winget-pkgs`.
+- `bin/verify-windows-archive <TARGET> <ZIP> [OUTPUT_EXE]` checks the
+  ZIP offline for release uploads, winget and `bin/update-dist`. Require a single
+  SHA-256 record in `<ZIP>.sha256` naming the archive, allowing the Windows
+  binary marker `*`. Check the bytes and require one regular `who-fic.exe`
+  at the root. Read the DOS and PE signatures and the COFF machine field
+  without executing the binary. Require AMD64 for `x86_64-pc-windows-msvc`
+  or ARM64 for `aarch64-pc-windows-msvc`. On success write the executable
+  bytes if requested and print the uppercase SHA-256 digest of the ZIP.
 
 ## Shell and PowerShell installers (`cargo-dist`)
 
@@ -183,12 +209,29 @@ SHA-256 verification should use `winget` or check the `.zip` against its
   `dist-manifest.json` (16 files total) into `target/dist/<VERSION>/`, checking
   all six digests in `sha256.sum` and all four Unix digests in
   `who-fic-cli-installer.sh`.
+  For a previously published manifest, retain the original
+  `systems.*.cargo_version_line` and `systems.*.build_environment` values.
+  Regeneration with those two fields restored must match the published
+  bytes exactly. Only HTTP 404 permits generating a new manifest.
   Validation failures leave `OUTPUT_DIRECTORY` intact.
+- `bin/verify-dist <VERSION> <DIST_DIRECTORY>` runs offline before
+  `update-dist` replaces its output and before `publish-dist` contacts
+  GitHub. Check the requested version and default GitHub download path
+  in the manifest and both installers. Require the manifest to list the
+  six archives, their checksum files, both installers and `sha256.sum`.
+  Match each archive to its target triple and checksum file. Verify its
+  bytes against that file, the complete `sha256.sum`, the manifest digest
+  and the SHA-256 entry for that archive in the shell installer.
+  Check the first archive selected for each shell platform, including
+  the Linux libc aliases, and both Windows architectures in PowerShell
+  for the GNU and MSVC triples. Reject missing or duplicate mappings.
+  Print the six archive filenames only after every check passes.
 - `bin/publish-dist <VERSION> <DIST_DIRECTORY>` verifies or uploads the 16
   `cargo-dist` artifacts to `who-fic-cli-v<VERSION>` without overwriting
-  existing files: it checks all six archive/checksum pairs up front for
-  incomplete pairs before any upload, uploads `.sha256` before each archive,
-  and compares already-attached files byte-for-byte against `DIST_DIRECTORY`.
+  existing files. Before any upload, reject incomplete pairs and compare
+  every existing artifact, including checksums and global files, byte-for-byte
+  against the verified local files. Upload only missing files, with each
+  `.sha256` before its archive.
 
 ## Release binaries
 
@@ -202,9 +245,22 @@ the `dist` job runs `bin/update-dist` and `bin/publish-dist` to attach the
 shell/PowerShell installer scripts. It runs on the tag, or by hand for an
 existing tag. The formula, APT metadata, `cargo-dist` installers, and winget
 manifests pin the checksums, so it never replaces an archive that is already
-attached. Runs for a tag are serialized. Each artifact/checksum pair is checked
+attached. Before creating a release, match the tag to the version of
+`who-fic-cli` reported by offline Cargo metadata. Ignore version fields
+in dependency and packaging tables.
+Manual runs use packaging scripts and dist configuration from the
+workflow revision so tags predating those tools can be used. Build and
+test the tagged sources and retain the tag's documentation and licenses.
+Runs for a tag are serialized. Each artifact/checksum pair is checked
 independently, so rerunning an older tag verifies existing `.tar.gz` pairs and
-adds missing `.deb` or `cargo-dist` assets without replacing anything. For each
+adds missing `.deb` or `cargo-dist` assets without replacing anything.
+For each Windows target, verify the ZIP with `bin/verify-windows-archive`
+before uploading its checksum or accepting an existing pair. A fresh ZIP
+must contain the exact executable that the Windows runner tested. On reruns
+validate the published ZIP independently of any differences in a rebuild.
+For each Linux target, check both pairs and prepare the Debian package
+before uploading either pair. An existing verified platform archive
+supplies the executable even if a fresh build differs. For each
 pair, a failed asset listing, an incomplete pair, or a checksum that does not
 match the published file's name and bytes stops the job without uploading
 anything. Skip a verified pair. If both files are absent, upload the checksum
@@ -307,3 +363,8 @@ Integration tests run the binary: defaults, each option, both formats,
 seed reproducibility, rejected values and exit statuses. For `check`: every
 kind, ambiguous and invalid codes, stdin line handling, escaping, and that
 everything `fake` prints passes.
+
+`bin/test-release-scripts` checks the release setting in the root manifest
+and the normalized `Cargo.toml` inside an offline CLI package. This check
+omits the lockfile to avoid registry resolution. Release dry runs still
+use `--locked`.

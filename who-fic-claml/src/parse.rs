@@ -15,9 +15,10 @@ pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().check_comments = true;
     let mut doc = None;
+    let mut saw_doctype = false;
     loop {
         let position = reader.buffer_position();
-        match read_event(&mut reader)? {
+        match read_document_event(&mut reader)? {
             Event::Eof => {
                 return doc.ok_or_else(|| ClamlError::unexpected_eof("ClaML", position));
             }
@@ -26,12 +27,10 @@ pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
             {
                 return Err(ClamlError::UnexpectedRoot { position });
             }
-            Event::Start(e) if doc.is_none() => {
-                attributes(&e, [], &reader)?;
+            Event::Start(_) if doc.is_none() => {
                 doc = Some(parse_root_children(&mut reader)?);
             }
-            Event::Empty(e) if doc.is_none() => {
-                attributes(&e, [], &reader)?;
+            Event::Empty(_) if doc.is_none() => {
                 doc = Some(ClamlDocument::default());
             }
             Event::Decl(_) if doc.is_none() => {
@@ -42,7 +41,12 @@ pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
                     ));
                 }
             }
-            Event::DocType(_) if doc.is_none() => {}
+            Event::DocType(_) if doc.is_none() => {
+                if saw_doctype {
+                    return Err(xml_invalid_data("duplicate doctype", position));
+                }
+                saw_doctype = true;
+            }
             Event::Comment(_) | Event::PI(_) => {}
             Event::Text(t)
                 if t.as_ref()
@@ -96,17 +100,15 @@ fn is_xml_name_char(c: char) -> bool {
         )
 }
 
+fn is_xml_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(is_xml_name_start_char) && chars.all(is_xml_name_char)
+}
+
 /// Validates a processing instruction target per XML 1.0 §2.6.
 fn validate_pi(text: &str, position: u64) -> Result<(), ClamlError> {
     let target = text.split([' ', '\t', '\r', '\n']).next().unwrap_or("");
-    let mut chars = target.chars();
-    let Some(first) = chars.next() else {
-        return Err(xml_invalid_data(
-            "processing instruction target must not be empty",
-            position,
-        ));
-    };
-    if !is_xml_name_start_char(first) || !chars.all(is_xml_name_char) {
+    if !is_xml_name(target) {
         return Err(xml_invalid_data(
             "invalid processing instruction target",
             position,
@@ -121,9 +123,12 @@ fn validate_pi(text: &str, position: u64) -> Result<(), ClamlError> {
     Ok(())
 }
 
-/// Rejects missing whitespace between attributes and literal `<` inside
+/// Checks the element name, missing whitespace between attributes and literal `<` inside
 /// attribute values before draining and normalizing every attribute.
-fn validate_element_attributes(element: &BytesStart<'_>, position: u64) -> Result<(), ClamlError> {
+fn validate_element(element: &BytesStart<'_>, position: u64) -> Result<(), ClamlError> {
+    if !is_xml_name(element.name().as_ref()) {
+        return Err(xml_invalid_data("invalid element name", position));
+    }
     let mut quote: Option<u8> = None;
     let mut need_ws = false;
     for byte in element.attributes_raw().bytes() {
@@ -153,6 +158,9 @@ fn validate_element_attributes(element: &BytesStart<'_>, position: u64) -> Resul
 
     for result in element.attributes() {
         let attribute = result.map_err(|source| ClamlError::xml(source.into(), position))?;
+        if !is_xml_name(attribute.key.as_ref()) {
+            return Err(xml_invalid_data("invalid attribute name", position));
+        }
         let _ = attribute
             .normalized_value(XmlVersion::Implicit1_0)
             .map_err(|source| ClamlError::xml(source, position))?;
@@ -163,21 +171,32 @@ fn validate_element_attributes(element: &BytesStart<'_>, position: u64) -> Resul
 /// Reads the next event, mapping any `quick-xml` error into a [`ClamlError`]
 /// with the position of the failure, and enforcing attribute and processing
 /// instruction well-formedness rules across both modeled and skipped tags.
-fn read_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, ClamlError> {
+fn read_document_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, ClamlError> {
     let event = reader
         .read_event()
         .map_err(|source| ClamlError::xml(source, reader.error_position()))?;
     let position = reader.buffer_position();
     match &event {
         Event::PI(pi) => validate_pi(pi.as_ref(), position)?,
-        Event::Start(e) | Event::Empty(e) => validate_element_attributes(e, position)?,
+        Event::Start(e) | Event::Empty(e) => validate_element(e, position)?,
         _ => {}
     }
     Ok(event)
 }
 
-/// Drain the iterator even after finding every requested key. quick-xml
-/// detects duplicate and malformed attributes only as they are visited.
+/// Within the root, declarations are forbidden even in skipped subtrees.
+fn read_event<'a>(reader: &mut Reader<&'a [u8]>) -> Result<Event<'a>, ClamlError> {
+    let position = reader.buffer_position();
+    match read_document_event(reader)? {
+        Event::Decl(_) | Event::DocType(_) => Err(xml_invalid_data(
+            "declaration inside the root element",
+            position,
+        )),
+        event => Ok(event),
+    }
+}
+
+/// Extract modeled values after read_document_event has checked the full tag.
 fn attributes<const N: usize>(
     element: &BytesStart<'_>,
     keys: [&str; N],
@@ -370,7 +389,6 @@ fn parse_root_children(reader: &mut Reader<&[u8]>) -> Result<ClamlDocument, Clam
             }
             Event::Start(e) => match e.local_name().as_ref() {
                 "Title" => {
-                    attributes(&e, [], reader)?;
                     title = Some(read_flattened_text(reader, "Title")?);
                 }
                 "Class" => classes.push(parse_class(reader, &e)?),
@@ -380,7 +398,6 @@ fn parse_root_children(reader: &mut Reader<&[u8]>) -> Result<ClamlDocument, Clam
             },
             Event::Empty(e) => match e.local_name().as_ref() {
                 "Title" => {
-                    attributes(&e, [], reader)?;
                     title = Some(String::new());
                 }
                 "Class" => classes.push(finish_class(reader, &e)?),
@@ -977,6 +994,15 @@ mod tests {
             "<ClaML/><?bad$?>",
             "<ClaML/><?XmL version=\"1.0\"?>",
             "<ClaML><?9bad?></ClaML>",
+            "<ClaML><?xml version='1.0'?></ClaML>",
+            "<ClaML><Other><?xml version='1.0'?></Other></ClaML>",
+            "<ClaML><Title><!DOCTYPE ClaML></Title></ClaML>",
+            "<!DOCTYPE ClaML><!DOCTYPE ClaML><ClaML/>",
+            "<ClaML><9bad/></ClaML>",
+            "<ClaML><Other><bad$/></Other></ClaML>",
+            "<ClaML><Title><9bad>text</9bad></Title></ClaML>",
+            "<ClaML><Other 9bad='value'/></ClaML>",
+            "<ClaML><Class code='A00' bad$='value'/></ClaML>",
             " <?xml version=\"1.0\"?><ClaML/>",
         ] {
             assert!(

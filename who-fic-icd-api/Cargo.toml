@@ -26,6 +26,14 @@ who-fic-icd = { workspace = true }
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros"] }
 wiremock = "0.6.5"
 
+[[example]]
+name = "lookup_code"
+test = true
+
+[[example]]
+name = "search_and_traverse"
+test = true
+
 [package.metadata.docs.rs]
 all-features = true
 

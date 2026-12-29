@@ -85,12 +85,10 @@ a malformed-JSON response mapping to the right error variant. Use
 `#[tokio::test]` (the `tokio` dev-dependency has `rt-multi-thread` +
 `macros` already).
 
-The one doctest in this crate that's allowed to skip actually running is
-the top-level client usage example — it's marked ` ```no_run ` because it
-genuinely needs live credentials and network access. Every other public
-item's doctest should be a real, executing example (e.g. deserializing a
-small hand-written fixture JSON string with `serde_json::from_str` needs
-no network and should be a normal runnable doctest).
+Use `no_run` for the top-level client example and async network methods
+that need a live server. Examples for synchronous constructors, builders
+and response types run as doctests. A response example can deserialize a
+small hand-written JSON fixture with `serde_json::from_str`.
 
 ## Cross-cutting: integration test layout and full workspace verification
 

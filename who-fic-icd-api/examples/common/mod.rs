@@ -1,7 +1,32 @@
 //! Shared configuration for the two runnable ICD-API examples.
 
 use std::env::VarError;
+use std::ffi::OsString;
 use who_fic_icd_api::{IcdApiClient, IcdApiClientBuilder};
+
+/// Only omitted arguments select defaults. An explicit empty value is invalid.
+pub fn arguments(
+    mut args: impl Iterator<Item = OsString>,
+    default_input: &str,
+) -> Result<(String, String), &'static str> {
+    let mut read = |default: &str| match args.next() {
+        None => Ok(default.to_owned()),
+        Some(arg) => arg
+            .into_string()
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .ok_or("arguments must be nonblank Unicode"),
+    };
+    let input = read(default_input)?;
+    let release = read("2024-01")?;
+    if matches!(release.as_str(), "." | "..") {
+        return Err("invalid MMS release");
+    }
+    if args.next().is_some() {
+        return Err("expected a code or quoted query followed by an optional MMS release");
+    }
+    Ok((input, release))
+}
 
 pub fn builder_from_env(
     get: impl Fn(&'static str) -> Result<String, VarError>,

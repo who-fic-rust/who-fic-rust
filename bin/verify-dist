@@ -1,0 +1,148 @@
+#!/usr/bin/env python3
+"""Check a complete cargo-dist release offline and list its six archives."""
+
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+
+ARCHIVES = (
+    "who-fic-cli-aarch64-apple-darwin.tar.xz",
+    "who-fic-cli-x86_64-apple-darwin.tar.xz",
+    "who-fic-cli-aarch64-unknown-linux-musl.tar.xz",
+    "who-fic-cli-x86_64-unknown-linux-musl.tar.xz",
+    "who-fic-cli-x86_64-pc-windows-msvc.zip",
+    "who-fic-cli-aarch64-pc-windows-msvc.zip",
+)
+
+
+def archive_target(name):
+    return name[len("who-fic-cli-") :].split(".", 1)[0]
+
+
+def check_installers(directory, version, download_path, digests):
+    """Read cargo-dist 0.33.1's generated tables without running either script."""
+    shell = (directory / "who-fic-cli-installer.sh").read_text(encoding="utf-8")
+    powershell = (directory / "who-fic-cli-installer.ps1").read_text(encoding="utf-8")
+    url = f"https://github.com{download_path}"
+    shell_lines = [line.strip() for line in shell.splitlines()]
+    ps_lines = [line.strip() for line in powershell.splitlines()]
+    if (
+        f'APP_VERSION="{version}"' not in shell_lines
+        or f'ARTIFACT_DOWNLOAD_URLS="{url}"' not in shell_lines
+        or f"$app_version = '{version}'" not in ps_lines
+        or f'$ArtifactDownloadUrls = @("{url}")' not in ps_lines
+    ):
+        raise ValueError(f"installer version or download URL differs for {version}")
+
+    # Compare complete rows so two swapped checksums cannot pass by presence.
+    checksum_rows = re.findall(
+        r'^\s*"([^"]+)"\)\s+_arch="([^"]+)"\s+_zip_ext="([^"]+)"'
+        r'\s+_checksum_style="([^"]+)"\s+_checksum_value="([^"]+)"',
+        shell,
+        re.MULTILINE,
+    )
+    expected_rows = []
+    windows = []
+    unix = []
+    for name, digest in digests.items():
+        target = archive_target(name)
+        extension = ".zip" if name.endswith(".zip") else ".tar.xz"
+        if target.endswith("-msvc"):
+            windows.extend([(target, name), (target.replace("-msvc", "-gnu"), name)])
+        elif target.endswith("-musl"):
+            # cargo-dist normalizes the static musl triple in its shell table.
+            unix.extend(
+                (target.replace("-musl", f"-{libc}"), name)
+                for libc in ("gnu", "musl-dynamic", "musl-static")
+            )
+            target += "-static"
+        else:
+            unix.append((target, name))
+        expected_rows.append((name, target, extension, "sha256", digest))
+    if sorted(checksum_rows) != sorted(expected_rows):
+        raise ValueError("shell installer archive checksums differ")
+
+    # Some shell cases have a second, fallback archive after the native one.
+    shell_rows = re.findall(
+        r'^\s*"([^"]+)"\)\s+_archive="([^"]+)"', shell, re.MULTILINE
+    )
+    ps_rows = re.findall(
+        r'^\s*"([^"]+)" = @\{\s+"artifact_name" = "([^"]+)"', powershell, re.MULTILINE
+    )
+    if sorted(shell_rows) != sorted(unix + windows):
+        raise ValueError("shell installer platform map differs")
+    if sorted(ps_rows) != sorted(windows):
+        raise ValueError("PowerShell installer platform map differs")
+
+
+def verify(version, directory):
+    tag = f"who-fic-cli-v{version}"
+    download_path = f"/who-fic-rust/who-fic-rust/releases/download/{tag}"
+    manifest = json.loads(
+        (directory / "dist-manifest.json").read_text(encoding="utf-8")
+    )
+    (release,) = manifest["releases"]
+    github = release["hosting"]["github"]
+    if (
+        manifest["announcement_tag"] != tag
+        or release["app_name"] != "who-fic-cli"
+        or release["app_version"] != version
+        or github["artifact_base_url"] != "https://github.com"
+        or github["artifact_download_path"] != download_path
+    ):
+        raise ValueError(f"manifest does not describe {tag}")
+    files = ["sha256.sum", "who-fic-cli-installer.sh", "who-fic-cli-installer.ps1"]
+    for name in ARCHIVES:
+        files.extend((name, f"{name}.sha256"))
+    if sorted(release["artifacts"]) != sorted(files) or sorted(
+        manifest["artifacts"]
+    ) != sorted(files):
+        raise ValueError("incomplete or unexpected artifact list")
+
+    digests = {}
+    for name in ARCHIVES:
+        sha = hashlib.sha256()
+        with (directory / name).open("rb") as archive:
+            for chunk in iter(lambda: archive.read(1024 * 1024), b""):
+                sha.update(chunk)
+        digest = sha.hexdigest()
+        records = (
+            (directory / f"{name}.sha256").read_text(encoding="ascii").splitlines()
+        )
+        if records not in ([f"{digest}  {name}"], [f"{digest} *{name}"]):
+            raise ValueError(f"invalid checksum for {name}")
+        target = archive_target(name)
+        artifact = manifest["artifacts"][name]
+        checksum = manifest["artifacts"][f"{name}.sha256"]
+        if (
+            artifact["name"] != name
+            or artifact["target_triples"] != [target]
+            or artifact["checksum"] != f"{name}.sha256"
+            or artifact["checksums"]["sha256"] != digest
+            or checksum["name"] != f"{name}.sha256"
+            or checksum["target_triples"] != [target]
+        ):
+            raise ValueError(f"manifest metadata differs for {name}")
+        digests[name] = digest
+
+    # cargo-dist adds a blank line after the last record.
+    expected = [f"{digest} *{name}" for name, digest in digests.items()]
+    actual = (
+        (directory / "sha256.sum").read_text(encoding="ascii").rstrip("\n").splitlines()
+    )
+    if sorted(actual) != sorted(expected):
+        raise ValueError("sha256.sum does not match the six archives")
+    check_installers(directory, version, download_path, digests)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit("usage: bin/verify-dist VERSION DIST_DIRECTORY")
+    try:
+        verify(sys.argv[1], Path(sys.argv[2]))
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        sys.exit(f"verify-dist: {error}")
+    print(*ARCHIVES, sep="\n")

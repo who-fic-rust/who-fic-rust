@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Build or verify a Debian package using a checksum-verified release archive."""
+
+import io
+from pathlib import Path, PurePosixPath
+import posixpath
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+
+def fail(message):
+    sys.exit(f"prepare-deb: {message}")
+
+
+def read_executable(archive_path):
+    try:
+        with tarfile.open(archive_path, "r:gz") as tf:
+            matches = [
+                m for m in tf.getmembers()
+                if PurePosixPath(m.name) == PurePosixPath("who-fic")
+            ]
+            if len(matches) != 1 or not matches[0].isfile() or (matches[0].mode & 0o111) == 0 or matches[0].size <= 0:
+                fail(f"expected one non-empty regular executable who-fic in {archive_path}")
+            data = tf.extractfile(matches[0]).read()
+    except (tarfile.TarError, OSError, EOFError) as exc:
+        fail(f"cannot read archive {archive_path}: {exc}")
+
+    if not data:
+        fail(f"empty who-fic binary in {archive_path}")
+    return data
+
+
+def verify_package(deb_path, exp_ver, exp_arch, expected_bin):
+    def parse_ar(data):
+        if not data.startswith(b"!<arch>\n"):
+            fail(f"{deb_path}: not an ar archive")
+        pos = 8
+        members = {}
+        order = []
+        while pos < len(data):
+            if pos + 60 > len(data):
+                fail(f"{deb_path}: truncated ar header")
+            hdr = data[pos : pos + 60]
+            pos += 60
+            if hdr[58:60] != b"`\n":
+                fail(f"{deb_path}: invalid ar header terminator")
+            name = hdr[0:16].decode("ascii").strip().rstrip("/")
+            size = int(hdr[48:58].decode("ascii").strip())
+            if size < 0 or pos + size > len(data):
+                fail(f"{deb_path}: truncated ar member {name}")
+            if name in members:
+                fail(f"{deb_path}: duplicate ar member {name}")
+            members[name] = data[pos : pos + size]
+            order.append(name)
+            pos += size
+            if size % 2 == 1:
+                if data[pos:pos + 1] != b"\n":
+                    fail(f"{deb_path}: missing padding after {name}")
+                pos += 1
+        return order, members
+
+    with open(deb_path, "rb") as fh:
+        deb_data = fh.read()
+
+    order, members = parse_ar(deb_data)
+    if len(order) < 3 or order[0] != "debian-binary" or members["debian-binary"] != b"2.0\n":
+        fail(f"{deb_path}: invalid Debian 2.0 package")
+
+    ctrl_names = [n for n in order if n.startswith("control.tar")]
+    data_names = [n for n in order if n.startswith("data.tar")]
+    if len(ctrl_names) != 1 or len(data_names) != 1:
+        fail(f"{deb_path}: expected one control.tar.* and one data.tar.*")
+
+    try:
+        with tarfile.open(fileobj=io.BytesIO(members[ctrl_names[0]]), mode="r:*") as ctf:
+            ctrls = [m for m in ctf.getmembers() if posixpath.normpath(m.name) == "control"]
+            if len(ctrls) != 1 or not ctrls[0].isfile():
+                fail(f"{deb_path}: expected one regular control file")
+            ctrl_text = ctf.extractfile(ctrls[0]).read().decode("utf-8")
+    except (tarfile.TarError, UnicodeDecodeError, OSError) as exc:
+        fail(f"{deb_path}: cannot read control archive: {exc}")
+
+    fields = {}
+    current = None
+    for line in ctrl_text.splitlines():
+        if line.startswith((" ", "\t")):
+            if current:
+                fields[current] += "\n" + line
+        elif ":" in line:
+            k, v = line.split(":", 1)
+            if k.strip() in fields:
+                fail(f"{deb_path}: duplicate control field {k.strip()}")
+            fields[k.strip()] = v.strip()
+            current = k.strip()
+
+    if fields.get("Package") != "who-fic":
+        fail(f"{deb_path}: unexpected Package {fields.get('Package')!r}")
+    if fields.get("Version") != exp_ver:
+        fail(f"{deb_path}: unexpected Version {fields.get('Version')!r} (expected {exp_ver!r})")
+    if fields.get("Architecture") != exp_arch:
+        fail(f"{deb_path}: unexpected Architecture {fields.get('Architecture')!r} (expected {exp_arch!r})")
+
+    try:
+        with tarfile.open(fileobj=io.BytesIO(members[data_names[0]]), mode="r:*") as dtf:
+            bins = [m for m in dtf.getmembers() if posixpath.normpath(m.name) == "usr/bin/who-fic"]
+            if len(bins) != 1 or not bins[0].isfile() or (bins[0].mode & 0o111) == 0:
+                fail(f"{deb_path}: expected one regular executable usr/bin/who-fic")
+            actual_bin = dtf.extractfile(bins[0]).read()
+    except (tarfile.TarError, OSError) as exc:
+        fail(f"{deb_path}: cannot read data archive: {exc}")
+
+    if actual_bin != expected_bin:
+        fail(f"{deb_path}: usr/bin/who-fic does not match verified platform archive")
+
+
+def main():
+    if len(sys.argv) not in (5, 6):
+        sys.exit("usage: bin/prepare-deb VERSION ARCH ARCHIVE OUTDIR [EXISTING_DEB]")
+    version, arch, archive, outdir = sys.argv[1:5]
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?", version):
+        fail("invalid version")
+    if arch not in ("amd64", "arm64"):
+        fail("invalid architecture")
+    executable = read_executable(archive)
+    if len(sys.argv) == 6:
+        existing = Path(sys.argv[5])
+        verify_package(existing, version, arch, executable)
+        Path(outdir).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(existing, Path(outdir) / f"who-fic_{version}_{arch}.deb")
+    else:
+        with tempfile.TemporaryDirectory() as work:
+            binary = Path(work) / "who-fic"
+            binary.write_bytes(executable)
+            binary.chmod(0o755)
+            builder = Path(__file__).with_name("build-deb")
+            subprocess.run([builder, binary, arch, outdir, version], check=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        fail(error)

@@ -27,12 +27,14 @@ classification. Input without a root, including empty input, is
 that is empty or self-closing yields an empty document. Only XML whitespace, comments and processing instructions may follow the root.
 Reject extra roots, non-whitespace text outside the root, and malformed trailers.
 An XML declaration (`<?xml ...?>`) may appear only at byte offset `0` before any
-other token, and a doctype may precede the root. Processing instructions
+other token, and at most one doctype may precede the root. Reject either
+declaration within the root, including in skipped or flattened content. Processing instructions
 anywhere in the document must have a valid XML 1.0 `PITarget` (`Name` other than
 ASCII case-insensitive `xml`, followed by end-of-instruction or XML whitespace).
 
 Read the full attribute list on every start or empty tag (modeled or skipped).
-Attributes must be separated by XML whitespace after a quoted value. No
+Element and attribute names must be XML 1.0 names, including in skipped
+and flattened content. Attributes must be separated by XML whitespace after a quoted value. No
 attribute value may contain a literal `<`. Duplicate attributes and malformed
 attribute syntax are XML errors regardless of attribute order, including on
 hierarchy references. Every attribute value's entity and character references

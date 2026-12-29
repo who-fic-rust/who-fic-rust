@@ -86,6 +86,7 @@ cargo hack check -p who-fic-core --feature-powerset --all-targets
 bin/test-serde-forwarding
 bin/test-coverage --check                            # at least 99% of lines; cargo install cargo-llvm-cov if missing
 cargo check --manifest-path fuzz/Cargo.toml --locked
+bin/test-scheduled-fuzz
 cargo audit                                          # cargo install cargo-audit if missing
 cargo deny check                                     # cargo install cargo-deny if missing
 ```

@@ -145,6 +145,7 @@ jobs:
           toolchain: stable
       # Compiles the targets; scheduled.yml runs them.
       - run: cargo check --manifest-path fuzz/Cargo.toml --locked
+      - run: bin/test-scheduled-fuzz
 
   doc:
     name: doc

@@ -46,6 +46,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 More runnable examples in [`examples/`](examples): `postcoordination_cluster.rs`
 walks ICD-11 cluster syntax (`&`/`/`) in more depth.
 
+To investigate compact spellings in a trusted ICD-10 ClaML export, run
+this example from the workspace root with the edition from your download.
+
+```sh
+cargo run -p who-fic-icd --features claml --example inspect_compact -- "EDITION" < export.xml
+```
+
+It loads the document into memory and prints only the edition and counts.
+A candidate such as `A000` with a direct link to a category `A00` warrants
+review. The example leaves the source and the parser's dotted grammar intact.
+
 ## Features
 
 - `serde` — canonical-string `Serialize`/`Deserialize` for all code types and

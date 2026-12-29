@@ -24,10 +24,10 @@ This specification defines the fast local verification loop, change classificati
 POSIX `sh` script supporting `--stdin`, `--base REF`, working-tree + untracked discovery, and `--format=env|human`.
 
 - Reads `cargo metadata --no-deps --format-version=1` (with an exact static dependency-map fallback across all 10 workspace crates: `who-fic`, `who-fic-core`, `who-fic-cli`, `who-fic-fake`, `who-fic-claml`, `who-fic-icd`, `who-fic-icd-api`, `who-fic-icf`, `who-fic-ichi`, `who-fic-linearization`, plus `fuzz/`).
-- Sets `fuzz=true` for a change in `fuzz/`, in a crate that `fuzz/` builds (`who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-claml`, `who-fic-linearization`), or in a file that affects every crate.
+- Sets `fuzz=true` for a non-documentation change in `fuzz/`, in a crate that `fuzz/` builds (`who-fic-icd`, `who-fic-icf`, `who-fic-ichi`, `who-fic-claml`, `who-fic-linearization`), or in a file that affects every crate.
 - Outputs `rust`, `crates` (`all`, `-p <crate>...` reverse-dependent closure, or empty), `fuzz`, `docs`, `scripts`, and `ci`.
 - A failed `git` command (for example a base ref that does not resolve) exits 2; it is never read as "no changes". Renames are listed as a removal and an addition, so both sides are scoped.
-- Docs-only changes (`*.md`, `spec/`, `specs/`, `docs/`, `AGENTS/`, `skills/`, `LICENSES/`, `LICENSE*`, `llms.txt`, `llms.json`) set `rust=false` and trigger zero Cargo invocations.
+- Docs-only changes (`*.md`, `spec/`, `specs/`, `docs/`, `AGENTS/`, `skills/`, `LICENSES/`, `LICENSE*`, `llms.txt`, `llms.json`) set `rust=false` and trigger zero Cargo invocations. Markdown takes priority even inside `fuzz/`, `.github/` and `bin/`. Paths are literal, including non-ASCII names and shell pattern characters.
 - Reverse-dependent closures (every one includes `who-fic`, which depends on every crate):
   - `who-fic` scopes only to itself; `who-fic-core`, `who-fic-cli` and `who-fic-icd-api` add nothing else but `who-fic`.
   - `who-fic-fake` adds `who-fic-cli`.
@@ -42,28 +42,39 @@ POSIX `sh` script with four modes (`--smoke` default, `--changed [BASE]`, `--fas
 
 - **`--smoke`** (default, cheap-first fail-fast):
   1. Fast doc/link checks (relative Markdown links, `llms.json` syntax, `docs/index.html` Schema.org JSON-LD, `docs/apt` metadata verification when present, no literal dot-local hostnames, spec size guard). Each failed check sets a failing exit status, even under `--keep-going`.
+     Skip `.git/` and `target/` before descending into directories.
   2. `bin/test-ci-local` self-tests (skipped when `CI_SKIP_SELF_TEST=1` to avoid recursion).
-  3. Policy checks (`RCA-ENF-5` unchecked arithmetic grep, `bin/check-crypto-inventory`, and `#![warn(missing_docs)]` in every `who-fic*/src/lib.rs`).
+  3. Policy checks (`RCA-ENF-5` unchecked arithmetic grep including untracked source and example files, `bin/check-crypto-inventory`, and `#![warn(missing_docs)]` in every `who-fic*/src/lib.rs`).
   4. `cargo fmt --all -- --check`.
   5. Single-pass default-features `cargo clippy --workspace --all-targets -- -D warnings`.
   6. `cargo nextest run --profile smoke --workspace --lib` (or `cargo test --workspace --lib` when `CARGO_NEXTEST=0` or `cargo-nextest` is absent).
-- **`--changed [BASE]`**: runs `bin/ci-changes` (falling back to `@{upstream}..HEAD` when working tree is clean and upstream exists) and scopes clippy + lib unit tests to the reverse-dependent closure (or runs 0 Cargo invocations when `rust=false`). If `bin/ci-changes` fails, so does the run.
+- **`--changed [BASE]`**: runs `bin/ci-changes` (falling back to `@{upstream}..HEAD` when working tree is clean and upstream exists) and scopes clippy + lib unit tests to the reverse-dependent closure. A failed status check or classifier stops the run.
+  - Script and CI changes run the self-tests. When `rust=false`, use `bin/test-ci-local --no-cargo` to exercise the static classifier, local hook, documentation, toolchain and inventory fixtures without calling Cargo.
+  - When `fuzz=true`, check the separate fuzz workspace with `cargo check --manifest-path fuzz/Cargo.toml --locked`. This is the only Cargo command for fuzz-only changes. When both `rust` and `fuzz` are false, there are zero Cargo invocations.
 - **`--fast`**: upgrades to `--all-features` clippy, all three CI test feature matrices (`--all-features`, `--no-default-features`, default) including integration tests and doctests, and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --all-features --no-deps`.
-- **`--full`**: runs `--fast` plus `bin/test-serde-forwarding`, the `cargo hack` feature checks (`specs/architecture.md`, "CI"), `cargo deny check`, `cargo audit --deny warnings --no-fetch` (when local advisory DB exists), `cargo check --manifest-path fuzz/Cargo.toml`, and `cargo bench --workspace --all-features -- --test`.
+- **`--full`**: runs `--fast` plus `bin/test-serde-forwarding`, the `cargo hack` feature checks (`specs/architecture.md`, "CI"), `cargo deny check`, `cargo audit --deny warnings --no-fetch` (when local advisory DB exists), `cargo check --manifest-path fuzz/Cargo.toml --locked`, and `cargo bench --workspace --all-features -- --test`.
 
 ### Git pre-push hook (`.githooks/pre-push` and `bin/install-hooks`)
 
 - `bin/install-hooks` sets `git config core.hooksPath .githooks` and ensures executable bits on all hook/CI scripts.
-- `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, effective command and range, pushed ref/SHA pairs, `HEAD`, clean state, and isolation flag. Caching applies only when the working tree is clean (`git status --porcelain` is empty) or when checking an isolated commit tree; dirty working trees never read or write a cached pass. When a pushed non-zero `local_sha` differs from `HEAD`, the hook checks each distinct pushed `local_sha` in a temporary detached `git worktree` (removed on exit) instead of running against the current checkout. Mirrors that need the same checks share one run.
+- `.githooks/pre-push` caches a passing run in `$(git rev-parse --git-dir)/ci-local-pre-push.stamp` keyed by mode, effective command and range, pushed ref/SHA pairs, `HEAD`, clean state, and isolation flag. Caching applies only when the working tree is clean (`git status --porcelain --untracked-files=normal` is empty even when Git normally hides untracked files) or when checking an isolated commit tree; dirty working trees never read or write a cached pass. When a pushed non-zero `local_sha` differs from `HEAD`, the hook checks each distinct pushed `local_sha` in a temporary detached `git worktree` (removed on exit) instead of running against the current checkout. Mirrors that need the same checks share one run.
 - In `changed` mode the hook passes the pushed range only when exactly one ref is updated and the clone has the remote's commit; a new branch, several refs or an unknown remote commit run `--smoke`.
 - Environment controls:
   - `CI_PRE_PUSH_MODE=smoke|changed|fast|full|off` (default `smoke`)
   - `CI_PRE_PUSH_NO_CACHE=1` (bypass stamp)
   - `CI_PRE_PUSH_DRY_RUN=1` (print planned command without executing)
 
+### Compiler selection
+
+`bin/make-ci-minimum-supported-rust-version` reads the root manifest's
+`rust-version` and checks that minor and the next one with rustup. Failure
+to locate a workspace or verify its compiler stops the check. The wrapper
+fixture in `bin/test-ci-local` isolates the test runner from host settings
+and checks both the default and `CI_KEEP_CACHE=1` explicitly.
+
 ### Self-tests (`bin/test-ci-local`)
 
-Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, crates that `fuzz/` builds, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, rejection of an unknown base ref, scoping of renames, the hook's range fallback, failures of JSON and JSON-LD validation, and multi-mirror `.githooks/pre-push` stamp deduplication for equivalent ranges only in an isolated multi-pushurl temp repository. The temporary repositories turn off commit signing, so a locked signing key cannot fail the tests.
+Verifies `bin/ci-changes` (leaf vs core crate reverse-dependent closure, docs-only, fuzz-only, crates that `fuzz/` builds, root `Cargo.toml`), `bin/ci-local --list` and `CARGO_NEXTEST=0` fallback, docs-only zero-Cargo skip in an isolated temp repository with a sentinel `cargo` shim, rejection of an unknown base ref, scoping of renames, the hook's range fallback, failures of JSON and JSON-LD validation, and multi-mirror `.githooks/pre-push` stamp deduplication for equivalent ranges only in an isolated multi-pushurl temp repository. The default suite also checks the live Cargo dependency graph, static closure parity and compiler wrapper isolation. It runs the script-only path with a sentinel to catch accidental Cargo calls. The temporary repositories turn off commit signing, so a locked signing key cannot fail the tests.
 
 ## Measured before/after timings
 
@@ -90,7 +101,7 @@ Items intentionally deferred from `--smoke` (default local loop) to `--fast`, `-
 
 | Check | `--smoke` | `--changed` | `--fast` | `--full` | GitHub Actions CI |
 | --- | --- | --- | --- | --- | --- |
-| Doc/link/JSON/policy checks + `bin/test-ci-local` | Yes | When docs/scripts/ci | Yes | Yes | `fmt` runs `bin/test-ci-local` and `bin/test-release-scripts`, `clippy` runs `RCA-ENF-5` + `missing_docs` |
+| Doc/link/JSON checks, Rust policy checks and `bin/test-ci-local` | Yes | Docs for docs/scripts/ci/rust, Rust policy for rust, self-tests for scripts/ci | Yes | Yes | `fmt` runs `bin/test-ci-local` and `bin/test-release-scripts`, `clippy` runs `RCA-ENF-5` + `missing_docs` |
 | `cargo fmt --all -- --check` | Yes | When `rust=true` | Yes | Yes | `fmt` job |
 | `cargo clippy` default features `-D warnings` | Yes | Scoped (`$crates`) | Upgraded | Upgraded | — |
 | `cargo clippy --all-targets --all-features -- -D warnings` | Deferred | Deferred | Yes | Yes | `clippy` job |

@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Verify a Windows ZIP and its target before release, winget or dist use."""
+
+import hashlib
+import io
+from pathlib import Path, PureWindowsPath
+import stat
+import sys
+import zipfile
+
+
+MACHINES = {"x86_64-pc-windows-msvc": 0x8664, "aarch64-pc-windows-msvc": 0xAA64}
+
+
+def verify(target, archive):
+    data = archive.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+    records = Path(f"{archive}.sha256").read_text(encoding="ascii").splitlines()
+    if len(records) != 1:
+        raise ValueError("expected one checksum record")
+    fields = records[0].split()
+    if (
+        len(fields) != 2
+        or fields[0].lower() != digest
+        or fields[1] not in (archive.name, f"*{archive.name}")
+    ):
+        raise ValueError("checksum or ZIP filename differs")
+
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        # Windows treats case and separator variants as the same file.
+        matches = [
+            entry
+            for entry in package.infolist()
+            if PureWindowsPath(entry.filename) == PureWindowsPath("who-fic.exe")
+        ]
+        if len(matches) != 1 or matches[0].filename != "who-fic.exe":
+            raise ValueError("expected one root who-fic.exe")
+        entry = matches[0]
+        # ZIPs created on Windows may omit the Unix file type.
+        if entry.external_attr & 0x10 or (
+            entry.create_system == 3
+            and stat.S_IFMT(entry.external_attr >> 16) not in (0, stat.S_IFREG)
+        ):
+            raise ValueError("who-fic.exe is not a regular file")
+        exe = package.read(entry)
+
+    # e_lfanew in the DOS header points to the PE signature and COFF header.
+    if len(exe) < 64 or exe[:2] != b"MZ":
+        raise ValueError("invalid DOS header")
+    offset = int.from_bytes(exe[60:64], "little")
+    if offset < 64 or offset + 24 > len(exe) or exe[offset : offset + 4] != b"PE\0\0":
+        raise ValueError("invalid PE header")
+    machine = int.from_bytes(exe[offset + 4 : offset + 6], "little")
+    if machine != MACHINES[target]:
+        raise ValueError(f"machine 0x{machine:04x} does not match {target}")
+    return digest.upper(), exe
+
+
+if __name__ == "__main__":
+    if len(sys.argv) not in (3, 4) or sys.argv[1] not in MACHINES:
+        sys.exit("usage: bin/verify-windows-archive TARGET ZIP [OUTPUT_EXE]")
+    try:
+        digest, exe = verify(sys.argv[1], Path(sys.argv[2]))
+        if len(sys.argv) == 4:
+            Path(sys.argv[3]).write_bytes(exe)
+    except (OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile) as error:
+        sys.exit(f"verify-windows-archive: {sys.argv[2]}: {error}")
+    print(digest)

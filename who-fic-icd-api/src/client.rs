@@ -390,7 +390,29 @@ impl IcdApiClient {
         linearization: &str,
         cluster: &Cluster,
     ) -> Result<CodeInfo, IcdApiError> {
-        let formatted = cluster.to_string();
+        // API-7: preflight the canonical string before formatting an arbitrary
+        // number of groups. Every code after the first has one separator.
+        let lengths = cluster
+            .stems()
+            .map(|s| s.as_str().len())
+            .chain(cluster.extensions().map(|e| e.as_str().len()));
+        let len = lengths
+            .enumerate()
+            .try_fold(0usize, |total, (i, len)| {
+                total
+                    .checked_add(usize::from(i != 0))?
+                    .checked_add(len)
+                    .filter(|&n| n <= MAX_REQUEST_URL_BYTES)
+            })
+            .ok_or(IcdApiError::RequestTooLarge {
+                limit: MAX_REQUEST_URL_BYTES,
+            })?;
+        let mut formatted = String::new();
+        formatted
+            .try_reserve_exact(len)
+            .map_err(|_| IcdApiError::RequestAllocation)?;
+        fmt::write(&mut formatted, format_args!("{cluster}"))
+            .map_err(|_| IcdApiError::RequestAllocation)?;
         self.code_info(release_id, linearization, &formatted).await
     }
 
@@ -448,16 +470,14 @@ impl IcdApiClient {
         segments: &[(&str, bool)],
         query: Option<&str>,
     ) -> Result<String, IcdApiError> {
-        if !is_valid_endpoint_url(&self.api_base_url) {
-            return Err(IcdApiError::InvalidBaseUrl);
-        }
-        let mut total = self
-            .api_base_url
-            .len()
-            .checked_add(fixed_prefix.len())
-            .ok_or(IcdApiError::RequestTooLarge {
-                limit: MAX_REQUEST_URL_BYTES,
-            })?;
+        let endpoint = parse_endpoint(&self.api_base_url)?;
+        let base = endpoint.as_str().trim_end_matches('/');
+        let mut total =
+            base.len()
+                .checked_add(fixed_prefix.len())
+                .ok_or(IcdApiError::RequestTooLarge {
+                    limit: MAX_REQUEST_URL_BYTES,
+                })?;
         for &(segment, validate) in segments {
             if validate && matches!(segment, "" | "." | "..") {
                 return Err(IcdApiError::InvalidPathSegment);
@@ -488,7 +508,7 @@ impl IcdApiClient {
         // RCA-LEN-4: bounded above by MAX_REQUEST_URL_BYTES via checked_add.
         url.try_reserve_exact(total)
             .map_err(|_| IcdApiError::RequestAllocation)?;
-        url.push_str(&self.api_base_url);
+        url.push_str(base);
         url.push_str(fixed_prefix);
         for &(segment, _) in segments {
             url.push('/');
@@ -620,22 +640,27 @@ impl OAuth {
     /// Fetches a fresh access token from the token endpoint. A redirect is a
     /// non-2xx status here, so it fails without being followed.
     async fn fetch_token(&self, http: &reqwest::Client) -> Result<TokenResponse, IcdApiError> {
-        if !is_valid_endpoint_url(&self.token_url) {
-            return Err(IcdApiError::Auth(
-                "token URL must be an HTTP or HTTPS URL without credentials, query or fragment"
-                    .into(),
-            ));
-        }
+        let endpoint = parse_endpoint(&self.token_url).map_err(|error| match error {
+            IcdApiError::RequestTooLarge { limit } => {
+                IcdApiError::Auth(format!("token URL exceeds {limit} bytes"))
+            }
+            _ => IcdApiError::Auth("invalid token URL".into()),
+        })?;
         let body = form_urlencode(&[
             ("grant_type", "client_credentials"),
             ("scope", "icdapi_access"),
             ("client_id", self.client_id.as_str()),
             ("client_secret", self.client_secret.as_str()),
         ])
-        .map_err(|_| IcdApiError::Auth("token request body exceeds size limit".into()))?;
+        .map_err(|error| match error {
+            IcdApiError::RequestAllocation => {
+                IcdApiError::Auth("cannot allocate token request body".into())
+            }
+            _ => IcdApiError::Auth("token request body exceeds size limit".into()),
+        })?;
 
         let response = http
-            .post(&self.token_url)
+            .post(endpoint)
             .header(
                 reqwest::header::CONTENT_TYPE,
                 "application/x-www-form-urlencoded",
@@ -863,49 +888,41 @@ fn trim_trailing_slash(mut s: String) -> String {
     s
 }
 
-/// Returns `true` when `url` is an `http://` or `https://` endpoint prefix
-/// with a non-empty host and no embedded credentials (`@` in authority),
-/// query (`?`), fragment (`#`), whitespace, or control characters.
-fn is_valid_endpoint_url(url: &str) -> bool {
-    if url.contains(['?', '#']) || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return false;
+/// API-7: bound the input before parsing, then count the URL as serialized
+/// by reqwest. In particular, non-ASCII path bytes expand to percent escapes.
+fn parse_endpoint(raw: &str) -> Result<reqwest::Url, IcdApiError> {
+    let too_large = || IcdApiError::RequestTooLarge {
+        limit: MAX_REQUEST_URL_BYTES,
+    };
+    if raw.len() > MAX_REQUEST_URL_BYTES {
+        return Err(too_large());
     }
-    let Some(rest) = url
+    // Reject forms the URL parser would silently repair, such as http:///host.
+    let authority = raw
         .strip_prefix("http://")
-        .or_else(|| url.strip_prefix("https://"))
-    else {
-        return false;
-    };
-    let authority = rest.split('/').next().unwrap_or("");
-    if authority.is_empty() || authority.contains('@') || authority.starts_with(':') {
-        return false;
+        .or_else(|| raw.strip_prefix("https://"))
+        .and_then(|rest| rest.split('/').next())
+        .ok_or(IcdApiError::InvalidBaseUrl)?;
+    if authority.is_empty()
+        || authority.contains('@')
+        || raw.contains(['?', '#', '\\'])
+        || raw.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(IcdApiError::InvalidBaseUrl);
     }
-    let host = if let Some(after_bracket) = authority.strip_prefix('[') {
-        after_bracket.split_once(']').map_or("", |(h, _)| h)
-    } else {
-        authority.split(':').next().unwrap_or("")
-    };
-    !host.is_empty()
+    let url = reqwest::Url::parse(raw).map_err(|_| IcdApiError::InvalidBaseUrl)?;
+    if url.as_str().len() > MAX_REQUEST_URL_BYTES {
+        return Err(too_large());
+    }
+    Ok(url)
 }
 
-/// Removes userinfo, query, and fragment components before printing a URL in
-/// `Debug` output so secrets embedded by mistake are never logged.
-fn sanitize_url_for_debug(url: &str) -> String {
-    let without_suffix = url.split(['?', '#']).next().unwrap_or("");
-    let Some((scheme, rest)) = without_suffix.split_once("://") else {
-        return without_suffix.to_owned();
-    };
-    let (authority, path) = match rest.split_once('/') {
-        Some((auth, p)) => (auth, Some(p)),
-        None => (rest, None),
-    };
-    let host = match authority.rsplit_once('@') {
-        Some((_, h)) => h,
-        None => authority,
-    };
-    match path {
-        Some(p) => format!("{scheme}://{host}/{p}"),
-        None => format!("{scheme}://{host}"),
+/// A malformed URL may contain credentials in unexpected positions.
+fn sanitize_url_for_debug(url: &str) -> &str {
+    if parse_endpoint(url).is_ok() {
+        url
+    } else {
+        "<redacted>"
     }
 }
 
@@ -1077,8 +1094,14 @@ mod tests {
 
     #[test]
     fn endpoint_url_validation_and_debug_sanitization() {
-        assert!(is_valid_endpoint_url("http://127.0.0.1:8080"));
-        assert!(is_valid_endpoint_url("https://id.who.int/prefix"));
+        for good in [
+            "http://127.0.0.1:8080",
+            "https://id.who.int/prefix",
+            "http://[::1]:8080",
+        ] {
+            assert!(parse_endpoint(good).is_ok());
+            assert_eq!(sanitize_url_for_debug(good), good);
+        }
         for bad in [
             "",
             "ftp://example.com",
@@ -1089,18 +1112,35 @@ mod tests {
             "http://localhost:8080/prefix?key=secret",
             "http://localhost:8080/#frag",
             "http://localhost:8080/bad path",
+            "http://localhost:65536",
+            "http:///user:secret@example.invalid",
+            "invalid?secret=1",
         ] {
-            assert!(!is_valid_endpoint_url(bad), "{bad}");
+            assert!(
+                matches!(parse_endpoint(bad), Err(IcdApiError::InvalidBaseUrl)),
+                "{bad}"
+            );
+            assert_eq!(sanitize_url_for_debug(bad), "<redacted>");
         }
-        assert_eq!(
-            sanitize_url_for_debug("https://user:pass@example.com/prefix?key=secret#frag"),
-            "https://example.com/prefix"
-        );
-        assert_eq!(
-            sanitize_url_for_debug("http://user:pass@127.0.0.1:8080"),
-            "http://127.0.0.1:8080"
-        );
-        assert_eq!(sanitize_url_for_debug("invalid?secret=1"), "invalid");
+    }
+
+    #[test]
+    fn endpoint_limit_counts_serialized_bytes() {
+        for (raw, encoded) in [("x", "x"), ("é", "%C3%A9")] {
+            let prefix = "https://example.invalid/";
+            let padding = "a".repeat(MAX_REQUEST_URL_BYTES - prefix.len() - encoded.len());
+            let at_limit = format!("{prefix}{padding}{raw}");
+            assert_eq!(
+                parse_endpoint(&at_limit).unwrap().as_str().len(),
+                MAX_REQUEST_URL_BYTES
+            );
+            assert!(matches!(
+                parse_endpoint(&format!("{at_limit}x")),
+                Err(IcdApiError::RequestTooLarge {
+                    limit: MAX_REQUEST_URL_BYTES
+                })
+            ));
+        }
     }
 
     #[test]

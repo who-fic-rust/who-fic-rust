@@ -354,7 +354,10 @@ Rules this workspace enforces:
 All members inherit the [checked arithmetic policy](../spec/rust-checked-arithmetic/index.md)
 through workspace lints. Clippy checks production paths and examples.
 Unit tests can use assertions, indexing and unwraps (RCA-EXC-5).
-The release profile checks overflow. CI also scans library sources for
+The release profile checks overflow. The CLI repeats `overflow-checks = true`
+in its own release profile for standalone `cargo install` builds. Cargo warns
+that it ignores the member profile in workspace builds.
+CI also scans library sources for
 wrapping, saturating and overflowing operations (RCA-ENF-5).
 The streaming example counts categories, residual categories and
 chapter/block rows as exact `u64` counts, starting at zero. A failed
@@ -386,7 +389,8 @@ over `--all-features` / `--no-default-features` / default features),
 `feature-powerset` (the three cargo-hack commands and isolated serde checks below), `coverage`
 (`bin/test-coverage --check`: at least 99% of lines, all features, without
 doctests; unreachable lines count as uncovered rather than being excluded),
-`fuzz` (`cargo check --manifest-path fuzz/Cargo.toml --locked`),
+`fuzz` (`cargo check --manifest-path fuzz/Cargo.toml --locked` and
+`bin/test-scheduled-fuzz`),
 `doc` (`cargo doc --workspace --all-features --no-deps` with
 `RUSTDOCFLAGS="-D warnings"`), `msrv` (`cargo +1.98 check --workspace
 --all-targets --all-features --locked`), `audit`
@@ -403,7 +407,11 @@ bin/test-serde-forwarding
 ```
 
 `.github/workflows/scheduled.yml` runs `audit` and `deny` every week, to find
-advisories published since the last push, and each fuzz target for two minutes.
+advisories published since the last push, and each fuzz target for two minutes. Pass the nightly compiler's host
+triple explicitly to cargo-fuzz so a prebuilt tool's target cannot select a
+different standard library. `bin/test-scheduled-fuzz` checks that the matrix
+covers every fuzz binary exactly once and runs the workflow command with
+stand-ins for nightly Rust and Cargo to verify the host, target and limits.
 `.github/workflows/release.yml` tests the tagged commit before it creates a
 release or attaches binaries. Every workflow declares its permissions and pins
 actions to commit hashes, with the version in a comment.

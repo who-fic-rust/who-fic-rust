@@ -21,8 +21,18 @@ if [ "${CI_TEST_ISOLATION_PROBE:-0}" = "1" ]; then
   exit 0
 fi
 
+case "$*" in
+  "") WITH_CARGO=1 ;;
+  --no-cargo) WITH_CARGO=0 ;;
+  *) echo "Usage: bin/test-ci-local [--no-cargo]" >&2; exit 2 ;;
+esac
+
 PASS=0
 FAIL=0
+finish() {
+  echo "Summary: $PASS passed, $FAIL failed"
+  exit "$((FAIL != 0))"
+}
 
 TMP_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-ci-local-test.XXXXXX")"
 cleanup() {
@@ -72,24 +82,39 @@ assert_not_contains() {
 
 echo "1. Testing bin/ci-changes classification and reverse-dependent closure..."
 
+# A classifier outside a workspace always takes the static fallback, even
+# on hosts where /usr/bin contains Cargo.
+mkdir -p "$TMP_ROOT/static/bin"
+STATIC="$TMP_ROOT/static/bin/ci-changes"
+cp "$SCRIPT_DIR/ci-changes" "$STATIC"
+classifier="$STATIC"
+if [ "$WITH_CARGO" = 1 ]; then classifier="$SCRIPT_DIR/ci-changes"; fi
+
+classify() {
+  # A failed classifier must not reuse results from the previous assertion.
+  rust='' crates='' fuzz='' docs='' scripts='' ci=''
+  scope="$(printf '%s\n' "$@" | "$classifier" --stdin --format=env)"
+  eval "$scope"
+}
+
 # Leaf crate: who-fic-icd-api
-eval "$(printf 'who-fic-icd-api/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify who-fic-icd-api/src/lib.rs
 assert_eq "$rust" "true" "icd-api sets rust=true"
 assert_eq "$crates" "-p who-fic -p who-fic-icd-api" "icd-api closure"
 assert_eq "$fuzz" "false" "icd-api fuzz=false"
 assert_eq "$docs" "false" "icd-api docs=false"
 
 # Leaf crate: who-fic
-eval "$(printf 'who-fic/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify who-fic/src/lib.rs
 assert_eq "$rust" "true" "who-fic sets rust=true"
 assert_eq "$crates" "-p who-fic" "who-fic leaf closure"
 
 # Shared logic: only who-fic depends on who-fic-core
-eval "$(printf 'who-fic-core/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify who-fic-core/src/lib.rs
 assert_eq "$crates" "-p who-fic -p who-fic-core" "core closure"
 
 # Mid crate: who-fic-icd -> who-fic, who-fic-icd, who-fic-icd-api
-eval "$(printf 'who-fic-icd/src/icd11.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify who-fic-icd/src/icd11.rs
 assert_eq "$rust" "true" "icd sets rust=true"
 assert_contains "$crates" "-p who-fic-icd" "icd closure includes self"
 assert_contains "$crates" "-p who-fic-icd-api" "icd closure includes who-fic-icd-api"
@@ -97,8 +122,8 @@ assert_contains "$crates" "-p who-fic" "icd closure includes who-fic"
 assert_not_contains "$crates" "who-fic-icf" "icd closure excludes who-fic-icf"
 assert_not_contains "$crates" "who-fic-claml" "icd closure excludes who-fic-claml"
 
-# Core crate: who-fic-linearization -> 6 crates (all except who-fic-claml)
-eval "$(printf 'who-fic-linearization/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+# Linearization reaches every crate except who-fic-claml.
+classify who-fic-linearization/src/lib.rs
 assert_eq "$rust" "true" "linearization sets rust=true"
 assert_contains "$crates" "-p who-fic-linearization" "linearization closure includes self"
 assert_contains "$crates" "-p who-fic-icd" "linearization closure includes who-fic-icd"
@@ -109,7 +134,7 @@ assert_contains "$crates" "-p who-fic" "linearization closure includes who-fic"
 assert_not_contains "$crates" "who-fic-claml" "linearization closure excludes who-fic-claml"
 
 # Core crate: who-fic-claml -> who-fic-claml, who-fic-icd, who-fic-icd-api, who-fic
-eval "$(printf 'who-fic-claml/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify who-fic-claml/src/lib.rs
 assert_eq "$rust" "true" "claml sets rust=true"
 assert_contains "$crates" "-p who-fic-claml" "claml closure includes self"
 assert_contains "$crates" "-p who-fic-icd" "claml closure includes who-fic-icd"
@@ -118,55 +143,62 @@ assert_contains "$crates" "-p who-fic" "claml closure includes who-fic"
 assert_not_contains "$crates" "who-fic-icf" "claml closure excludes who-fic-icf"
 
 # Fake data and the CLI that prints it
-eval "$(printf 'who-fic-fake/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify who-fic-fake/src/lib.rs
 assert_contains "$crates" "-p who-fic-fake" "fake closure includes self"
 assert_contains "$crates" "-p who-fic-cli" "fake closure includes who-fic-cli"
 assert_not_contains "$crates" "who-fic-icd" "fake closure excludes its dependencies"
-eval "$(printf 'who-fic-cli/src/lib.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify who-fic-cli/src/lib.rs
 assert_eq "$crates" "-p who-fic -p who-fic-cli" "cli closure"
 
 # Homebrew formula and cargo-dist config -> no Cargo work
-eval "$(printf 'Formula/who-fic.rb\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify Formula/who-fic.rb
 assert_eq "$rust" "false" "formula-only sets rust=false"
 assert_eq "$ci" "true" "formula-only sets ci=true"
-eval "$(printf 'dist-workspace.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify dist-workspace.toml
 assert_eq "$rust" "false" "dist-workspace.toml sets rust=false"
 assert_eq "$ci" "true" "dist-workspace.toml sets ci=true"
 
 # Docs-only -> rust=false
-eval "$(printf 'README.md\nspec/tests/optimizations/index.md\nwho-fic-icd/README.md\nllms.txt\ndocs/apt/dists/stable/InRelease\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify README.md spec/tests/optimizations/index.md who-fic-icd/README.md llms.txt docs/apt/dists/stable/InRelease
 assert_eq "$rust" "false" "docs-only sets rust=false"
 assert_eq "$crates" "" "docs-only sets empty crates"
 assert_eq "$docs" "true" "docs-only sets docs=true"
 assert_eq "$fuzz" "false" "docs-only sets fuzz=false"
 
+classify fuzz/README.md .github/ISSUE_TEMPLATE/help.md bin/README.md
+assert_eq "$docs/$fuzz/$scripts/$ci" "true/false/false/false" "nested Markdown stays docs-only"
+touch "$TMP_ROOT/static/dist-workspace.toml"
+pattern_scope="$(cd "$TMP_ROOT/static" && printf '*.toml\n' | "$classifier" --stdin)"
+eval "$pattern_scope"
+assert_eq "$rust/$ci" "true/false" "literal patterns cannot match files in the caller's directory"
+
 # Fuzz-only -> rust=false, fuzz=true
-eval "$(printf 'fuzz/fuzz_targets/icd10.rs\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify fuzz/fuzz_targets/icd10.rs
 assert_eq "$rust" "false" "fuzz-only sets rust=false"
 assert_eq "$fuzz" "true" "fuzz-only sets fuzz=true"
 
 # Workspace Cargo.toml -> crates=all
-eval "$(printf 'Cargo.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify Cargo.toml
 assert_eq "$rust" "true" "Cargo.toml sets rust=true"
 assert_eq "$crates" "all" "Cargo.toml sets crates=all"
 
 # Human format sanity
-human_out="$(printf 'README.md\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=human)"
+human_out="$(printf 'README.md\n' | "$classifier" --stdin --format=human)"
 assert_contains "$human_out" "rust: false" "human output reports rust: false"
 
 # fuzz/ is checked when a crate it builds changes, and only then
 for c in who-fic-icd who-fic-icf who-fic-ichi who-fic-claml who-fic-linearization; do
-  eval "$(printf '%s/src/lib.rs\n' "$c" | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+  classify "$c/src/lib.rs"
   assert_eq "$fuzz" "true" "$c sets fuzz=true"
 done
 for c in who-fic who-fic-core who-fic-fake who-fic-cli; do
-  eval "$(printf '%s/src/lib.rs\n' "$c" | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+  classify "$c/src/lib.rs"
   assert_eq "$fuzz" "false" "$c sets fuzz=false"
 done
-eval "$(printf 'Cargo.toml\n' | "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+classify Cargo.toml
 assert_eq "$fuzz" "true" "Cargo.toml sets fuzz=true"
 
-if command -v cargo >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+if [ "$WITH_CARGO" = 1 ] && command -v cargo >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
   metadata_json="$(cd "$ROOT" && cargo metadata --no-deps --offline --format-version=1)"
   parity_rows="$(printf '%s' "$metadata_json" | python3 -c '
 import json, sys
@@ -192,13 +224,14 @@ for seed in sorted(members):
     )
     print(f"{seed}|{expected}")
 ')"
+  classifier="$STATIC"
   OLD_IFS="$IFS"
   IFS='
 '
   for row in $parity_rows; do
     seed_crate="${row%%|*}"
     expected_crates="${row#*|}"
-    eval "$(printf '%s/src/lib.rs\n' "$seed_crate" | PATH="/usr/bin:/bin" "$SCRIPT_DIR/ci-changes" --stdin --format=env)"
+    classify "$seed_crate/src/lib.rs"
     assert_eq "$crates" "$expected_crates" "static fallback matches cargo metadata for $seed_crate"
   done
   IFS="$OLD_IFS"
@@ -206,7 +239,7 @@ fi
 
 echo "2. Testing bin/ci-local --list and CARGO_NEXTEST=0 fallback..."
 
-smoke_list="$("$SCRIPT_DIR/ci-local" --smoke --list)"
+smoke_list="$(CARGO_NEXTEST=1 "$SCRIPT_DIR/ci-local" --smoke --list)"
 assert_contains "$smoke_list" "cargo fmt --all -- --check" "smoke list includes cargo fmt"
 assert_contains "$smoke_list" "cargo clippy --workspace --all-targets -- -D warnings" "smoke list includes single-pass clippy"
 if command -v cargo-nextest >/dev/null 2>&1; then
@@ -223,7 +256,7 @@ assert_contains "$fast_list" "--no-default-features" "fast list includes --no-de
 assert_contains "$fast_list" "cargo doc --workspace --all-features --no-deps" "fast list includes cargo doc"
 
 full_list="$("$SCRIPT_DIR/ci-local" --full --list)"
-assert_contains "$full_list" "fuzz/Cargo.toml" "full list includes fuzz check"
+assert_contains "$full_list" "fuzz/Cargo.toml --locked" "full list includes locked fuzz check"
 assert_contains "$full_list" "cargo bench --workspace --all-features -- --test" "full list includes bench smoke test"
 
 echo "3. Testing docs-only zero-Cargo skip in isolated repo..."
@@ -255,13 +288,21 @@ git -C "$DOCS_REPO" config user.email "ci-test@example.invalid"
 git -C "$DOCS_REPO" config user.name "CI Test"
 # The user's global signing key may be locked or absent.
 git -C "$DOCS_REPO" config commit.gpgsign false
+mkdir -p "$DOCS_REPO/fuzz"
+touch "$DOCS_REPO/fuzz/Cargo.toml"
 printf '# Test\n' > "$DOCS_REPO/README.md"
-git -C "$DOCS_REPO" add README.md bin/ci-changes bin/ci-local
+git -C "$DOCS_REPO" add README.md fuzz/Cargo.toml bin/ci-changes bin/ci-local
 git -C "$DOCS_REPO" commit -q -m "initial"
 
 printf '\nUpdated doc line.\n' >> "$DOCS_REPO/README.md"
+touch "$DOCS_REPO/fuzz/README.md" "$DOCS_REPO/Résumé notes.md"
 docs_out="$(CI_SKIP_SELF_TEST=1 PATH="$FAKE_BIN:$PATH" "$DOCS_REPO/bin/ci-local" --changed)"
 assert_contains "$docs_out" "0 Cargo workspace invocations" "docs-only --changed skips Cargo"
+touch "$DOCS_REPO/fuzz/target.rs"
+fuzz_plan="$("$DOCS_REPO/bin/ci-local" --changed --list)"
+assert_contains "$fuzz_plan" "fuzz/Cargo.toml --locked" "changed fuzz sources require locked check"
+assert_not_contains "$fuzz_plan" "cargo clippy" "fuzz-only skips workspace clippy"
+rm -f "$DOCS_REPO/fuzz/target.rs"
 if command -v python3 >/dev/null 2>&1; then
   reject_docs() {
     if result="$(PATH="$FAKE_BIN:$PATH" "$DOCS_REPO/bin/ci-local" --changed "$@" 2>&1)"; then
@@ -270,6 +311,12 @@ if command -v python3 >/dev/null 2>&1; then
       assert_contains "$result" "FAILED (1): doc/link checks" "documentation failure propagates"
     fi
   }
+  mkdir -p "$DOCS_REPO/fuzz/target"
+  printf '[bad](missing)\n' > "$DOCS_REPO/fuzz/target/generated.md"
+  cp "$DOCS_REPO/fuzz/target/generated.md" "$DOCS_REPO/fuzz/README.md"
+  reject_docs
+  printf '# Fuzz\n' > "$DOCS_REPO/fuzz/README.md"
+  PATH="$FAKE_BIN:$PATH" "$DOCS_REPO/bin/ci-local" --changed >/dev/null
   printf '{broken\n' > "$DOCS_REPO/llms.json"
   reject_docs
   reject_docs --keep-going
@@ -278,6 +325,7 @@ if command -v python3 >/dev/null 2>&1; then
   printf '<html></html>\n' > "$DOCS_REPO/docs/index.html"
   reject_docs
   reject_docs --keep-going
+  rm -f "$DOCS_REPO/docs/index.html"
 fi
 
 if [ ! -e "$TMP_ROOT/cargo-invoked" ]; then
@@ -285,6 +333,20 @@ if [ ! -e "$TMP_ROOT/cargo-invoked" ]; then
 else
   fail "docs-only --changed invoked cargo ($(cat "$TMP_ROOT/cargo-invoked"))"
 fi
+
+# Failed status discovery must stop the check even with a valid diff.
+cat > "$FAKE_BIN/git" <<'EOF'
+#!/bin/sh
+case " $* " in
+  *" status "*) exit 17 ;;
+esac
+exec "$REAL_GIT" "$@"
+EOF
+chmod +x "$FAKE_BIN/git"
+status_rc=0
+REAL_GIT="$(command -v git)" PATH="$FAKE_BIN:$PATH" "$DOCS_REPO/bin/ci-local" --changed >/dev/null 2>&1 || status_rc="$?"
+assert_eq "$status_rc" "2" "failed git status propagates"
+rm -f "$FAKE_BIN/git"
 
 # A base ref that does not resolve must fail, not report "nothing changed".
 if CI_SKIP_SELF_TEST=1 PATH="$FAKE_BIN:$PATH" "$DOCS_REPO/bin/ci-local" --changed no-such-ref >/dev/null 2>&1; then
@@ -301,6 +363,15 @@ git -C "$DOCS_REPO" commit -q -m "add source"
 git -C "$DOCS_REPO" mv who-fic-icd/src/moved.rs docs/moved.txt
 rename_out="$("$DOCS_REPO/bin/ci-changes" --base HEAD --format=human)"
 assert_contains "$rename_out" "rust: true" "rename out of a crate sets rust=true"
+
+# An untracked example must fail the policy check before any compiler runs.
+mkdir -p "$DOCS_REPO/who-fic-icd/examples"
+printf 'fn main() { let _ = 1u8.wrapping_add(1); }\n' > "$DOCS_REPO/who-fic-icd/examples/new.rs"
+if policy_out="$(CI_SKIP_SELF_TEST=1 PATH="$FAKE_BIN:$PATH" "$DOCS_REPO/bin/ci-local" --smoke 2>&1)"; then
+  fail "untracked unchecked arithmetic passed"
+else
+  assert_contains "$policy_out" "Found forbidden unchecked arithmetic" "untracked example checked"
+fi
 
 echo "4. Testing multi-mirror .githooks/pre-push stamp deduplication..."
 
@@ -461,6 +532,17 @@ fi
 git -C "$REAL_REPO" reset -q HEAD llms.json
 rm -f "$REAL_REPO/llms.json"
 
+# Replacing untracked content also leaves porcelain status unchanged.
+printf '{}\n' > "$REAL_REPO/llms.json"
+git -C "$REAL_REPO" config status.showUntrackedFiles no
+check_untracked() {
+  printf 'refs/heads/main %s refs/heads/main %s\n' "$a36_base" "$a36_init" |
+    (cd "$REAL_REPO" && CI_PRE_PUSH_MODE=changed CI_SKIP_SELF_TEST=1 .githooks/pre-push origin m1 >/dev/null 2>&1)
+}
+if check_untracked; then pass; else fail "valid untracked JSON should pass"; fi
+printf '{\n' > "$REAL_REPO/llms.json"
+if check_untracked; then fail "untracked edits must invalidate the pass"; else pass; fi
+
 # Pushing a commit tip different from HEAD checks the pushed commit's tree.
 printf '{}\n' > "$REAL_REPO/llms.json"
 git -C "$REAL_REPO" add llms.json
@@ -543,7 +625,9 @@ set -eu
 tc="$tc"
 case "\${1:-}" in
   -V) echo "cargo \$tc.1 (rustup-test)" ;;
-  locate-project) printf '%s/Cargo.toml\n' "\$(pwd)" ;;
+  locate-project)
+    [ "\${FAIL_LOCATE:-0}" = 0 ] || exit 93
+    printf '%s/Cargo.toml\n' "\$(pwd)" ;;
   check|test)
     [ "\${RUSTC:-}" = "$MSRV_BIN/tc-\$tc/rustc" ] || { echo "wrong RUSTC: \${RUSTC:-}" >&2; exit 96; }
     case "\$PATH" in
@@ -569,6 +653,12 @@ assert_eq "$(cat "$MSRV_LOG")" "1.98:check
 1.99:check
 1.99:test" "MSRV script invokes verified 1.98 and 1.99 toolchains via rustup run"
 
+if FAIL_LOCATE=1 PATH="$MSRV_BIN:$PATH" "$MSRV_REPO/bin/make-ci-minimum-supported-rust-version" >/dev/null 2>&1; then
+  fail "MSRV script must not pass when workspace discovery fails"
+else
+  pass
+fi
+
 # Mutate 1.98 rustc to report a newer compiler and ensure the script rejects it.
 printf '#!/bin/sh\necho "rustc 1.100.1 (wrong)"\n' > "$MSRV_BIN/tc-1.98/rustc"
 if PATH="$MSRV_BIN:$PATH" "$MSRV_REPO/bin/make-ci-minimum-supported-rust-version" >/dev/null 2>&1; then
@@ -580,10 +670,12 @@ fi
 echo "7. Testing bin/check-crypto-inventory (A41)..."
 CRYPTO_TREE="$TMP_ROOT/crypto-tree.txt"
 CRYPTO_META="$TMP_ROOT/crypto-meta.json"
-if "$SCRIPT_DIR/check-crypto-inventory" >/dev/null 2>&1; then
-  pass
-else
-  fail "check-crypto-inventory should pass on current workspace"
+if [ "$WITH_CARGO" = 1 ]; then
+  if (cd "$ROOT" && "$SCRIPT_DIR/check-crypto-inventory" >/dev/null 2>&1); then
+    pass
+  else
+    fail "check-crypto-inventory should pass on current workspace"
+  fi
 fi
 cat > "$CRYPTO_TREE" <<'TREE'
 who-fic-icd-api v0.7.0
@@ -603,7 +695,36 @@ META
 crypto_err="$("$SCRIPT_DIR/check-crypto-inventory" --tree-file "$CRYPTO_TREE" --metadata-file "$CRYPTO_META" 2>&1 || true)"
 assert_contains "$crypto_err" "unlisted-tls-provider" "check-crypto-inventory rejects unlisted crypto crate"
 
-echo "8. Testing clean-room cargo wrapper override (A46)..."
+# Only the default suite launches the nested script-only run.
+if [ "$WITH_CARGO" = 0 ]; then finish; fi
+echo "8. Testing script and CI changes with a sentinel Cargo executable..."
+SCRIPT_REPO="$TMP_ROOT/script-repo"
+mkdir -p "$SCRIPT_REPO/bin" "$SCRIPT_REPO/.githooks" "$SCRIPT_REPO/fuzz"
+git -C "$SCRIPT_REPO" init -q -b main
+cp "$SCRIPT_DIR/ci-local" "$SCRIPT_DIR/ci-changes" "$SCRIPT_DIR/test-ci-local" \
+  "$SCRIPT_DIR/check-crypto-inventory" "$SCRIPT_DIR/make-ci-minimum-supported-rust-version" "$SCRIPT_REPO/bin/"
+cp "$ROOT/.githooks/pre-push" "$SCRIPT_REPO/.githooks/"
+touch "$SCRIPT_REPO/Cargo.toml" "$SCRIPT_REPO/fuzz/Cargo.toml"
+git -C "$SCRIPT_REPO" add Cargo.toml fuzz/Cargo.toml
+git -C "$SCRIPT_REPO" -c user.name=Test -c user.email=test@example.invalid commit -q -m initial
+touch "$SCRIPT_REPO/dist-workspace.toml"
+if CI_SKIP_SELF_TEST=0 PATH="$FAKE_BIN:$PATH" "$SCRIPT_REPO/bin/ci-local" --changed > "$TMP_ROOT/scripts.log" 2>&1; then
+  assert_contains "$(cat "$TMP_ROOT/scripts.log")" "passed, 0 failed" "script-only self-tests ran"
+else
+  cat "$TMP_ROOT/scripts.log" >&2
+  fail "script-only self-tests failed"
+fi
+if [ -e "$TMP_ROOT/cargo-invoked" ]; then
+  fail "$(cat "$TMP_ROOT/cargo-invoked")"
+else
+  pass
+fi
+
+echo "9. Testing clean-room cargo wrapper override (A46)..."
+# A host runner (e.g. kache) can fail independently of our recording wrapper.
+for runner in $(env | awk -F= '/^CARGO_TARGET_[A-Za-z0-9_]+_RUNNER=/ {print $1}'); do
+  unset "$runner"
+done
 WRAP_REPO="$TMP_ROOT/wrap-repo"
 WRAP_HOME="$TMP_ROOT/wrap-cargo-home"
 WRAP_LOG="$TMP_ROOT/wrap.log"
@@ -643,17 +764,19 @@ TOML
 : > "$WRAP_LOG"
 if printf '// touch\n' >> "$WRAP_REPO/src/lib.rs" &&
   env -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER -u CARGO_BUILD_RUSTC_WRAPPER -u CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER \
-    CARGO_HOME="$WRAP_HOME" CI_SKIP_SELF_TEST=1 CARGO_NEXTEST=0 "$WRAP_REPO/bin/ci-local" --changed >/dev/null 2>&1; then
+    CARGO_HOME="$WRAP_HOME" CI_KEEP_CACHE=0 CI_SKIP_SELF_TEST=1 CARGO_NEXTEST=0 "$WRAP_REPO/bin/ci-local" --changed >"$TMP_ROOT/wrapper-output" 2>&1; then
   pass
 else
+  cat "$TMP_ROOT/wrapper-output" >&2
   fail "clean-room ci-local should succeed with config.toml rustc-wrapper"
 fi
 assert_eq "$(wc -l < "$WRAP_LOG" | tr -d ' ')" "0" "clean-room ci-local bypasses config.toml rustc-wrapper"
 rm -rf "$WRAP_REPO/target"
 if env -u RUSTC_WRAPPER -u RUSTC_WORKSPACE_WRAPPER -u CARGO_BUILD_RUSTC_WRAPPER -u CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER \
-  CARGO_HOME="$WRAP_HOME" CI_KEEP_CACHE=1 CI_SKIP_SELF_TEST=1 CARGO_NEXTEST=0 "$WRAP_REPO/bin/ci-local" --changed >/dev/null 2>&1; then
+  CARGO_HOME="$WRAP_HOME" CI_KEEP_CACHE=1 CI_SKIP_SELF_TEST=1 CARGO_NEXTEST=0 "$WRAP_REPO/bin/ci-local" --changed >"$TMP_ROOT/wrapper-output" 2>&1; then
   pass
 else
+  cat "$TMP_ROOT/wrapper-output" >&2
   fail "CI_KEEP_CACHE=1 ci-local should succeed with config.toml rustc-wrapper"
 fi
 if [ "$(wc -l < "$WRAP_LOG" | tr -d ' ')" -gt 0 ]; then
@@ -662,5 +785,4 @@ else
   fail "CI_KEEP_CACHE=1 should allow config.toml rustc-wrapper"
 fi
 
-echo "Summary: $PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ]
+finish

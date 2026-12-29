@@ -178,6 +178,42 @@ fn malformed_line_reports_error_with_line_number() {
 }
 
 #[test]
+fn optional_booleans_distinguish_false_from_absence_and_recover_after_errors() {
+    let row = |location: &str, tabulation: &str| {
+        format!(
+            "f\tu\t1A00\t\tExample\tcategory\t1\tFalse\t{location}\t01\t\tTrue\t0\t{tabulation}"
+        )
+    };
+    let tsv = [
+        MMS_HEADER.to_owned(),
+        row("no", ""),
+        row("", "0"),
+        row("fAlSe", ""),
+        row("", "FALSE"),
+    ]
+    .join("\n");
+    let mut reader = LinearizationReader::from_str(&tsv);
+    for (line, field, found) in [(2, "PrimaryLocation", "no"), (3, "Primary tabulation", "0")] {
+        assert_eq!(
+            reader.next().unwrap().unwrap_err(),
+            LinearizationError::InvalidBoolean {
+                line,
+                field,
+                found: found.to_owned(),
+            }
+        );
+    }
+    for expected in [(Some(false), None), (None, Some(false))] {
+        let parsed = reader.next().unwrap().unwrap();
+        assert_eq!(
+            (parsed.primary_location(), parsed.primary_tabulation()),
+            expected
+        );
+    }
+    assert!(reader.next().is_none());
+}
+
+#[test]
 fn bom_is_stripped_from_header() {
     let mut tsv = String::from('\u{feff}');
     tsv.push_str(ICF_HEADER);

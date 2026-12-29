@@ -585,7 +585,7 @@ docs already promised, adding no new API surface.
 - [x] `who-fic` 0.6.0 — https://crates.io/crates/who-fic
 - [x] `who-fic-icd-api` 0.4.0 — https://crates.io/crates/who-fic-icd-api
 
-## Work in progress (handoff, 2026-12-15)
+## Historical handoff (2026-12-15)
 
 - Review found more classification titles in ICF and ICHI adapter tests
   and rustdoc that the December 10 P0 pass missed. Replaced those labels
@@ -636,8 +636,11 @@ docs already promised, adding no new API surface.
 - [x] Push tag `who-fic-cli-v0.1.0`, publish the website, publish
       `who-fic-claml` 0.4.1
 - [x] Release build job; formula installs prebuilt binaries
-- [ ] Run `brew install who-fic-rust/tap/who-fic` and `brew test who-fic` on
-      the maintainer's Mac (not yet run: needs the account that owns Homebrew)
+- [x] Run `brew install who-fic-rust/tap/who-fic` and `brew test who-fic` on
+      the maintainer's Mac. On December 29 Homebrew poured the released
+      arm64 0.5.0 bottle from tap commit `d6f0c12` and the formula test
+      passed. The test account owned an isolated prefix (Tier 3).
+      The separate `/opt/homebrew` installation remains at 0.3.0.
 - [x] Windows binaries in the release workflow; `bin/winget-manifests`
 - [x] Build the Windows binaries of `who-fic-cli-v0.1.0`, then submit
       `who-fic-rust.who-fic` 0.1.0 to `microsoft/winget-pkgs`
@@ -804,7 +807,10 @@ The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
       permissions and submit the existing three-file branch once.
       Follow the validation results and verify `winget install --id
       who-fic-rust.who-fic --exact --version 0.5.0` on Windows after
-      acceptance. The local release host was macOS.
+      acceptance. The local release host was macOS. On December 29 the
+      regenerated manifests matched all three files at `389cebd`. The
+      GitHub API showed write access to the fork and read access to
+      upstream. Only the 0.1.0 and 0.4.0 submissions were open.
 - [x] Debian and Ubuntu APT packaging scripts (`bin/build-deb`,
       `bin/build-apt-repo`, `bin/verify-apt-repo`, `bin/update-apt`,
       `bin/assemble-apt-pages`, `bin/test-deb`), workflow updates
@@ -828,16 +834,87 @@ The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
       `who-fic-cli-installer.sh`, and `who-fic-cli-installer.ps1`) to
       [who-fic-cli-v0.5.0](https://github.com/who-fic-rust/who-fic-rust/releases/tag/who-fic-cli-v0.5.0).
 
-### Other December 26 findings to reassess after the release
+### December 28 regression review
 
-Use the [audit's regression checks](docs/audits/2026-12-26.md#minimal-fix-plan-and-red-first-checks)
-to confirm each remaining finding against the updated dependencies.
+- [x] `437f6f0` addressed the remaining [December 26 findings](docs/audits/2026-12-26.md#minimal-fix-plan-and-red-first-checks).
+      P1 covered compiler selection, hook reuse, ClaML, OAuth and TLS
+      (A35–A37, A39, A41). P2 covered score precision, CLI validation,
+      docs, tests, wrappers, URLs and allocation (A42–A48).
+- [x] Reject nested declarations, duplicate doctypes and invalid XML
+      attribute names. Check malformed endpoints and serialized prefix
+      lengths before authentication, and bound typed cluster formatting.
+- [x] Fail the MSRV check on workspace discovery errors, exercise untracked
+      edits in the pre-push tests and isolate the wrapper fixture.
+- [x] Keep `bin/ci-local --changed` free of Cargo calls for Markdown,
+      script and CI changes. Check fuzz sources with their lockfile.
+      Include untracked Rust examples in the arithmetic check and prevent
+      Git's `status.showUntrackedFiles=no` from hiding edits from the hook.
+- [x] Verify the current APT implementation on both arm64 and amd64 with
+      `DOCKER=podman bin/test-deb`. Each clean Debian install ran
+      `who-fic --version`, `check` and `fake`. The earlier `apt-package`
+      branch stays parked.
+- [x] Verify staged cargo-dist files offline and check every existing
+      release artifact before uploading missing files. With a conflicting
+      manifest, the mock store recorded 13 uploads before the fix and
+      zero after it. Require Homebrew checksums to name the archive.
+- [x] Support manual release runs for older tags without packaging scripts.
+      Validate both Linux pairs before uploading and build missing Debian
+      packages from the verified platform archives. In a local checkout
+      of `who-fic-cli-v0.5.0`, both amd64 and arm64 rebuilds matched the
+      published packages byte-for-byte.
+- [x] Preserve the original Cargo version and build environment when
+      reproducing an existing dist manifest. Verified all 16 staged
+      cargo-dist files and both rebuilt packages against GitHub's
+      0.5.0 asset sizes and SHA-256 digests.
+- [x] Exercise the new package preparation path with `who-fic-cli` 0.6.0.
+      Clean Debian arm64 and amd64 containers installed it from temporary
+      signed repositories and ran `--version`, `check` and `fake`.
+- [x] Select nightly's host triple explicitly after the [scheduled run](https://github.com/who-fic-rust/who-fic-rust/actions/runs/52314947817)
+      tried to build the six fuzz targets for musl. All six completed
+      10,000 local iterations each.
+- [ ] Confirm the next hosted scheduled run executes all six fuzz targets.
 
-- [ ] P1 — A35–A37, A39 and A41 cover compiler selection, pre-push cache
-      reuse, ClaML syntax, OAuth request assertions and TLS policy checks.
-- [ ] P2 — A42–A48 cover score precision, CLI argument validation, traversal
-      documentation, coverage claims, compiler wrappers, library URL handling
-      and request allocation.
+### December 29 release checks
+
+- [x] Check the release tag against the CLI package version from offline
+      Cargo metadata. Reproduce and reject a tag matching only the Debian
+      metadata version. Verify the 0.5.0 and 0.6.0 source trees separately.
+- [x] Reject a Windows ZIP with the wrong CPU or a different executable
+      before uploading its checksum. Validate existing ZIPs for both targets
+      even if the fresh build differs. Exercise both paths with a local
+      release store.
+- [x] Reject zero-byte executables even with matching archive checksums.
+      Build all four 0.6.0 Homebrew bottles locally with umasks 022 and
+      077 and compare the bytes. Rehearse the macOS arm64 upgrade from
+      0.5.0 using a temporary tap with local download URLs. Homebrew poured
+      the bottle and `brew test who-fic` passed. Compare the installed
+      binary with the build and run all four extracted executables on
+      macOS and Debian. The published formula still selects 0.5.0.
+- [x] Reject a cached amd64 container when the Debian test requests
+      arm64. Verify architecture in both containers and match the package
+      and command versions to the manifest. Both amd64 and arm64 passed
+      clean APT installs of 0.6.0 with `DOCKER=podman bin/test-deb`.
+- [x] Verify installer platform choices, archive-specific SHA-256 values
+      and default release URLs offline. Reproduce swapped Unix checksums
+      and an ARM64 installer selecting x64. Check that either mismatch
+      stops the publisher before it contacts GitHub.
+- [x] Check the Windows ZIPs, root executables and PE machine types in
+      both the winget and cargo-dist generators. Confirm the published
+      0.5.0 archives regenerate the three winget manifests and all 16
+      cargo-dist files byte-for-byte.
+- [x] Run all six parser targets locally on nightly's host triple with
+      the scheduled job's two-minute budget per target. All completed
+      without a failure across 29,176,952 iterations on Apple silicon.
+- [x] Reproduce the missing musl target on GNU Linux x86-64 with the
+      scheduled job's musl build of cargo-fuzz 0.13.2 and Rust nightly
+      2026-12-28. Selecting nightly's GNU host target passed 10,000
+      iterations per parser across all six targets. The hosted run
+      remains open.
+- [x] Check the scheduled fuzz matrix against the binaries in Cargo
+      metadata on every push to main and pull request. Exercise the
+      workflow command offline. Verify that the check rejects the
+      original command, a hard-coded host, a duplicate target and a
+      reduced run budget.
 
 ## Audit follow-ups (2026-12-10)
 
@@ -951,9 +1028,13 @@ verification and `loom` (no shared mutable state beyond one `Mutex`).
 ## Backlog / future subcrates (not scheduled)
 
 - [ ] Semantic cluster validation for ICD-11 postcoordination (needs WHO data).
-      The release-specific client exercise is complete. Offline validation still needs release-matched rules.
+      The examples now accept a caller-selected MMS release. Offline
+      validation still needs release-matched rules.
 - [ ] Split `who-fic-icd` into `who-fic-icd-10` / `who-fic-icd-11` if the
-      revisions grow enough to justify it
+      revisions grow enough to justify it. Reviewed December 28 and deferred.
+      `cargo tree -e normal` shows no default dependencies, and each loader
+      feature pulls in only its own parser. The CLI, fake generator and API
+      client all use both revisions.
 
 ### Code follow-ups surfaced by the Phase 16 audit (not scheduled)
 
@@ -977,6 +1058,10 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       language-selecting ICD-10 index constructor. Specify the missing-title
       policy and test split rubrics, a French-only class, an absent language
       and the existing English default.
+- [x] Add [`inspect_compact`](who-fic-icd/examples/inspect_compact.rs)
+      to count compact candidates and direct category links offline.
+      Synthetic cases include a forward reference, an unrelated morphology
+      class, duplicate links, a cycle and a missing category.
 - [ ] Check a supported, caller-supplied ICD-10 export for compact subcategories.
       Record the edition and outcome. If present, specify and test ancestry-based
       conversion using synthetic classes, including an unrelated morphology
@@ -985,6 +1070,10 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       cluster and a named MMS release. Verify encoded separators, decoded axes
       and an API rejection with wiremock. Record which release data an offline
       validator would need before proposing one.
+- [x] Allow an explicit MMS release in both ICD-API examples. Verify
+      lookup by bare code, single stem with extensions and multi-stem
+      cluster. Follow numeric Foundation IDs only, including residual
+      references, and stop after one level of parents.
 - [x] Round 3 polish & verification: enable `docs.rs` `doc_cfg` metadata across
       `who-fic`/`who-fic-icd`/`who-fic-icf`/`who-fic-ichi`, implement
       `AsRef<str>` across code types plus `Classification::try_from`/`AsRef<str>`,
@@ -1010,13 +1099,23 @@ Unscheduled, in recommended order. [Research and rationale](spec/lessons/ferrohe
       `Icd11Chapter`, `IcfCode::ancestors()`, `Section`/`Axis` `Ord` +
       `Axis::as_str`/`AsRef<str>` + `IchiParseError::axis()`, and
       `IcdApiError::status()`.
-- [x] Resolved remaining 2026-12-26 audit P1 (`A35–A37`, `A39`, `A41`) and P2
-      (`A42–A48`) findings with spec updates and regression tests.
 
 ## Handoff from Claude (2026-12-28)
 
-Codex was editing this repository at handoff; its uncommitted changes were left as they were.
-
-- [ ] Release a new `who-fic-cli` so `cargo install` gets the release-profile fix (`9b46f5e`).
-- [ ] Look into the failed "Scheduled checks" run `52314947817` (`503ad04`).
-- [ ] Decide on the unmerged local branch `apt-package` (`b29c2f2`): keep or delete.
+- [x] Prepare `who-fic-cli` 0.6.0 for the release-profile fix (`9b46f5e`)
+      and the public `CliError` additions since 0.5.0. Verify the packaged
+      manifest and run a locked local install with `--version`, `check` and `fake`.
+- [x] On December 29, `cargo publish --locked --dry-run -p who-fic-cli`
+      passed in a temporary copy after `who-fic-fake` 0.4.0 reached the
+      two-day minimum age. Confirmed the archive's registry lockfile,
+      sources, licenses and release profile. All 28 tests and doctests
+      passed from the unpacked crate. An offline locked install compiled
+      with overflow checks and passed version, validation and fake-data checks.
+- [ ] Publish `who-fic-cli` 0.6.0 and distribute the binaries following
+      [the release process](AGENTS/release.md). Repeat the locked dry run
+      on the clean release commit before publishing.
+- [x] Investigate scheduled run `52314947817` (`503ad04`). The [December 28
+      review](#december-28-regression-review) records the host-target fix
+      and the pending hosted check.
+- [x] Keep `apt-package` parked. Its unique commit `b29c2f2` predates
+      the verified APT implementation on `main`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Check and test the repo on Rust N-2 (the MSRV) and N-1.
 #
-# The MSRV is read from the first `rust-version` in the repo's Cargo.toml files.
+# The MSRV is read from `rust-version` in the root Cargo.toml.
 # N-1 is the next minor up. For each toolchain this runs, on every Cargo
 # workspace in the repo, `rustup run <toolchain> cargo check --all-targets` and
 # `cargo test`, after verifying the resolved `rustc -V`, `cargo -V`, and `RUSTC`.
@@ -11,10 +11,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT}"
 
-
-msrv="$(grep -rhm1 --include=Cargo.toml --exclude-dir=target --exclude-dir=node_modules -E '^rust-version *= *"1\.[0-9]+' . | head -1 | sed -E 's/.*"(1\.[0-9]+).*/\1/')"
+msrv="$(sed -nE 's/^rust-version *= *"(1\.[0-9]+)(\.[0-9]+)?".*/\1/p' Cargo.toml)"
 if [[ ! "${msrv}" =~ ^1\.([0-9]+)$ ]]; then
-  echo "could not find a rust-version in any Cargo.toml (got '${msrv}')" >&2
+  echo "could not find a rust-version in the root Cargo.toml (got '${msrv}')" >&2
   exit 2
 fi
 n1="1.$(( BASH_REMATCH[1] + 1 ))"
@@ -33,8 +32,16 @@ roots=()
 while IFS= read -r manifest; do
   root="$(dirname "${manifest}")"
   [[ "${root}" == *-fuzz || "${root}" == */fuzz ]] && continue   # libFuzzer targets need nightly
-  [[ "$(cd "${root}" && "${locate_cmd[@]}")" == "$(cd "${root}" && pwd)/Cargo.toml" ]] && roots+=("${root}")
+  workspace="$(cd "${root}" && "${locate_cmd[@]}")"
+  if [[ "$workspace" -ef "$manifest" ]]; then
+    roots+=("${root}")
+  fi
 done < <(find . \( -name target -o -name node_modules -o -name .git \) -prune -o -name Cargo.toml -print | sort)
+
+if [[ ${#roots[@]} -eq 0 ]]; then
+  echo "no Cargo workspace found" >&2
+  exit 2
+fi
 
 failed=0
 for toolchain in "${msrv}" "${n1}"; do

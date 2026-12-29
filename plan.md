@@ -8,8 +8,10 @@ International Classifications (FIC) as strongly-typed, well-tested crates.
 Publishable Rust crates that let health-informatics developers parse,
 validate, format, and navigate WHO-FIC classification codes:
 
-- `who-fic` — umbrella crate: shared traits, shared error types, and
-  feature-gated re-exports of the subcrates.
+- `who-fic` — umbrella crate with feature-gated re-exports.
+- `who-fic-core` — shared classification and error types.
+- `who-fic-fake` — seeded fake codes and invented titles.
+- `who-fic-cli` — the `who-fic check` and `who-fic fake` commands.
 - `who-fic-icd` — International Classification of Diseases (ICD-10 and ICD-11).
 - `who-fic-icf` — International Classification of Functioning, Disability and
   Health (ICF).
@@ -25,13 +27,12 @@ validate, format, and navigate WHO-FIC classification codes:
   Local deployments can run without OAuth2.
 
 Further subcrates are created as needed using the parent crate's name as a
-prefix; see "Future subcrates" below. Status: all phases through Phase 20
-shipped; the crate changes of Phase 21 are not yet released.
-All ten crates have releases on crates.io. Staged version numbers live in
+prefix. All ten crates have releases on crates.io. The Phase 21 and
+December 27 crate releases are complete. Subsequent fixes are listed
+under [Unreleased](CHANGELOG.md#unreleased). Version numbers live in
 the root `Cargo.toml` for the lockstep group and each independent
-crate's manifest. See [tasks.md](tasks.md) for publication status. Full detail on every phase in tasks.md; the
-summary below covers each phase's *what and why*, tasks.md covers *what's
-checked off*.
+crate's manifest. See [tasks.md](tasks.md) for publication status and
+the checklist for each phase.
 
 ## Background
 
@@ -62,7 +63,7 @@ can be parsed, validated, displayed, and situated in a hierarchy — lives in
    users can bring their own licensed data. We do not vendor WHO content.
 3. **Standard Rust conventions.** `FromStr`/`Display`/`TryFrom` for codes,
    `std::error::Error` for errors, `#[non_exhaustive]` where WHO may extend,
-   optional `serde` behind a feature flag on every crate.
+   optional `serde` on classification and parser crates.
 4. **Minimal dependency footprint.** Core crates aim for zero required
    dependencies; `serde` is optional. Heavier concerns (HTTP clients for the
    WHO ICD-API, file-format loaders) go into future subcrates so the core
@@ -109,12 +110,8 @@ who-fic-fake ──▶ who-fic-icd, who-fic-icf, who-fic-ichi
 who-fic-cli  ──▶ who-fic-fake, who-fic-icd, who-fic-icf, who-fic-ichi
 ```
 
-With one exception — `who-fic-icd-api`'s direct dependency on
-`who-fic-icd` above — the subcrates are independent of each other and of
-`who-fic` (no cycles;
-shared traits are defined in `who-fic` and *implemented* there for the
-subcrates' types via the re-export layer, or the subcrates stay trait-free
-and `who-fic` provides blanket integration — see `specs/who-fic.md`).
+The classification crates stay independent of each other. Shared error
+conversions live in `who-fic-core`, which the umbrella re-exports.
 `who-fic-linearization` and `who-fic-claml` are themselves independent,
 general-purpose format parsers with no WHO-FIC-specific knowledge; each
 classification crate's optional feature adapts their generic output into
@@ -298,6 +295,16 @@ Tasks: [tasks.md](tasks.md), Phase 21. Published on
 2026-12-23 as 0.7.0 / 0.5.0 / 0.2.0. The benchmark-driven
 optimizations followed in 0.7.1 / 0.5.1.
 
+### Phase 22 — API examples, regression review and distribution
+
+The December 27 release separated hosted credentials from local deployments,
+fixed release asset checks and tested serde forwarding in isolation. Debian
+packages, signed APT metadata and cargo-dist installers followed. The
+[December 26 audit](docs/audits/2026-12-26.md) also led to checks on compiler
+selection, import syntax, HTTP request limits and TLS configuration.
+[Phase 22 tasks](tasks.md#phase-22--api-examples-and-regression-review-2026-12-27)
+track the remaining winget submission.
+
 ## Audit and FerroTERM follow-ups
 
 The local deployment builder, language-selecting ICD-10 index,
@@ -314,7 +321,9 @@ Pull requests check public API compatibility against the base commit.
 The [nightly fuzz suite](fuzz/README.md) covers all six offline parsers
 and the four `*Index` adapters.
 
-Compact ICD-10 spellings need confirmation in a supported export.
+The [compact ICD-10 inspection example](who-fic-icd/examples/inspect_compact.rs)
+counts candidate spellings in a caller-supplied export. Confirmation from
+a supported edition is still needed.
 Offline cluster validation needs a release-matched source for axis rules.
 [FerroTERM assessment](spec/lessons/ferrohealth/index.md) · [Backlog](tasks.md#ferroterm-follow-ups)
 

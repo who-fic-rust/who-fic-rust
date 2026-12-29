@@ -1,14 +1,21 @@
 # WHO-FIC parser fuzzing
 
-This unpublished workspace requires nightly Rust and `cargo-fuzz`. Run
-these commands from the repository root for a bounded smoke test.
+This unpublished workspace requires nightly Rust and `cargo-fuzz`. A
+prebuilt `cargo-fuzz` can default to musl on a GNU Linux host. Select
+nightly's host explicitly. Run these commands from the repository root
+for a bounded smoke test.
 
 ```sh
-cargo +nightly fuzz build
+host="$(rustc +nightly --print host-tuple)"
+cargo +nightly fuzz build --target "$host"
 for target in icd10 icd11 icf ichi claml linearization; do
-    cargo +nightly fuzz run "$target" -- -runs=10000 -max_len=4096 || exit 1
+    cargo +nightly fuzz run --target "$host" "$target" -- -runs=10000 -max_len=4096 || exit 1
 done
 ```
+
+To check the weekly workflow without installing nightly, run
+`bin/test-scheduled-fuzz`. It uses Ruby, Bash and offline Cargo metadata
+to check the matrix and the arguments for every parser.
 
 The four code targets verify `FromStr`, `TryFrom<&str>`, `AsRef<str>`,
 canonical `Display` round-trips, case-folding, and structural invariants

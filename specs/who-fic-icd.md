@@ -257,6 +257,26 @@ The TSV index also provides `from_rows_checked(rows, report)` and its
 module re-exports `IndexIssue`. A valid extension code is reported as
 `ExtensionCode`, not `InvalidCode`. See [the shared import policy](architecture.md#data-loading-index-conventions).
 
+### Inspecting compact ICD-10 identifiers
+
+The `inspect_compact` example requires `claml`. It reads one trusted ClaML
+document from stdin and reports aggregate counts alongside a caller-supplied
+edition label. Count each `kind="category"` class with a dotted subdivision
+accepted by `Icd10Code`, and each candidate with a valid three-character
+category followed immediately by one or two ASCII alphanumerics. For the
+latter, separately count classes with a direct `SuperClass` reference equal
+to the raw three-character prefix that resolves to a category in the same
+document. Compare raw identifiers exactly and count each class at most once
+per figure, regardless of redundant links. Do not infer ancestry, normalize
+codes, print classification content or change import behavior.
+
+All three counts are exact `u64` class counts from zero through `u64::MAX`
+(RCA-DECL-1). A failed increment stops the report with the count named.
+No rounding or fallback applies. Require a nonblank edition and a complete
+document before producing output. Suppress input text in diagnostics,
+including parser errors that contain tag names. Report the byte offset
+for XML errors.
+
 ## `serde`
 
 Optional feature. The code types (`Icd10Code`, `Icd11Code`,

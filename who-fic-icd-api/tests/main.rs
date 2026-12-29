@@ -95,6 +95,37 @@ const SECRET: &str = "WHO_ICD_API_CLIENT_SECRET";
 const BASE: &str = "WHO_ICD_API_BASE_URL";
 
 #[test]
+fn example_arguments_use_defaults_only_for_omitted_values() {
+    let parse = |args: &[&str]| {
+        example_config::arguments(args.iter().map(std::ffi::OsString::from), "1A00")
+    };
+    assert_eq!(parse(&[]).unwrap(), ("1A00".into(), "2024-01".into()));
+    assert_eq!(parse(&["8B20"]).unwrap(), ("8B20".into(), "2024-01".into()));
+    assert_eq!(
+        parse(&["quoted query", "latest"]).unwrap(),
+        ("quoted query".into(), "latest".into())
+    );
+    for args in [
+        &[""][..],
+        &["code", " "],
+        &["code", "."],
+        &["code", ".."],
+        &["code", "2025-01", "extra"],
+    ] {
+        assert!(parse(args).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn example_arguments_reject_non_unicode() {
+    use std::os::unix::ffi::OsStringExt;
+    let invalid = std::ffi::OsString::from_vec(vec![0xff]);
+    assert!(example_config::arguments([invalid.clone()].into_iter(), "1A00").is_err());
+    assert!(example_config::arguments(["1A00".into(), invalid].into_iter(), "1A00").is_err());
+}
+
+#[test]
 fn example_config_rejects_mixed_or_incomplete_modes() {
     let id = (ID, "synthetic-id");
     let secret = (SECRET, "synthetic-secret");
@@ -1365,6 +1396,22 @@ async fn invalid_base_and_token_urls_are_rejected_and_sanitized_in_debug() {
         assert!(matches!(err, IcdApiError::InvalidBaseUrl), "{err:?}");
     }
 
+    for bad_base in [
+        "http://localhost:99999",
+        "http://[invalid]",
+        "http:///user:secret@example.invalid",
+        "http://example.invalid:bad",
+    ] {
+        let builder = IcdApiClient::builder("id", "secret")
+            .token_url(format!("{}/connect/token", server.uri()))
+            .api_base_url(bad_base);
+        assert!(!format!("{builder:?}").contains("user:secret"));
+        assert!(matches!(
+            builder.build().entity("1").await,
+            Err(IcdApiError::InvalidBaseUrl)
+        ));
+    }
+
     for bad_base in ["http://user:secret@127.0.0.1:8080", "ftp://example.com"] {
         let builder = IcdApiClient::local(bad_base);
         assert!(!format!("{builder:?}").contains("user:secret"));
@@ -1435,6 +1482,34 @@ async fn request_url_and_token_body_enforce_encoded_byte_limits() {
         client.entity_search(&expanded_query).await,
         Err(IcdApiError::RequestTooLarge { limit: URL_LIMIT })
     ));
+
+    // A Unicode prefix expands when the HTTP client serializes the URL.
+    let base = format!("{}/{}", server.uri(), "é".repeat(1500));
+    assert!(base.len() < URL_LIMIT);
+    let hosted = IcdApiClient::builder("id", "secret")
+        .token_url(format!("{}/connect/token", server.uri()))
+        .api_base_url(base)
+        .build();
+    assert!(matches!(
+        hosted.entity("1").await,
+        Err(IcdApiError::RequestTooLarge { limit: URL_LIMIT })
+    ));
+
+    let cluster = format!("8B20{}", "&XK8G".repeat(2000)).parse().unwrap();
+    assert!(matches!(
+        client.code_info_cluster("latest", "mms", &cluster).await,
+        Err(IcdApiError::RequestTooLarge { limit: URL_LIMIT })
+    ));
+
+    let hosted = IcdApiClient::builder("id", "secret")
+        .token_url(format!("{}/{}", server.uri(), "a".repeat(URL_LIMIT)))
+        .api_base_url(server.uri())
+        .build();
+    assert!(matches!(
+        hosted.entity("1").await,
+        Err(IcdApiError::Auth(message)) if message == "token URL exceeds 8192 bytes"
+    ));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
 
     // Oversized credentials fail with Auth before sending any token request.
     let huge_secret = "s".repeat(16 * 1024);

@@ -80,18 +80,18 @@ collect_files() {
     base)
       case "$BASE_REF" in
         *..*)
-          git -C "$ROOT" diff --name-only --no-renames "$BASE_REF" --
+          git -C "$ROOT" -c core.quotePath=false diff --name-only --no-renames "$BASE_REF" --
           ;;
         *)
-          git -C "$ROOT" diff --name-only --no-renames "$BASE_REF" -- &&
-          git -C "$ROOT" ls-files --others --exclude-standard
+          git -C "$ROOT" -c core.quotePath=false diff --name-only --no-renames "$BASE_REF" -- &&
+          git -C "$ROOT" -c core.quotePath=false ls-files --others --exclude-standard
           ;;
       esac
       ;;
     working)
-      git -C "$ROOT" diff --name-only --no-renames &&
-      git -C "$ROOT" diff --cached --name-only --no-renames &&
-      git -C "$ROOT" ls-files --others --exclude-standard
+      git -C "$ROOT" -c core.quotePath=false diff --name-only --no-renames &&
+      git -C "$ROOT" -c core.quotePath=false diff --cached --name-only --no-renames &&
+      git -C "$ROOT" -c core.quotePath=false ls-files --others --exclude-standard
       ;;
   esac
 }
@@ -119,12 +119,13 @@ add_touched_crate() {
   esac
 }
 
-OLD_IFS="$IFS"
-IFS='
-'
-for path in $FILES; do
+# Read literal paths without expanding globs against the caller's directory.
+while IFS= read -r path; do
   [ -n "$path" ] || continue
   case "$path" in
+    *.md|LICENSE*|docs/*|spec/*|specs/*|AGENTS/*|skills/*|llms.txt|llms.json|.claude/*|.vibe/*)
+      docs=true
+      ;;
     fuzz|fuzz/*)
       fuzz=true
       ;;
@@ -137,9 +138,6 @@ for path in $FILES; do
     Cargo.toml|Cargo.lock|clippy.toml|rust-toolchain.toml|.config/nextest.toml|.cargo|.cargo/*)
       rust=true
       all_crates=true
-      ;;
-    *.md|LICENSE|LICENSE-*|LICENSE.*|LICENSES/*|docs/*|spec/*|specs/*|AGENTS/*|skills/*|llms.txt|llms.json|.claude/*|.vibe/*)
-      docs=true
       ;;
     who-fic-icd-api/LICENSE*|who-fic-icd/LICENSE*|who-fic-icf/LICENSE*|who-fic-ichi/LICENSE*|who-fic-claml/LICENSE*|who-fic-linearization/LICENSE*|who-fic/LICENSE*|who-fic-core/LICENSE*|who-fic-fake/LICENSE*|who-fic-cli/LICENSE*)
       docs=true
@@ -182,8 +180,9 @@ for path in $FILES; do
       all_crates=true
       ;;
   esac
-done
-IFS="$OLD_IFS"
+done <<EOF
+$FILES
+EOF
 
 # fuzz/ builds the parser crates by path, so a change to one can break it.
 if [ "$all_crates" = "true" ]; then

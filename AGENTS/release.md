@@ -159,8 +159,18 @@ brew update && brew upgrade who-fic && brew test who-fic   # must say "Pouring"
 
 To build an existing tag again:
 `gh workflow run release.yml -f tag=who-fic-cli-v<VERSION>`. It adds the
-missing archive/checksum pairs and verifies existing ones. A listing error,
-upload conflict, partial pair or mismatched checksum stops that target.
+missing archive/checksum pairs and verifies existing ones. Dispatch from
+the branch containing the current packaging tools. Before creating a release,
+the workflow checks the tag against the `who-fic-cli` package version from
+offline Cargo metadata. It builds the tagged source. On manual runs it takes
+the Debian scripts, Windows ZIP verifier, cargo-dist scripts and dist
+configuration from the workflow revision, so an older tag can lack them.
+Each Windows runner verifies the ZIP checksum and executable architecture
+before uploading anything. For a new ZIP it also compares the executable
+byte-for-byte with the one it ran. A verified existing ZIP can differ from
+a fresh build.
+A listing error, upload conflict, partial pair or mismatched checksum stops
+that target.
 Inspect any incomplete pair before retrying. The formula and winget manifests
 pin published checksums. To replace an archive, release a new version.
 
@@ -185,10 +195,15 @@ git add docs/apt && git commit -m "Sign APT repository metadata for who-fic <VER
 git push origin main
 ```
 
-When backfilling `.deb` assets onto an older tag that predates `.deb` builds in
-`release.yml`, run `bin/update-apt --debs-only <VERSION>`, upload the `.sha256`
-files first and then the `.deb` files (never `--clobber`), then run
-`bin/update-apt <VERSION>` interactively to verify reuse and sign `docs/apt/`:
+For an older tag, dispatch the workflow as above. The workflow and
+`bin/update-apt` use `bin/prepare-deb` to package the executable from
+the verified Linux archive and to check any existing package against
+those bytes. Both pairs for a Linux target must pass before any upload
+for that target.
+
+To backfill just the Debian packages locally when both pairs are absent,
+upload the checksums before the packages. Then run `bin/update-apt`
+interactively to verify reuse and sign `docs/apt/`.
 
 ```sh
 bin/update-apt --debs-only <VERSION>
@@ -212,6 +227,17 @@ bin/update-dist <VERSION>
 bin/publish-dist <VERSION> target/dist/<VERSION>
 ```
 
+Both commands run `bin/verify-dist` before replacing files or publishing.
+Run `bin/verify-dist <VERSION> target/dist/<VERSION>` separately to
+check the staged directory offline. It lists the six archives on success.
+It compares each installer's default URL and platform choices with the
+release and checks each shell checksum against its named archive.
+For an existing manifest, regeneration retains the original Cargo version
+and build environment and requires the remaining bytes to match.
+The publisher checks each existing cargo-dist asset on GitHub
+against the local copy before the first upload. A mismatch or incomplete
+pair requires inspection before retrying.
+
 Check that `dist generate --check` passes whenever editing
 `dist-workspace.toml`.
 
@@ -222,6 +248,10 @@ After the "Release binaries" workflow has attached the Windows archives:
 ```sh
 bin/winget-manifests <VERSION>   # prints the directory it wrote
 ```
+
+The generator downloads both ZIPs and their checksums. It shares
+`bin/verify-windows-archive` with `bin/update-dist` to check the digest,
+the root executable and its machine type before writing manifests.
 
 Open a pull request that adds that directory, and nothing else, to
 `microsoft/winget-pkgs` under the same `manifests/w/...` path. On Windows, check

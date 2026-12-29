@@ -48,6 +48,21 @@ before building a client or making a request. Errors must omit the values.
 Test both modes with synthetic inputs and verify a local deployment receives
 only an unauthenticated GET. These rules apply only to the examples.
 
+The examples accept `lookup_code [CODE [RELEASE]]` and
+`search_and_traverse [QUERY [RELEASE]]`. Omitted arguments default to
+`1A00` or `cholera` and MMS release `2024-01`. Reject blank, non-Unicode
+or surplus arguments and the release segments `.` and `..` before any
+request. Pass the chosen release to both bare-code and cluster lookups
+and to MMS search. Print the requested release alongside the result.
+The server determines which release names exist.
+
+For one-level Foundation traversal, select the first search hit with a
+numeric ID. Extract the final ASCII decimal path segment after dropping
+query, fragment, trailing slashes and an optional residual suffix
+(`/other` or `/unspecified`). Preserve leading zeros. Apply the same rule
+to each parent reference, skipping unusable IDs. Only the MMS search
+uses the release ID. Never follow a returned URI directly.
+
 ### Hosted authentication
 
 - Token endpoint: `POST https://icdaccessmanagement.who.int/connect/token`
@@ -216,7 +231,10 @@ Both `IcdApiClient` and `IcdApiClientBuilder` implement custom
 
 **Base URL validation.** `api_base_url` and `token_url` must use `http://` or
 `https://` with a non-empty host and no embedded credentials (`@` in
-authority), query (`?`), or fragment (`#`). Invalid `api_base_url` fails with
+authority), query (`?`), fragment (`#`), backslashes, whitespace or controls.
+Parse the endpoint with the HTTP client's URL parser before dispatch, including
+host and port validation. Omit malformed endpoints from debug output.
+Invalid `api_base_url` fails with
 `IcdApiError::InvalidBaseUrl` before any token or API request is sent; invalid
 `token_url` fails with `IcdApiError::Auth` before sending a token request.
 
@@ -256,7 +274,12 @@ encoded byte lengths are computed with checked arithmetic before reserving the
 output buffer (`String::try_reserve_exact`). Exceeding the URL limit fails
 with `RequestTooLarge { limit }` (and reservation failure with
 `RequestAllocation`) before any token or API request is sent; exceeding the
-token body limit fails with `Auth`.
+token body limit or failing to reserve that buffer returns `Auth` with a distinct reason. The same 8 KiB limit applies to endpoint
+strings after removing trailing slashes and to the serialized URL including
+any percent-encoding of a deployment prefix. An oversized token URL fails
+with `Auth`. Check a typed cluster's canonical byte length against the URL
+limit before allocating its formatted string. These are exact `usize` byte
+counts with no rounding, truncation or fallback (RCA-DECL-1, RCA-LEN-4).
 
 ### Token management
 
