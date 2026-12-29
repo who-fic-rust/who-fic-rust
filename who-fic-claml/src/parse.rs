@@ -3,7 +3,7 @@
 //! deserialization. Not part of the public API.
 
 use quick_xml::XmlVersion;
-use quick_xml::events::{BytesRef, BytesStart, Event};
+use quick_xml::events::{BytesDecl, BytesRef, BytesStart, Event};
 use quick_xml::reader::Reader;
 use std::io;
 use std::sync::Arc;
@@ -33,13 +33,14 @@ pub(crate) fn parse_document(xml: &str) -> Result<ClamlDocument, ClamlError> {
             Event::Empty(_) if doc.is_none() => {
                 doc = Some(ClamlDocument::default());
             }
-            Event::Decl(_) if doc.is_none() => {
+            Event::Decl(decl) if doc.is_none() => {
                 if position != 0 {
                     return Err(xml_invalid_data(
                         "XML declaration is allowed only at the start of the document",
                         position,
                     ));
                 }
+                validate_declaration(&decl, position)?;
             }
             Event::DocType(_) if doc.is_none() => {
                 if saw_doctype {
@@ -128,15 +129,50 @@ fn validate_pi(text: &str, position: u64) -> Result<(), ClamlError> {
     Ok(())
 }
 
-/// Checks the element name, missing whitespace between attributes and literal `<` inside
-/// attribute values before draining and normalizing every attribute.
-fn validate_element(element: &BytesStart<'_>, position: u64) -> Result<(), ClamlError> {
-    if !is_xml_name(element.name().as_ref()) {
-        return Err(xml_invalid_data("invalid element name", position));
+/// Enforce XML 1.0 §2.8 on the original quoted values. Declaration fields
+/// cannot contain references, and their order matters.
+fn validate_declaration(decl: &BytesDecl<'_>, position: u64) -> Result<(), ClamlError> {
+    // The reader includes the "xml" target. Use the complete attribute
+    // iterator because the individual BytesDecl accessors skip extra fields.
+    let fields = BytesStart::from_content(decl.as_ref(), "xml".len());
+    validate_attribute_syntax(fields.attributes_raw(), position)?;
+    let mut previous = None;
+    for result in fields.attributes() {
+        let field = result.map_err(|source| ClamlError::xml(source.into(), position))?;
+        let key = field.key.into_inner();
+        let value = field.value.as_ref();
+        let valid = match (previous, key) {
+            (None, "version") => value.strip_prefix("1.").is_some_and(|minor| {
+                !minor.is_empty() && minor.bytes().all(|b| b.is_ascii_digit())
+            }),
+            (Some("version"), "encoding") => {
+                let mut bytes = value.bytes();
+                bytes.next().is_some_and(|b| b.is_ascii_alphabetic())
+                    && bytes.all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+            }
+            (Some("version" | "encoding"), "standalone") => matches!(value, "yes" | "no"),
+            _ => false,
+        };
+        if !valid {
+            return Err(xml_invalid_data("invalid XML declaration field", position));
+        }
+        previous = Some(key);
     }
+    if previous.is_none() {
+        return Err(xml_invalid_data(
+            "missing XML declaration version",
+            position,
+        ));
+    }
+    Ok(())
+}
+
+/// Check whitespace between fields and literal `<` inside quoted values
+/// in both XML declarations and element tags.
+fn validate_attribute_syntax(raw: &str, position: u64) -> Result<(), ClamlError> {
     let mut quote: Option<u8> = None;
     let mut need_ws = false;
-    for byte in element.attributes_raw().bytes() {
+    for byte in raw.bytes() {
         if let Some(q) = quote {
             if byte == q {
                 quote = None;
@@ -161,6 +197,14 @@ fn validate_element(element: &BytesStart<'_>, position: u64) -> Result<(), Claml
         }
     }
 
+    Ok(())
+}
+
+fn validate_element(element: &BytesStart<'_>, position: u64) -> Result<(), ClamlError> {
+    if !is_xml_name(element.name().as_ref()) {
+        return Err(xml_invalid_data("invalid element name", position));
+    }
+    validate_attribute_syntax(element.attributes_raw(), position)?;
     for result in element.attributes() {
         let attribute = result.map_err(|source| ClamlError::xml(source.into(), position))?;
         if !is_xml_name(attribute.key.as_ref()) {
@@ -678,6 +722,58 @@ mod tests {
             parse("<?xml version=\"1.0\"?><!-- c --><ClaML/>").unwrap(),
             ClamlDocument::default()
         );
+    }
+
+    #[test]
+    fn xml_declaration_allows_optional_fields_in_order() {
+        for declaration in [
+            "<?xml version='1.0'?>",
+            "\u{feff}<?xml version=\"1.0\" encoding='UTF-8' standalone=\"yes\"?>",
+            "<?xml\tversion = '1.12'\r\nencoding = 'A.b_c-9' ?>",
+            "<?xml version='1.0' standalone='no'?>",
+            "<?xml version='1.1' encoding='ISO-8859-1'?>",
+            "<?xml-stylesheet type='text/xsl'?>",
+        ] {
+            let xml = format!("{declaration}<ClaML version='2.0'><Title>É</Title></ClaML>");
+            let doc = parse(&xml).unwrap();
+            assert_eq!(doc.title(), Some("É"));
+            assert_eq!(ClamlDocument::from_reader(xml.as_bytes()).unwrap(), doc);
+        }
+    }
+
+    #[test]
+    fn malformed_xml_declarations_are_xml_errors() {
+        for fields in [
+            "",
+            " ",
+            " encoding='UTF-8'",
+            " encoding='UTF-8' version='1.0'",
+            " Version='1.0'",
+            " version=1.0",
+            " version='1.'",
+            " version='2.0'",
+            " version='1.٠'",
+            " version='1.0 '",
+            " version='1.&#48;'",
+            " version='1.0' version='1.0'",
+            " version='1.0' extra='yes'",
+            " version='1.0'encoding='UTF-8'",
+            " version='1.0' encoding=''",
+            " version='1.0' encoding='8bit'",
+            " version='1.0' encoding='é'",
+            " version='1.0' encoding='utf 8'",
+            " version='1.0' encoding='UTF-8' encoding='UTF-8'",
+            " version='1.0' standalone='true'",
+            " version='1.0' standalone='YES'",
+            " version='1.0' standalone='yes' standalone='no'",
+            " version='1.0' standalone='yes' encoding='UTF-8'",
+            " version='1.0' standalone",
+        ] {
+            let xml = format!("<?xml{fields}?><ClaML/>");
+            for result in [parse(&xml), ClamlDocument::from_reader(xml.as_bytes())] {
+                assert!(matches!(result, Err(ClamlError::Xml { .. })), "{xml}");
+            }
+        }
     }
 
     #[test]

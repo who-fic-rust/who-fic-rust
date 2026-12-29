@@ -24,6 +24,10 @@ and attributes. Titles and labels keep well-formed unknown entity names
 such as `&custom;` verbatim. The parser does not load external entity
 definitions.
 
+If the file includes an XML declaration, the parser checks its version,
+encoding name and standalone setting. Supply UTF-8 input even when an
+export has been converted from a different encoding.
+
 ## Install
 
 ```toml

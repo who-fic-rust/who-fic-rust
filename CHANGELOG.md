@@ -19,6 +19,7 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 
 ### Fixed
 
+- `who-fic-claml` checks XML declaration fields and rejects missing versions, malformed values, duplicate fields and incorrect ordering.
 - `who-fic-claml` rejects forbidden XML 1.0 characters, malformed text references and literal `]]>` in character data, including in skipped elements.
 - Linux and macOS release jobs, Debian package preparation and Homebrew generation reject archives with the wrong executable format or CPU. The cargo-dist publisher checks all six archived executables before contacting GitHub.
 - Binary releases check the tag against Cargo's CLI package version. Windows jobs verify the ZIP architecture before upload and compare each new archive's executable with the tested build.

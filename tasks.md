@@ -876,6 +876,14 @@ The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
 
 ### December 29 ClaML parser review
 
+- [x] Validate the XML declaration independently of the ClaML version.
+      Reject missing or malformed versions, invalid encoding names, bad
+      standalone values, duplicates and out-of-order fields. Both reader
+      entry points accept valid optional fields and a leading UTF-8 byte
+      order mark. Compared 492 synthetic declarations with Expat through
+      `inspect_compact`. All decisions matched and rejected inputs emitted
+      no counts. The ClaML fuzz target completed another 200,000 runs with
+      valid and malformed declarations in its seed corpus.
 - [x] Reject forbidden XML 1.0 characters, invalid text references and
       literal `]]>` in character data. Check attributes and skipped content
       as well as titles and labels. Both reader entry points report the same

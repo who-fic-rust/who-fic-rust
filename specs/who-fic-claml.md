@@ -32,6 +32,18 @@ declaration within the root, including in skipped or flattened content. Processi
 anywhere in the document must have a valid XML 1.0 `PITarget` (`Name` other than
 ASCII case-insensitive `xml`, followed by end-of-instruction or XML whitespace).
 
+An optional leading UTF-8 byte order mark precedes the first token.
+Check the [XML declaration](https://www.w3.org/TR/xml/#sec-prolog-dtd)
+separately from the root's ClaML version. Require `version` first with
+the literal value `1.` followed by one or more ASCII digits. Allow
+optional `encoding` and then optional `standalone` (`yes` or `no`).
+An [encoding name](https://www.w3.org/TR/xml/#charencoding) starts with
+an ASCII letter and continues with ASCII letters, digits, periods,
+underscores or hyphens. Require quoted values and XML whitespace between
+fields. Reject duplicates, unknown fields and references in values as
+`ClamlError::Xml`. These fields describe the source. Both entry points
+continue to consume UTF-8 and apply XML 1.0 rules without transcoding.
+
 Enforce the [XML 1.0 character range](https://www.w3.org/TR/xml/#charsets)
 on literal input throughout the document and on decoded character references,
 including normalized attributes. Reject malformed [references](https://www.w3.org/TR/xml/#sec-references)
