@@ -166,7 +166,7 @@ runtime is linked statically, so no redistributable is needed.
   Leave existing output intact if an archive or checksum fails validation.
   The published manifests live in `microsoft/winget-pkgs`.
 - `bin/verify-windows-archive <TARGET> <ZIP> [OUTPUT_EXE]` checks the
-  ZIP offline for release uploads, winget and `bin/update-dist`. Require a single
+  ZIP offline for release uploads, winget, Chocolatey, Scoop and `bin/update-dist`. Require a single
   SHA-256 record in `<ZIP>.sha256` naming the archive, allowing the Windows
   binary marker `*`. Reject unsafe archive paths (absolute paths, drives,
   `..` traversal) and non-regular/non-directory Unix member types. Check the bytes and require one regular `who-fic.exe`
@@ -174,6 +174,112 @@ runtime is linked statically, so no redistributable is needed.
   without executing the binary. Require AMD64 for `x86_64-pc-windows-msvc`
   or ARM64 for `aarch64-pc-windows-msvc`. On success write the executable
   bytes if requested and print the uppercase SHA-256 digest of the ZIP.
+
+## Chocolatey
+
+```powershell
+choco install who-fic
+```
+
+The Windows Chocolatey package is `who-fic` (not in the Chocolatey Community
+Repository yet). It installs the prebuilt `who-fic.exe` (`x64` or `arm64`,
+selected from the 64-bit OS `PROCESSOR_ARCHITECTURE`) from the GitHub release
+into the package's `tools` directory with `Install-ChocolateyZipPackage`,
+checked by SHA-256, and lets Chocolatey manage the `who-fic` shim and
+uninstallation automatically. 32-bit Windows is rejected with an explicit
+error. The `.nupkg` contains metadata and `tools/chocolateyinstall.ps1` only
+— no binaries or WHO content are embedded.
+
+- `bin/choco-package <VERSION> [OUTPUT_DIRECTORY]` downloads both Windows
+  archives and their `.sha256` checksums from `who-fic-cli-v<VERSION>`, checks
+  both with `bin/verify-windows-archive`, writes `who-fic.nuspec` and
+  `tools/chocolateyinstall.ps1` (default `target/choco/<VERSION>`), and runs
+  `bin/verify-choco` before replacing `<OUTPUT_DIRECTORY>`. `<VERSION>` must
+  be NuGet v2 / Chocolatey compatible (`X.Y.Z` or `X.Y.Z-prerelease` without
+  dots in the prerelease label). Validation failures leave existing output
+  intact.
+- `bin/verify-choco [--expect-x64 <SHA>] [--expect-arm64 <SHA>] <VERSION> <PACKAGE_DIR> [NUPKG]`
+  runs offline before `bin/choco-package` replaces its output and before
+  `bin/publish-choco` contacts GitHub or Chocolatey. Check `<PACKAGE_DIR>`
+  contains only `who-fic.nuspec` and `tools/chocolateyinstall.ps1` (plus
+  optional in-place `who-fic.<VERSION>.nupkg` and `.sha256`), parse
+  `who-fic.nuspec` rejecting DOCTYPE/entity declarations, check `<id>`,
+  `<version>`, required CCR metadata URLs (`who-fic-cli-v<VERSION>` license
+  and release notes), space-separated `<tags>` (including `who-fic` and
+  excluding `chocolatey`), and `<files>`. Check `tools/chocolateyinstall.ps1`
+  sets `$ErrorActionPreference = 'Stop'`, maps `ARM64` and `AMD64` to the
+  matching release ZIP URLs and distinct 64-hex SHA-256 digests (matching
+  `--expect-x64`/`--expect-arm64` when supplied), rejects unsupported
+  architectures with `throw`, and invokes `Install-ChocolateyZipPackage` with
+  `checksumType64 = 'sha256'`. When `[NUPKG]` is supplied, verify archive path
+  and member safety, reject embedded binaries (`.exe`, `.dll`, `.zip`,
+  `.msi`), require valid OPC `[Content_Types].xml` and `_rels/.rels`, verify
+  packed `who-fic.nuspec` `<metadata>` matches the source `.nuspec`, and
+  verify `tools/chocolateyinstall.ps1` matches the staged script byte-for-byte.
+- `bin/publish-choco [--github-only | --choco-only] [--skip-missing-key] <VERSION> <PACKAGE_DIR> <NUPKG>`
+  verifies `<PACKAGE_DIR>` and `<NUPKG>` offline with `bin/verify-choco`
+  before any network call. Unless `--choco-only` is set, it checks
+  `who-fic.<VERSION>.nupkg` and `who-fic.<VERSION>.nupkg.sha256` on the GitHub
+  release `who-fic-cli-v<VERSION>` without overwriting: an incomplete pair
+  fails; an existing pair is downloaded, checksum-checked, verified with
+  `bin/verify-choco`, and reused as the package pushed to Chocolatey; when
+  both are absent, `.nupkg.sha256` is uploaded before `.nupkg`. Unless
+  `--github-only` is set, it pushes the verified `.nupkg` to
+  `CHOCOLATEY_SOURCE` (default `https://push.chocolatey.org/`) using
+  `CHOCOLATEY_API_KEY`. For the default community feed, it queries
+  `https://community.chocolatey.org/api/v2/Packages(Id='who-fic',Version='<VERSION>')`
+  first, skipping the push on HTTP 200, pushing on HTTP 404, and failing on
+  any other status. If `CHOCOLATEY_API_KEY` is unset, `--skip-missing-key`
+  skips the push cleanly; otherwise the command fails.
+
+## Scoop
+
+```powershell
+scoop bucket add who-fic-rust https://github.com/who-fic-rust/who-fic-rust
+scoop install who-fic-rust/who-fic
+```
+
+This repository acts directly as a Scoop bucket via `bucket/who-fic.json`
+(parallel to `Formula/who-fic.rb` for Homebrew). Users can also install
+directly from the release manifest URL without adding a bucket:
+
+```powershell
+scoop install https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic.json
+```
+
+The manifest supports 64-bit Windows (`64bit` for `x86_64-pc-windows-msvc` and
+`arm64` for `aarch64-pc-windows-msvc`), installs `who-fic.exe` from the GitHub
+release checked by SHA-256, and includes `checkver` and `autoupdate`
+(`$url.sha256`) rules for `who-fic-cli-v*` tags.
+
+- `bin/update-scoop <VERSION> [OUTPUT_FILE]` downloads both Windows archives
+  and their `.sha256` checksums from `who-fic-cli-v<VERSION>`, checks both
+  with `bin/verify-windows-archive`, writes the Scoop manifest (default
+  `bucket/who-fic.json`), and validates it with `bin/verify-scoop` before
+  replacing `<OUTPUT_FILE>`. Validation failures leave existing output intact.
+- `bin/verify-scoop [--expect-version <VERSION>] [--expect-x64 <SHA>] [--expect-arm64 <SHA>] <MANIFEST>`
+  runs offline before `bin/update-scoop` replaces its output, during
+  `bin/ci-local` doc checks for `bucket/who-fic.json`, and before
+  `bin/publish-scoop` contacts GitHub. Parse `<MANIFEST>` as UTF-8 JSON without
+  a BOM and reject duplicate keys or unexpected top-level fields. Check
+  `version`, `homepage`, `license` (`MIT|Apache-2.0|BSD-3-Clause|GPL-2.0-only|GPL-3.0-only|OGL-UK-3.0|CC-BY-SA-4.0`
+  and `who-fic-cli-v<VERSION>/LICENSE.md`), `architecture.64bit` and
+  `architecture.arm64` release ZIP URLs and distinct 64-lowercase-hex SHA-256
+  digests (matching `--expect-x64`/`--expect-arm64` when supplied), `bin`
+  (`who-fic.exe`), `checkver`, and `autoupdate` (`$url.sha256`). Print the
+  lowercase SHA-256 of `<MANIFEST>` on success.
+- `bin/publish-scoop [--github-only | --bucket-only] [--skip-missing-bucket] <VERSION> <MANIFEST>`
+  verifies `<MANIFEST>` offline with `bin/verify-scoop --expect-version <VERSION>`
+  before any network call. Unless `--bucket-only` is set, it checks
+  `who-fic.json` and `who-fic.json.sha256` on the GitHub release
+  `who-fic-cli-v<VERSION>` without overwriting: an incomplete pair fails; an
+  existing pair is downloaded, checksum-checked, and compared byte-for-byte
+  against `<MANIFEST>` (failing on any difference); when both are absent,
+  `who-fic.json.sha256` is uploaded before `who-fic.json`. Unless
+  `--github-only` is set, when `SCOOP_BUCKET_REPO` and `SCOOP_BUCKET_TOKEN`
+  are set, it updates `bucket/who-fic.json` in that bucket repository (skipping
+  if already identical); if either variable is unset, `--skip-missing-bucket`
+  skips the bucket push cleanly and otherwise the command fails.
 
 ## Shell and PowerShell installers (`cargo-dist`)
 
@@ -204,7 +310,7 @@ powershell -ExecutionPolicy Bypass -c "irm https://github.com/who-fic-rust/who-f
 target Unix archive before installing. `sha256.sum` and the per-archive
 `.sha256` files cover all six archives. `cargo-dist 0.33.1`'s generated
 `who-fic-cli-installer.ps1` does not verify checksums; Windows users who want
-SHA-256 verification should use `winget` or check the `.zip` against its
+SHA-256 verification should use `winget`, `choco`, `scoop`, or check the `.zip` against its
 `.sha256`. The published `dist-manifest.json` also enables
 `cargo binstall who-fic-cli` to install prebuilt binaries without compiling.
 
@@ -254,8 +360,18 @@ release. On `x86_64-unknown-linux-musl` (`amd64`) and
 `who-fic_<VERSION>_<ARCH>.deb` and its `.deb.sha256`. After `build` succeeds,
 the `dist` job runs `bin/update-dist` and `bin/publish-dist` to attach the
 `cargo-dist` archives, checksums, `sha256.sum`, `dist-manifest.json`, and
-shell/PowerShell installer scripts. It runs on the tag, or by hand for an
-existing tag. The formula, APT metadata, `cargo-dist` installers, and winget
+shell/PowerShell installer scripts, and the `choco` job on `windows-latest`
+runs `bin/choco-package`, `choco pack`, `bin/verify-choco`, a real
+`choco install` / `who-fic` / `choco uninstall` test, and `bin/publish-choco`
+(`--skip-missing-key`) to attach `who-fic.<VERSION>.nupkg` + `.nupkg.sha256`
+and push to the Chocolatey Community Repository when `CHOCOLATEY_API_KEY` is
+configured, and the `scoop` job on `windows-latest` runs `bin/update-scoop`,
+`bin/verify-scoop`, a PowerShell download/SHA-256/extract/run test driven by
+the manifest, and `bin/publish-scoop` (`--skip-missing-bucket`) to attach
+`who-fic.json` + `who-fic.json.sha256` to the GitHub release and optionally
+update an external `SCOOP_BUCKET_REPO`. It runs on the tag, or by hand for an
+existing tag. The formula, APT metadata, `cargo-dist` installers, Chocolatey
+package, Scoop manifest, and winget
 manifests pin the checksums, so it never replaces an archive that is already
 attached. Before creating a release, match the tag to the version of
 `who-fic-cli` reported by offline Cargo metadata. Ignore version fields

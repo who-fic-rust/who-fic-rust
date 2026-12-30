@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Verify a Scoop app manifest (who-fic.json) offline."""
+
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+
+
+REPO = "who-fic-rust/who-fic-rust"
+LICENSE_ID = "MIT|Apache-2.0|BSD-3-Clause|GPL-2.0-only|GPL-3.0-only|OGL-UK-3.0|CC-BY-SA-4.0"
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$")
+LOWER_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+ANY_SHA256_RE = re.compile(r"^[0-9A-Fa-f]{64}$")
+ALLOWED_KEYS = {
+    "version",
+    "description",
+    "homepage",
+    "license",
+    "architecture",
+    "bin",
+    "checkver",
+    "autoupdate",
+}
+
+
+def reject_duplicate_keys(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"duplicate JSON key {key!r}")
+        obj[key] = value
+    return obj
+
+
+def verify(
+    manifest_path: Path,
+    expect_version: str | None,
+    expect_x64: str | None,
+    expect_arm64: str | None,
+) -> str:
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        raise ValueError(f"{manifest_path} is not a regular file")
+    raw = manifest_path.read_bytes()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("manifest is not valid UTF-8") from exc
+    if text.startswith("\ufeff"):
+        raise ValueError("manifest must not start with a UTF-8 BOM")
+    try:
+        data = json.loads(text, object_pairs_hook=reject_duplicate_keys)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid JSON: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError("manifest root must be a JSON object")
+
+    missing = sorted(ALLOWED_KEYS - set(data))
+    unexpected = sorted(set(data) - ALLOWED_KEYS)
+    if missing:
+        raise ValueError(f"missing required keys: {missing!r}")
+    if unexpected:
+        raise ValueError(f"unexpected top-level keys: {unexpected!r}")
+
+    version = data["version"]
+    if not isinstance(version, str) or not VERSION_RE.match(version):
+        raise ValueError(f"invalid version {version!r}")
+    if expect_version is not None and version != expect_version:
+        raise ValueError(f"version {version!r} does not match expected {expect_version!r}")
+
+    if not isinstance(data["description"], str) or not data["description"].strip():
+        raise ValueError("description must be a non-empty string")
+    if data["homepage"] != f"https://github.com/{REPO}":
+        raise ValueError(f"unexpected homepage {data['homepage']!r}")
+
+    tag = f"who-fic-cli-v{version}"
+    expected_license = {
+        "identifier": LICENSE_ID,
+        "url": f"https://github.com/{REPO}/blob/{tag}/LICENSE.md",
+    }
+    if data["license"] != expected_license:
+        raise ValueError(f"license expected {expected_license!r}, got {data['license']!r}")
+
+    arch = data["architecture"]
+    if not isinstance(arch, dict) or set(arch) != {"64bit", "arm64"}:
+        raise ValueError("architecture must define exactly '64bit' and 'arm64'")
+
+    base = f"https://github.com/{REPO}/releases/download/{tag}"
+
+    def check_arch(key: str, target: str, expected_sha: str | None) -> str:
+        entry = arch[key]
+        if not isinstance(entry, dict) or set(entry) != {"url", "hash"}:
+            raise ValueError(f"architecture.{key} must contain exactly 'url' and 'hash'")
+        expected_url = f"{base}/who-fic-{version}-{target}.zip"
+        if entry["url"] != expected_url:
+            raise ValueError(f"architecture.{key}.url expected {expected_url!r}, got {entry['url']!r}")
+        sha = entry["hash"]
+        if not isinstance(sha, str) or not LOWER_SHA256_RE.match(sha):
+            raise ValueError(f"architecture.{key}.hash must be 64 lowercase hex characters")
+        if expected_sha is not None and sha != expected_sha:
+            raise ValueError(f"architecture.{key}.hash {sha} does not match expected {expected_sha}")
+        return sha
+
+    x64_sha = check_arch("64bit", "x86_64-pc-windows-msvc", expect_x64)
+    arm64_sha = check_arch("arm64", "aarch64-pc-windows-msvc", expect_arm64)
+    if x64_sha == arm64_sha:
+        raise ValueError("64bit and arm64 hashes must not be identical")
+
+    if data["bin"] != "who-fic.exe":
+        raise ValueError(f"bin expected 'who-fic.exe', got {data['bin']!r}")
+
+    expected_checkver = {
+        "url": f"https://github.com/{REPO}/releases",
+        "regex": r"/releases/tag/who-fic-cli-v([\d.]+)",
+    }
+    if data["checkver"] != expected_checkver:
+        raise ValueError(f"checkver expected {expected_checkver!r}, got {data['checkver']!r}")
+
+    expected_autoupdate = {
+        "architecture": {
+            "64bit": {
+                "url": f"https://github.com/{REPO}/releases/download/who-fic-cli-v$version/who-fic-$version-x86_64-pc-windows-msvc.zip",
+            },
+            "arm64": {
+                "url": f"https://github.com/{REPO}/releases/download/who-fic-cli-v$version/who-fic-$version-aarch64-pc-windows-msvc.zip",
+            },
+        },
+        "hash": {
+            "url": "$url.sha256",
+        },
+    }
+    if data["autoupdate"] != expected_autoupdate:
+        raise ValueError(
+            f"autoupdate expected {expected_autoupdate!r}, got {data['autoupdate']!r}"
+        )
+
+    return hashlib.sha256(raw).hexdigest()
+
+
+def main(argv: list[str]) -> int:
+    expect_version: str | None = None
+    expect_x64: str | None = None
+    expect_arm64: str | None = None
+    positional: list[str] = []
+    idx = 0
+    while idx < len(argv):
+        arg = argv[idx]
+        if arg == "--expect-version":
+            if idx + 1 >= len(argv):
+                raise ValueError("--expect-version requires a version")
+            expect_version = argv[idx + 1]
+            idx += 2
+        elif arg == "--expect-x64":
+            if idx + 1 >= len(argv):
+                raise ValueError("--expect-x64 requires a SHA-256 value")
+            expect_x64 = argv[idx + 1].lower()
+            idx += 2
+        elif arg == "--expect-arm64":
+            if idx + 1 >= len(argv):
+                raise ValueError("--expect-arm64 requires a SHA-256 value")
+            expect_arm64 = argv[idx + 1].lower()
+            idx += 2
+        elif arg.startswith("-"):
+            raise ValueError(f"unknown option {arg!r}")
+        else:
+            positional.append(arg)
+            idx += 1
+
+    if len(positional) != 1:
+        sys.exit(
+            "usage: bin/verify-scoop [--expect-version VERSION] [--expect-x64 SHA256] [--expect-arm64 SHA256] MANIFEST"
+        )
+    if expect_version is not None and not VERSION_RE.match(expect_version):
+        raise ValueError(f"invalid --expect-version {expect_version!r}")
+    if expect_x64 is not None and not ANY_SHA256_RE.match(expect_x64):
+        raise ValueError(f"invalid --expect-x64 digest {expect_x64!r}")
+    if expect_arm64 is not None and not ANY_SHA256_RE.match(expect_arm64):
+        raise ValueError(f"invalid --expect-arm64 digest {expect_arm64!r}")
+
+    digest = verify(Path(positional[0]), expect_version, expect_x64, expect_arm64)
+    print(digest)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except (OSError, ValueError, RuntimeError) as error:
+        sys.exit(f"verify-scoop: {error}")

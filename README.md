@@ -61,6 +61,23 @@ The winget package is not in Microsoft's repository yet. Until it is, download
 the Windows zip from the [releases page](https://github.com/who-fic-rust/who-fic-rust/releases)
 or use the PowerShell installer below.
 
+Windows (`x64` and `arm64`), with [Chocolatey](https://chocolatey.org):
+
+```powershell
+choco install who-fic
+```
+
+The Chocolatey package is not in Chocolatey's community repository yet. Until it
+is, install the `.nupkg` attached to the [releases page](https://github.com/who-fic-rust/who-fic-rust/releases),
+download the Windows zip, or use the PowerShell installer below.
+
+Windows (`x64` and `arm64`), with [Scoop](https://scoop.sh) (SHA-256 verified):
+
+```powershell
+scoop bucket add who-fic-rust https://github.com/who-fic-rust/who-fic-rust
+scoop install who-fic-rust/who-fic
+```
+
 Shell installer (macOS and Linux, `arm64` and `x86_64`, SHA-256 verified):
 
 ```sh

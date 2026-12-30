@@ -1242,3 +1242,20 @@ and the locked fuzz build passed.
 - [ ] Peel annotated tags (`^{commit}`) in `.githooks/pre-push` so pushing
       multiple release tags pointing to the same commit reuses the single
       cached smoke stamp instead of re-running per tag object SHA.
+- [x] Windows Chocolatey (`choco`) packaging and publishing: `bin/choco-package`,
+      `bin/verify-choco`, `bin/publish-choco`, `.github/workflows/release.yml`
+      `choco` job (pack, verify, `choco install`/`who-fic`/`choco uninstall`
+      smoke test, GitHub `.nupkg` + `.sha256` attachment, and CCR push when
+      `CHOCOLATEY_API_KEY` is configured), offline tests in
+      `bin/test-release-scripts`, and specs/docs updates.
+- [ ] Configure the `CHOCOLATEY_API_KEY` repository secret on GitHub and
+      publish the first `who-fic` release to the Chocolatey Community
+      Repository (`community.chocolatey.org`); once approved, remove the
+      "not in Chocolatey's community repository yet" notes (`AGENTS/release.md`).
+- [x] Windows Scoop packaging and publishing: in-repo Scoop bucket manifest
+      `bucket/who-fic.json` (0.6.0), `bin/update-scoop`, `bin/verify-scoop`,
+      `bin/publish-scoop`, `.github/workflows/release.yml` `scoop` job
+      (generate, verify, PowerShell download/SHA-256/extract/run test, GitHub
+      `who-fic.json` + `.sha256` attachment, and optional external bucket sync),
+      `bin/ci-changes` + `bin/ci-local` integration, offline tests in
+      `bin/test-release-scripts` and `bin/test-ci-local`, and specs/docs updates.

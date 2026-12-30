@@ -1,0 +1,37 @@
+{
+  "version": "0.6.0",
+  "description": "Command-line interface for the WHO Family of International Classifications",
+  "homepage": "https://github.com/who-fic-rust/who-fic-rust",
+  "license": {
+    "identifier": "MIT|Apache-2.0|BSD-3-Clause|GPL-2.0-only|GPL-3.0-only|OGL-UK-3.0|CC-BY-SA-4.0",
+    "url": "https://github.com/who-fic-rust/who-fic-rust/blob/who-fic-cli-v0.6.0/LICENSE.md"
+  },
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.0/who-fic-0.6.0-x86_64-pc-windows-msvc.zip",
+      "hash": "30b0305f4047cc7f48f2f0df701426d4462b37e57b12bdac66362fdc27663284"
+    },
+    "arm64": {
+      "url": "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.0/who-fic-0.6.0-aarch64-pc-windows-msvc.zip",
+      "hash": "3d767bcbde2eedb2bfcb09eb6ffe3322ea71196d7cb5b1acf15fdda907d76c32"
+    }
+  },
+  "bin": "who-fic.exe",
+  "checkver": {
+    "url": "https://github.com/who-fic-rust/who-fic-rust/releases",
+    "regex": "/releases/tag/who-fic-cli-v([\\d.]+)"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v$version/who-fic-$version-x86_64-pc-windows-msvc.zip"
+      },
+      "arm64": {
+        "url": "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v$version/who-fic-$version-aarch64-pc-windows-msvc.zip"
+      }
+    },
+    "hash": {
+      "url": "$url.sha256"
+    }
+  }
+}

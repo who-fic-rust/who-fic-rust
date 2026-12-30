@@ -159,6 +159,10 @@ PY
     "$SCRIPT_DIR/verify-apt-repo" --no-pool "$ROOT/docs/apt" || return 1
   fi
 
+  if [ -f "$ROOT/bucket/who-fic.json" ] && [ -x "$SCRIPT_DIR/verify-scoop" ]; then
+    "$SCRIPT_DIR/verify-scoop" "$ROOT/bucket/who-fic.json" >/dev/null || return 1
+  fi
+
   if [ -f "$ROOT/spec/tests/optimizations/index.md" ]; then
     size_bytes="$(wc -c < "$ROOT/spec/tests/optimizations/index.md" | tr -d ' ')"
     if [ "$size_bytes" -ge 40960 ]; then

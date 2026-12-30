@@ -139,8 +139,8 @@ To release the command (`specs/who-fic-cli.md`): tag the commit
 `who-fic-cli-v<VERSION>` and push the tag, wait for the "Release binaries"
 workflow, then point the formula at the new binaries. The updater uses
 the Python 3 standard library to compare existing bottles with their platform
-archives. Run `bin/test-release-scripts` to check the formula and winget
-generators offline. Attach the bottles before
+archives. Run `bin/test-release-scripts` to check the formula, APT, cargo-dist,
+Chocolatey, Scoop, and winget generators offline. Attach the bottles before
 pushing the formula, because it names them; never replace an attached one. Their
 download links can answer 404 for a minute or so after the upload. Then copy the
 formula to the tap that people install from, `who-fic-rust/homebrew-tap`.
@@ -172,7 +172,8 @@ runner also compares the executable byte-for-byte with the one it ran.
 A verified existing ZIP can differ from a fresh build.
 A listing error, upload conflict, partial pair or mismatched checksum stops
 that target.
-Inspect any incomplete pair before retrying. The formula and winget manifests
+Inspect any incomplete pair before retrying. The formula, Chocolatey package,
+Scoop manifest, and winget manifests
 pin published checksums. To replace an archive, release a new version.
 
 ## Debian and Ubuntu (APT) package
@@ -275,6 +276,88 @@ Windows Package Manager administrator then reviews it. Once the first pull reque
 (`README.md`, `who-fic-cli/README.md`, `TUTORIAL.md`, `docs/index.html`,
 `llms.txt`, `llms.json`, `skills/who-fic-rust-skill/SKILL.md`) and the
 "not merged yet" note from `specs/who-fic-cli.md`.
+
+## Chocolatey package
+
+After the `build` job attaches the Windows archives, the `choco` job in
+`.github/workflows/release.yml` (on `windows-latest`) automatically generates
+`who-fic.nuspec` and `tools/chocolateyinstall.ps1` with `bin/choco-package`,
+packs `who-fic.<VERSION>.nupkg` with `choco pack`, verifies the packed archive
+with `bin/verify-choco`, runs a real `choco install` / `who-fic` /
+`choco uninstall` smoke test on Windows, attaches `who-fic.<VERSION>.nupkg`
+and `who-fic.<VERSION>.nupkg.sha256` to the GitHub release without overwriting,
+and pushes to `https://push.chocolatey.org/` when the `CHOCOLATEY_API_KEY`
+GitHub Actions secret is configured.
+
+To generate and verify the Chocolatey package source locally (on any OS):
+
+```sh
+bin/choco-package <VERSION>   # prints the directory it wrote (target/choco/<VERSION>)
+```
+
+On Windows, pack, test, and publish manually (for example, to backfill an
+existing release or test before configuring the GitHub Actions secret):
+
+```powershell
+$pkg = bin/choco-package <VERSION>
+choco pack "$pkg/who-fic.nuspec" --output-directory "target/choco-nupkg/<VERSION>"
+python bin/verify-choco <VERSION> "$pkg" "target/choco-nupkg/<VERSION>/who-fic.<VERSION>.nupkg"
+choco install who-fic --source "target/choco-nupkg/<VERSION>" --version <VERSION> --yes --no-progress
+who-fic --version
+choco uninstall who-fic --yes
+```
+
+Then publish with `CHOCOLATEY_API_KEY` set in the environment:
+
+```sh
+CHOCOLATEY_API_KEY=... bin/publish-choco <VERSION> "target/choco/<VERSION>" "target/choco-nupkg/<VERSION>/who-fic.<VERSION>.nupkg"
+```
+
+The first submission of `who-fic` undergoes Chocolatey Community Repository
+automated verification and human moderation. Once approved on
+`community.chocolatey.org`, remove the "not in Chocolatey's community
+repository yet" notes from the install directions (`README.md`,
+`who-fic-cli/README.md`, `TUTORIAL.md`, `docs/index.html`, `llms.txt`,
+`llms.json`, `skills/who-fic-rust-skill/SKILL.md`) and `specs/who-fic-cli.md`.
+
+## Scoop manifest
+
+This repository serves directly as a Scoop bucket via `bucket/who-fic.json`
+(`scoop bucket add who-fic-rust https://github.com/who-fic-rust/who-fic-rust`
+and `scoop install who-fic-rust/who-fic`). After the `build` job attaches the
+Windows archives, the `scoop` job in `.github/workflows/release.yml` (on
+`windows-latest`) automatically generates and verifies `who-fic.json`, tests
+downloading, SHA-256 verifying, extracting, and running `who-fic.exe` from the
+manifest, attaches `who-fic.json` and `who-fic.json.sha256` to the GitHub
+release (enabling direct install via
+`scoop install https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic.json`),
+and updates an external bucket repository when `SCOOP_BUCKET_REPO` (variable or
+secret) and `SCOOP_BUCKET_TOKEN` (secret) are configured.
+
+After the "Release binaries" workflow completes, update `bucket/who-fic.json`
+in this repository and push `main` (parallel to `Formula/who-fic.rb`):
+
+```sh
+bin/update-scoop <VERSION>
+git add bucket/who-fic.json && git commit -m "Point the Scoop manifest at who-fic <VERSION>"
+git push origin main
+```
+
+On Windows with Scoop installed, verify an install from the bucket:
+
+```powershell
+scoop bucket add who-fic-rust https://github.com/who-fic-rust/who-fic-rust
+scoop install who-fic-rust/who-fic
+who-fic --version
+```
+
+To backfill or push to an external Scoop bucket repository manually:
+
+```sh
+bin/update-scoop <VERSION> "target/scoop/<VERSION>/who-fic.json"
+SCOOP_BUCKET_REPO=who-fic-rust/scoop-bucket SCOOP_BUCKET_TOKEN=... \
+  bin/publish-scoop <VERSION> "target/scoop/<VERSION>/who-fic.json"
+```
 
 ## Licenses in the package
 

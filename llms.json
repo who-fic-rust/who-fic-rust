@@ -122,6 +122,36 @@
         "available": false,
         "note": "Not in Microsoft's repository yet; until it is, use the Windows zip from the releases page."
       },
+      "chocolatey": {
+        "platforms": [
+          "windows"
+        ],
+        "architectures": [
+          "x64",
+          "arm64"
+        ],
+        "commands": [
+          "choco install who-fic"
+        ],
+        "package_id": "who-fic",
+        "available": false,
+        "note": "Not in Chocolatey's community repository yet; until it is, install the .nupkg attached to the releases page or use the Windows zip."
+      },
+      "scoop": {
+        "platforms": [
+          "windows"
+        ],
+        "architectures": [
+          "x64",
+          "arm64"
+        ],
+        "bucket": "https://github.com/who-fic-rust/who-fic-rust",
+        "manifest": "bucket/who-fic.json",
+        "commands": [
+          "scoop bucket add who-fic-rust https://github.com/who-fic-rust/who-fic-rust",
+          "scoop install who-fic-rust/who-fic"
+        ]
+      },
       "shell": {
         "platforms": [
           "macos",

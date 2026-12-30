@@ -426,6 +426,12 @@ sudo apt install who-fic</code></pre>
       <p>On Windows with <a href="https://learn.microsoft.com/windows/package-manager/winget/">winget</a>:</p>
       <pre><code>winget install who-fic</code></pre>
       <p>The winget package is not in Microsoft's repository yet. Until it is, download the Windows zip from the <a href="https://github.com/who-fic-rust/who-fic-rust/releases">releases page</a> or use the PowerShell installer below.</p>
+      <p>On Windows (<code>x64</code> and <code>arm64</code>) with <a href="https://chocolatey.org">Chocolatey</a>:</p>
+      <pre><code>choco install who-fic</code></pre>
+      <p>The Chocolatey package is not in Chocolatey's community repository yet. Until it is, install the <code>.nupkg</code> attached to the <a href="https://github.com/who-fic-rust/who-fic-rust/releases">releases page</a>, download the Windows zip, or use the PowerShell installer below.</p>
+      <p>On Windows (<code>x64</code> and <code>arm64</code>) with <a href="https://scoop.sh">Scoop</a> (SHA-256 verified):</p>
+      <pre><code>scoop bucket add who-fic-rust https://github.com/who-fic-rust/who-fic-rust
+scoop install who-fic-rust/who-fic</code></pre>
       <p>With the <a href="https://opensource.axo.dev/cargo-dist/">cargo-dist</a> shell installer (macOS and Linux, <code>arm64</code> and <code>x86_64</code>, SHA-256 verified):</p>
       <pre><code>curl --proto '=https' --tlsv1.2 -LsSf https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.sh | sh</code></pre>
       <p>With the PowerShell installer (Windows, <code>x64</code> and <code>arm64</code>):</p>

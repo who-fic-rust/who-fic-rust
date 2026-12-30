@@ -1,0 +1,153 @@
+#!/bin/sh
+# Verify and publish a Chocolatey .nupkg package to the GitHub release
+# (without overwriting existing assets) and to the Chocolatey Community
+# Repository (specs/who-fic-cli.md).
+# Usage: bin/publish-choco [--github-only | --choco-only] [--skip-missing-key] VERSION PACKAGE_DIR NUPKG
+set -eu
+
+mode="both"
+skip_missing_key=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --github-only)
+      [ "$mode" = "both" ] || { echo "publish-choco: cannot combine --github-only and --choco-only" >&2; exit 2; }
+      mode="github"
+      shift
+      ;;
+    --choco-only)
+      [ "$mode" = "both" ] || { echo "publish-choco: cannot combine --github-only and --choco-only" >&2; exit 2; }
+      mode="choco"
+      shift
+      ;;
+    --skip-missing-key)
+      skip_missing_key=1
+      shift
+      ;;
+    -*)
+      echo "publish-choco: unknown option: $1" >&2
+      exit 2
+      ;;
+    *)
+      break
+      ;;
+  esac
+done
+
+if [ "$#" -ne 3 ]; then
+  echo "usage: bin/publish-choco [--github-only | --choco-only] [--skip-missing-key] VERSION PACKAGE_DIR NUPKG" >&2
+  exit 2
+fi
+
+version="$1"
+pkg_dir="$2"
+nupkg="$3"
+repo="${CHOCO_GITHUB_REPO:-who-fic-rust/who-fic-rust}"
+default_source="https://push.chocolatey.org/"
+choco_source="${CHOCOLATEY_SOURCE:-$default_source}"
+tag="who-fic-cli-v$version"
+asset="who-fic.$version.nupkg"
+
+find_python() {
+  for py in python3 python; do
+    if command -v "$py" >/dev/null 2>&1 && "$py" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then
+      printf '%s\n' "$py"
+      return 0
+    fi
+  done
+  echo "publish-choco: Python 3 is required" >&2
+  return 1
+}
+
+native_path() {
+  if command -v cygpath >/dev/null 2>&1; then
+    cygpath -m "$1"
+  else
+    printf '%s\n' "$1"
+  fi
+}
+
+PYTHON="$(find_python)"
+root="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Always verify offline before any network call.
+local_digest="$("$PYTHON" "$(native_path "$root/bin/verify-choco")" "$version" "$(native_path "$pkg_dir")" "$(native_path "$nupkg")")"
+local_digest="$(printf '%s' "$local_digest" | tr -d '\r')"
+
+work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-pubchoco.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+push_nupkg="$nupkg"
+
+if [ "$mode" != "choco" ]; then
+  # Keep the listing outside any condition or pipeline so a failed read stops immediately (A33).
+  gh release view "$tag" --repo "$repo" --json assets --jq '.assets[].name' > "$work/assets.raw"
+  tr -d '\r' < "$work/assets.raw" > "$work/assets"
+
+  has_nupkg=false
+  has_sha=false
+  if grep -Fxq "$asset" "$work/assets"; then has_nupkg=true; fi
+  if grep -Fxq "$asset.sha256" "$work/assets"; then has_sha=true; fi
+
+  if [ "$has_nupkg" != "$has_sha" ]; then
+    echo "publish-choco: incomplete release pair for $asset. Inspect the release before retrying." >&2
+    exit 1
+  fi
+
+  if [ "$has_nupkg" = true ]; then
+    mkdir -p "$work/existing"
+    gh release download "$tag" --repo "$repo" --pattern "$asset" --pattern "$asset.sha256" --dir "$(native_path "$work/existing")"
+    published_digest="$("$PYTHON" "$(native_path "$root/bin/verify-choco")" "$version" "$(native_path "$pkg_dir")" "$(native_path "$work/existing/$asset")")"
+    published_digest="$(printf '%s' "$published_digest" | tr -d '\r')"
+    awk -v file="$asset" -v digest="$published_digest" '
+      { sub(/\r$/, "") }
+      NR != 1 || tolower(substr($0, 1, 64)) != digest || (substr($0, 65) != "  " file && substr($0, 65) != " *" file) { exit 1 }
+      END { if (NR != 1) exit 1 }
+    ' "$work/existing/$asset.sha256" || {
+      echo "publish-choco: invalid published checksum for $asset" >&2
+      exit 1
+    }
+    echo "Verified existing $asset and checksum on GitHub release."
+    push_nupkg="$work/existing/$asset"
+  else
+    printf '%s  %s\n' "$local_digest" "$asset" > "$work/$asset.sha256"
+    # Upload checksum before package, never overwriting either.
+    gh release upload "$tag" --repo "$repo" "$(native_path "$work/$asset.sha256")"
+    gh release upload "$tag" --repo "$repo" "$(native_path "$nupkg")"
+    echo "Uploaded $asset and checksum to GitHub release."
+  fi
+fi
+
+if [ "$mode" != "github" ]; then
+  if [ -z "${CHOCOLATEY_API_KEY:-}" ]; then
+    if [ "$skip_missing_key" = "1" ]; then
+      echo "publish-choco: CHOCOLATEY_API_KEY not set; skipping Chocolatey push."
+      exit 0
+    fi
+    echo "publish-choco: CHOCOLATEY_API_KEY is not set" >&2
+    exit 1
+  fi
+
+  check_url="${CHOCOLATEY_CHECK_URL:-}"
+  if [ -z "$check_url" ] && [ "$choco_source" = "$default_source" ]; then
+    check_url="https://community.chocolatey.org/api/v2/Packages(Id='who-fic',Version='$version')"
+  fi
+
+  if [ -n "$check_url" ]; then
+    status="$(curl -sSL -o "$work/choco-check" -w '%{http_code}' "$check_url")"
+    status="$(printf '%s' "$status" | tr -d '\r')"
+    case "$status" in
+      200)
+        echo "who-fic $version is already published on Chocolatey; skipping push."
+        exit 0
+        ;;
+      404)
+        ;;
+      *)
+        echo "publish-choco: unexpected HTTP status $status checking $check_url" >&2
+        exit 1
+        ;;
+    esac
+  fi
+
+  choco push "$(native_path "$push_nupkg")" --source "$choco_source" --api-key "$CHOCOLATEY_API_KEY"
+fi

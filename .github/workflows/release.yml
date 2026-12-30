@@ -131,8 +131,9 @@ jobs:
             *-windows-*) name="$base.zip" exe=who-fic.exe hash=(sha256sum) ;;
             *) name="$base.tar.gz" exe=who-fic hash=(shasum -a 256) ;;
           esac
-          # The Homebrew formula, APT metadata, and winget manifests pin the
-          # checksum of each published file, so never replace one.
+          # The Homebrew formula, APT metadata, Chocolatey package, Scoop
+          # manifest, and winget manifests pin the checksum of each published
+          # file, so never replace one.
           # Keep the listing outside the condition so a failed read stops Bash.
           assets="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
           verify_pair() {
@@ -250,3 +251,136 @@ jobs:
           version="${TAG#who-fic-cli-v}"
           out="$(bin/update-dist "$version")"
           bin/publish-dist "$version" "$out"
+
+  choco:
+    name: Build and publish Chocolatey package
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: Check out packaging tools for an older tag
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: packaging-tools
+          sparse-checkout: bin
+          persist-credentials: false
+      - name: Use the workflow revision's Chocolatey tools
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          mkdir -p bin
+          cp packaging-tools/bin/{choco-package,verify-choco,publish-choco,verify-windows-archive} bin/
+      - name: Generate, pack, and verify Chocolatey package
+        shell: bash
+        run: |
+          version="${TAG#who-fic-cli-v}"
+          pkg_dir="target/choco/$version"
+          nupkg_dir="target/choco-nupkg/$version"
+          bin/choco-package "$version" "$pkg_dir"
+          mkdir -p "$nupkg_dir"
+          choco pack "$pkg_dir/who-fic.nuspec" --output-directory "$nupkg_dir"
+          python bin/verify-choco "$version" "$pkg_dir" "$nupkg_dir/who-fic.$version.nupkg"
+      - name: Test Chocolatey install and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:TAG -replace '^who-fic-cli-v', ''
+          $nupkgDir = (Resolve-Path "target/choco-nupkg/$version").Path
+          if (-not $env:ChocolateyInstall) { throw "ChocolateyInstall is not set" }
+          $exe = Join-Path $env:ChocolateyInstall 'bin\who-fic.exe'
+          choco install who-fic --source "$nupkgDir" --version "$version" --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path $exe)) { throw "Expected Chocolatey shim at $exe" }
+          $verOut = (& $exe --version).Trim()
+          if ($verOut -ne "who-fic $version") { throw "Unexpected version output: $verOut" }
+          & $exe check 8b20 KAB.DB.AD | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "who-fic check failed with exit code $LASTEXITCODE" }
+          $fakeOut = & $exe fake --kind icd10 --count 2 --seed 1
+          if ($LASTEXITCODE -ne 0) { throw "who-fic fake failed with exit code $LASTEXITCODE" }
+          if (($fakeOut | Measure-Object).Count -ne 3) { throw "Unexpected fake output line count" }
+          choco uninstall who-fic --yes
+          if ($LASTEXITCODE -ne 0) { throw "choco uninstall failed with exit code $LASTEXITCODE" }
+          if (Test-Path $exe) { throw "Chocolatey shim was not removed on uninstall: $exe" }
+      - name: Attach and publish Chocolatey package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
+          version="${TAG#who-fic-cli-v}"
+          bin/publish-choco --skip-missing-key "$version" "target/choco/$version" "target/choco-nupkg/$version/who-fic.$version.nupkg"
+
+  scoop:
+    name: Build and publish Scoop manifest
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: refs/tags/${{ env.TAG }}
+      - name: Check out packaging tools for an older tag
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          path: packaging-tools
+          sparse-checkout: bin
+          persist-credentials: false
+      - name: Use the workflow revision's Scoop tools
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          mkdir -p bin
+          cp packaging-tools/bin/{update-scoop,verify-scoop,publish-scoop,verify-windows-archive} bin/
+      - name: Generate and verify Scoop manifest
+        shell: bash
+        run: |
+          version="${TAG#who-fic-cli-v}"
+          bin/update-scoop "$version" "target/scoop/$version/who-fic.json"
+          python bin/verify-scoop --expect-version "$version" "target/scoop/$version/who-fic.json"
+      - name: Test Scoop manifest download, hash, and execution
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:TAG -replace '^who-fic-cli-v', ''
+          $manifest = Get-Content -Raw "target/scoop/$version/who-fic.json" | ConvertFrom-Json
+          if ($manifest.version -ne $version) { throw "Manifest version mismatch: $($manifest.version)" }
+          $arch = $manifest.architecture.'64bit'
+          $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("who-fic-scoop-test-" + [guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Path $tmp | Out-Null
+          try {
+            $zip = Join-Path $tmp 'who-fic.zip'
+            Invoke-WebRequest -Uri $arch.url -OutFile $zip
+            $actual = (Get-FileHash -Algorithm SHA256 -Path $zip).Hash.ToLowerInvariant()
+            if ($actual -ne $arch.hash) { throw "SHA-256 mismatch: expected $($arch.hash), got $actual" }
+            $appDir = Join-Path $tmp 'app'
+            Expand-Archive -Path $zip -DestinationPath $appDir
+            $exe = Join-Path $appDir $manifest.bin
+            if (-not (Test-Path $exe)) { throw "Expected binary at $exe" }
+            $verOut = (& $exe --version).Trim()
+            if ($verOut -ne "who-fic $version") { throw "Unexpected version output: $verOut" }
+            & $exe check 8b20 KAB.DB.AD | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "who-fic check failed with exit code $LASTEXITCODE" }
+            $fakeOut = & $exe fake --kind icd10 --count 2 --seed 1
+            if ($LASTEXITCODE -ne 0) { throw "who-fic fake failed with exit code $LASTEXITCODE" }
+            if (($fakeOut | Measure-Object).Count -ne 3) { throw "Unexpected fake output line count" }
+          } finally {
+            Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+          }
+      - name: Attach and publish Scoop manifest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SCOOP_BUCKET_REPO: ${{ vars.SCOOP_BUCKET_REPO }}
+          SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+        run: |
+          version="${TAG#who-fic-cli-v}"
+          bin/publish-scoop --skip-missing-bucket "$version" "target/scoop/$version/who-fic.json"

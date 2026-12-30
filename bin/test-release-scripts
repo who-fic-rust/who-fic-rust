@@ -1,12 +1,14 @@
 #!/bin/sh
-# Exercise release, Homebrew, winget, and Debian/APT generators offline.
+# Exercise release, Homebrew, winget, Chocolatey, Scoop, and Debian/APT generators offline.
 set -eu
 root="$(cd "$(dirname "$0")/.." && pwd)"
 "$root/bin/test-release-upload"
 work="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-reltest.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/bin" "$work/Formula" "$work/assets" "$work/who-fic-cli" "$work/workspace"
+mkdir -p "$work/bin" "$work/Formula" "$work/bucket" "$work/assets" "$work/who-fic-cli" "$work/workspace"
 cp "$root/bin/update-formula" "$root/bin/winget-manifests" "$root/bin/verify-windows-archive" \
+  "$root/bin/choco-package" "$root/bin/verify-choco" "$root/bin/publish-choco" \
+  "$root/bin/update-scoop" "$root/bin/verify-scoop" "$root/bin/publish-scoop" \
   "$root/bin/build-deb" "$root/bin/prepare-deb" "$root/bin/verify-unix-archive" \
   "$root/bin/verify-apt-repo" "$root/bin/build-apt-repo" "$root/bin/release_elf.py" \
   "$root/bin/update-apt" "$root/bin/assemble-apt-pages" \
@@ -41,7 +43,10 @@ set -eu
 case "$1" in
   -fsSL) cp "$ASSETS/${2##*/}" "$4" ;;
   -sSL)
-    if [ -f "$ASSETS/${6##*/}" ]; then
+    if [ -n "${CHOCO_CHECK_STATUS:-}" ] && [ "$6" = "${CHOCO_CHECK_URL_MATCH:-}" ]; then
+      : > "$3"
+      printf '%s' "$CHOCO_CHECK_STATUS"
+    elif [ -f "$ASSETS/${6##*/}" ]; then
       cp "$ASSETS/${6##*/}" "$3"
       printf 200
     else
@@ -240,6 +245,443 @@ for mode in bad-pe duplicate link traversal; do
 done
 diff -r original manifests
 windows_fixture "$zip" aarch64
+
+# Chocolatey package generator, offline verifier, and publisher.
+choco_out="$(bin/choco-package 1.2.3 choco-1)"
+bin/choco-package 1.2.3 choco-2 >/dev/null
+diff -r choco-1 choco-2
+cp -R choco-1 choco-orig
+x64_sha="$(awk '{print toupper($1)}' assets/who-fic-1.2.3-x86_64-pc-windows-msvc.zip.sha256)"
+arm64_sha="$(awk '{print toupper($1)}' assets/who-fic-1.2.3-aarch64-pc-windows-msvc.zip.sha256)"
+bin/verify-choco --expect-x64 "$x64_sha" --expect-arm64 "$arm64_sha" 1.2.3 "$choco_out" >/dev/null
+grep -Fq "<version>1.2.3</version>" "$choco_out/who-fic.nuspec"
+grep -Fq "'$x64_sha'" "$choco_out/tools/chocolateyinstall.ps1"
+grep -Fq "'$arm64_sha'" "$choco_out/tools/chocolateyinstall.ps1"
+
+# Invalid Chocolatey versions and tampered/mismatched Windows ZIPs must fail cleanly.
+for bad_ver in 1.2 1.2.3-rc.1 ../1.2.3 "1.2.3<bad>"; do
+  reject bin/choco-package "$bad_ver" choco-bad
+  test ! -e choco-bad
+done
+windows_fixture "$zip" x86_64
+reject bin/choco-package 1.2.3 choco-1
+grep -q "does not match aarch64" log
+for mode in bad-pe duplicate link traversal; do
+  windows_fixture "$zip" aarch64 "$mode"
+  reject bin/choco-package 1.2.3 choco-1
+done
+diff -r choco-orig choco-1
+windows_fixture "$zip" aarch64
+
+# Negative cases for bin/verify-choco on source files.
+reject_choco_source() {
+  rm -rf choco-mut
+  cp -R choco-1 choco-mut
+  "$@"
+  reject bin/verify-choco 1.2.3 choco-mut
+}
+reject_choco_source sh -c 'sed "s/<id>who-fic/<id>other/" choco-mut/who-fic.nuspec > choco-mut/n && mv choco-mut/n choco-mut/who-fic.nuspec'
+reject_choco_source sh -c 'sed "s/<version>1.2.3/<version>1.2.4/" choco-mut/who-fic.nuspec > choco-mut/n && mv choco-mut/n choco-mut/who-fic.nuspec'
+reject_choco_source sh -c 'sed "s/<tags>who-fic/<tags>who-fic,/" choco-mut/who-fic.nuspec > choco-mut/n && mv choco-mut/n choco-mut/who-fic.nuspec'
+reject_choco_source sh -c 'sed "s/<tags>who-fic/<tags>who-fic chocolatey/" choco-mut/who-fic.nuspec > choco-mut/n && mv choco-mut/n choco-mut/who-fic.nuspec'
+reject_choco_source sh -c 'printf "<!DOCTYPE package>\n" | cat - choco-mut/who-fic.nuspec > choco-mut/n && mv choco-mut/n choco-mut/who-fic.nuspec'
+reject_choco_source sh -c 'printf "extra\n" > choco-mut/tools/extra.ps1'
+reject_choco_source sh -c 'sed "s/aarch64-pc-windows-msvc/x86_64-pc-windows-msvc/" choco-mut/tools/chocolateyinstall.ps1 > choco-mut/s && mv choco-mut/s choco-mut/tools/chocolateyinstall.ps1'
+reject_choco_source sh -c "sed 's/$arm64_sha/$x64_sha/' choco-mut/tools/chocolateyinstall.ps1 > choco-mut/s && mv choco-mut/s choco-mut/tools/chocolateyinstall.ps1"
+reject_choco_source sh -c 'sed "s/throw /echo /" choco-mut/tools/chocolateyinstall.ps1 > choco-mut/s && mv choco-mut/s choco-mut/tools/chocolateyinstall.ps1'
+reject_choco_source sh -c "sed 's/sha256/md5/' choco-mut/tools/chocolateyinstall.ps1 > choco-mut/s && mv choco-mut/s choco-mut/tools/chocolateyinstall.ps1"
+reject bin/verify-choco --expect-x64 "$arm64_sha" --expect-arm64 "$x64_sha" 1.2.3 choco-1
+
+# Build a synthetic OPC .nupkg (matching choco pack output: <files> stripped) and test verification.
+make_nupkg() {
+  python3 - "$@" <<'PYTHON'
+import stat, sys, xml.etree.ElementTree as ET, zipfile
+from pathlib import Path
+
+pkg_dir = Path(sys.argv[1])
+out_path = Path(sys.argv[2])
+mode = sys.argv[3] if len(sys.argv) > 3 else "valid"
+
+ns = "http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd"
+ET.register_namespace("", ns)
+root = ET.fromstring((pkg_dir / "who-fic.nuspec").read_text(encoding="utf-8"))
+for child in list(root):
+    if child.tag == f"{{{ns}}}files":
+        root.remove(child)
+if mode == "bad-meta":
+    for elem in root.iter(f"{{{ns}}}version"):
+        elem.text = "9.9.9"
+packed_nuspec = b'<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(root, encoding="utf-8")
+script = (pkg_dir / "tools" / "chocolateyinstall.ps1").read_bytes()
+if mode == "bad-script":
+    script += b"\n# tampered\n"
+content_types = (
+    b'<?xml version="1.0" encoding="utf-8"?>'
+    b'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+    b'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />'
+    b'<Default Extension="psmdcp" ContentType="application/vnd.openxmlformats-package.core-properties+xml" />'
+    b'<Default Extension="nuspec" ContentType="application/octet" />'
+    b'<Default Extension="ps1" ContentType="application/octet" />'
+    b'</Types>'
+)
+rels = (
+    b'<?xml version="1.0" encoding="utf-8"?>'
+    b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+    b'<Relationship Type="http://schemas.microsoft.com/packaging/2010/07/manifest" Target="/who-fic.nuspec" Id="R1" />'
+    b'</Relationships>'
+)
+psmdcp = (
+    b'<?xml version="1.0" encoding="utf-8"?>'
+    b'<coreProperties xmlns="http://schemas.openxmlformats.org/package/2006/metadata/core-properties">'
+    b'<dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">Joel Parker Henderson</dc:creator>'
+    b'</coreProperties>'
+)
+
+with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    if mode != "missing-ct":
+        zf.writestr("[Content_Types].xml", content_types)
+    zf.writestr("_rels/.rels", rels)
+    zf.writestr("package/services/metadata/core-properties/0123456789abcdef.psmdcp", psmdcp)
+    zf.writestr("who-fic.nuspec", packed_nuspec)
+    zf.writestr("tools/chocolateyinstall.ps1", script)
+    if mode == "alt-guid":
+        zf.writestr("package/services/metadata/core-properties/fedcba9876543210.psmdcp", psmdcp)
+    if mode == "embed-exe":
+        zf.writestr("tools/who-fic.exe", b"MZ")
+    if mode == "traversal":
+        zf.writestr("../escape.txt", b"x")
+    if mode == "link":
+        info = zipfile.ZipInfo("tools/extra.txt")
+        info.create_system = 3
+        info.external_attr = (stat.S_IFLNK | 0o777) << 16
+        zf.writestr(info, b"target")
+PYTHON
+}
+
+mkdir -p choco-nupkg choco-nupkg-alt choco-nupkg-bad
+make_nupkg choco-1 choco-nupkg/who-fic.1.2.3.nupkg
+make_nupkg choco-1 choco-nupkg-alt/who-fic.1.2.3.nupkg alt-guid
+nupkg_sha="$(bin/verify-choco 1.2.3 choco-1 choco-nupkg/who-fic.1.2.3.nupkg)"
+test "$(printf '%s' "$nupkg_sha" | wc -c | tr -d ' ')" = 64
+
+for mode in bad-meta bad-script missing-ct embed-exe traversal link; do
+  make_nupkg choco-1 choco-nupkg-bad/who-fic.1.2.3.nupkg "$mode"
+  reject bin/verify-choco 1.2.3 choco-1 choco-nupkg-bad/who-fic.1.2.3.nupkg
+done
+
+# Exercise bin/publish-choco with offline mock gh and choco commands.
+mkdir -p choco-store
+export CHOCO_STORE="$work/choco-store" CHOCO_UPLOADS="$work/choco-uploads" CHOCO_PUSHES="$work/choco-pushes"
+cat > bin/gh <<'CHOCO_GH'
+#!/bin/sh
+set -eu
+touch "$CHOCO_STORE.called"
+test "$1" = release && test "$2" != "" || exit 2
+cmd="$2"
+shift 2
+shift
+if [ "${1:-}" = "--repo" ]; then shift 2; fi
+case "$cmd" in
+  view)
+    for f in "$CHOCO_STORE"/*; do
+      if [ -e "$f" ]; then basename "$f"; fi
+    done ;;
+  download)
+    dir=""
+    patterns=""
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --pattern) patterns="$patterns $2"; shift 2 ;;
+        --dir) dir="$2"; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    mkdir -p "$dir"
+    for p in $patterns; do
+      cp "$CHOCO_STORE/$p" "$dir/$p"
+    done ;;
+  upload)
+    for f in "$@"; do
+      base="$(basename "$f")"
+      echo "$base" >> "$CHOCO_UPLOADS"
+      cp "$f" "$CHOCO_STORE/$base"
+    done ;;
+  *) exit 2 ;;
+esac
+CHOCO_GH
+chmod +x bin/gh
+
+cat > bin/choco <<'MOCK_CHOCO'
+#!/bin/sh
+set -eu
+test "$1" = push || exit 2
+nupkg="$2"
+shift 2
+src=""
+key=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --source) src="$2"; shift 2 ;;
+    --api-key) key="$2"; shift 2 ;;
+    *) exit 2 ;;
+  esac
+done
+[ -n "$src" ] && [ -n "$key" ] || exit 2
+sha="$(shasum -a 256 "$nupkg" | awk '{print $1}')"
+printf '%s %s %s\n' "$(basename "$nupkg")" "$sha" "$src" >> "$CHOCO_PUSHES"
+MOCK_CHOCO
+chmod +x bin/choco
+
+choco_check_url="https://community.chocolatey.org/api/v2/Packages(Id='who-fic',Version='1.2.3')"
+
+# Invalid nupkg must fail before contacting gh or choco.
+make_nupkg choco-1 choco-nupkg-bad/who-fic.1.2.3.nupkg bad-script
+reject env CHOCOLATEY_API_KEY=secret CHOCO_CHECK_URL_MATCH="$choco_check_url" CHOCO_CHECK_STATUS=404 \
+  bin/publish-choco 1.2.3 choco-1 choco-nupkg-bad/who-fic.1.2.3.nupkg
+test ! -e "$CHOCO_STORE.called"
+test ! -e "$CHOCO_PUSHES"
+
+# Missing CHOCOLATEY_API_KEY fails without --skip-missing-key, succeeds with it (GitHub upload only).
+reject env -u CHOCOLATEY_API_KEY bin/publish-choco --choco-only 1.2.3 choco-1 choco-nupkg/who-fic.1.2.3.nupkg
+test ! -e "$CHOCO_PUSHES"
+env -u CHOCOLATEY_API_KEY bin/publish-choco --skip-missing-key 1.2.3 choco-1 choco-nupkg/who-fic.1.2.3.nupkg >/dev/null
+test "$(sed -n '1p' "$CHOCO_UPLOADS")" = "who-fic.1.2.3.nupkg.sha256"
+test "$(sed -n '2p' "$CHOCO_UPLOADS")" = "who-fic.1.2.3.nupkg"
+test ! -e "$CHOCO_PUSHES"
+rm -f "$CHOCO_UPLOADS"
+
+# Incomplete GitHub release pair fails before pushing.
+mv choco-store/who-fic.1.2.3.nupkg.sha256 saved-choco-sha
+reject env CHOCOLATEY_API_KEY=secret CHOCO_CHECK_URL_MATCH="$choco_check_url" CHOCO_CHECK_STATUS=404 \
+  bin/publish-choco 1.2.3 choco-1 choco-nupkg/who-fic.1.2.3.nupkg
+test ! -e "$CHOCO_UPLOADS"
+test ! -e "$CHOCO_PUSHES"
+mv saved-choco-sha choco-store/who-fic.1.2.3.nupkg.sha256
+
+# Corrupted published checksum or tampered published nupkg fails before pushing.
+cp choco-store/who-fic.1.2.3.nupkg.sha256 saved-choco-sha
+printf '0000000000000000000000000000000000000000000000000000000000000000  who-fic.1.2.3.nupkg\n' > choco-store/who-fic.1.2.3.nupkg.sha256
+reject env CHOCOLATEY_API_KEY=secret CHOCO_CHECK_URL_MATCH="$choco_check_url" CHOCO_CHECK_STATUS=404 \
+  bin/publish-choco 1.2.3 choco-1 choco-nupkg/who-fic.1.2.3.nupkg
+test ! -e "$CHOCO_PUSHES"
+mv saved-choco-sha choco-store/who-fic.1.2.3.nupkg.sha256
+
+# Unexpected CCR HTTP status (500) fails without pushing.
+reject env CHOCOLATEY_API_KEY=secret CHOCO_CHECK_URL_MATCH="$choco_check_url" CHOCO_CHECK_STATUS=500 \
+  bin/publish-choco 1.2.3 choco-1 choco-nupkg/who-fic.1.2.3.nupkg
+test ! -e "$CHOCO_PUSHES"
+
+# Rerun with existing GitHub pair + CCR 404 reuses and pushes the published GitHub nupkg (not alt).
+env CHOCOLATEY_API_KEY=secret CHOCO_CHECK_URL_MATCH="$choco_check_url" CHOCO_CHECK_STATUS=404 \
+  bin/publish-choco 1.2.3 choco-1 choco-nupkg-alt/who-fic.1.2.3.nupkg >/dev/null
+test ! -e "$CHOCO_UPLOADS"
+test "$(wc -l < "$CHOCO_PUSHES" | tr -d ' ')" = 1
+grep -Fq "who-fic.1.2.3.nupkg $nupkg_sha https://push.chocolatey.org/" "$CHOCO_PUSHES"
+rm -f "$CHOCO_PUSHES"
+
+# Rerun with existing GitHub pair + CCR 200 skips both GitHub upload and Chocolatey push.
+env CHOCOLATEY_API_KEY=secret CHOCO_CHECK_URL_MATCH="$choco_check_url" CHOCO_CHECK_STATUS=200 \
+  bin/publish-choco 1.2.3 choco-1 choco-nupkg-alt/who-fic.1.2.3.nupkg >/dev/null
+test ! -e "$CHOCO_UPLOADS"
+test ! -e "$CHOCO_PUSHES"
+rm -f bin/gh bin/choco
+
+# Scoop manifest generator, offline verifier, and publisher.
+if [ -f "$root/bucket/who-fic.json" ]; then
+  "$root/bin/verify-scoop" "$root/bucket/who-fic.json" >/dev/null
+fi
+scoop_out="$(bin/update-scoop 1.2.3)"
+test "$scoop_out" = "$(pwd)/bucket/who-fic.json"
+bin/update-scoop 1.2.3 scoop-2.json >/dev/null
+cmp bucket/who-fic.json scoop-2.json
+cp bucket/who-fic.json scoop-orig.json
+x64_lower="$(printf '%s' "$x64_sha" | tr '[:upper:]' '[:lower:]')"
+arm64_lower="$(printf '%s' "$arm64_sha" | tr '[:upper:]' '[:lower:]')"
+scoop_sha="$(bin/verify-scoop --expect-version 1.2.3 --expect-x64 "$x64_lower" --expect-arm64 "$arm64_lower" bucket/who-fic.json)"
+test "$(printf '%s' "$scoop_sha" | wc -c | tr -d ' ')" = 64
+
+for bad_ver in 1.2 ../1.2.3 "1.2.3 bad"; do
+  reject bin/update-scoop "$bad_ver" scoop-bad.json
+  test ! -e scoop-bad.json
+done
+windows_fixture "$zip" x86_64
+reject bin/update-scoop 1.2.3 bucket/who-fic.json
+grep -q "does not match aarch64" log
+for mode in bad-pe duplicate link traversal; do
+  windows_fixture "$zip" aarch64 "$mode"
+  reject bin/update-scoop 1.2.3 bucket/who-fic.json
+done
+cmp scoop-orig.json bucket/who-fic.json
+windows_fixture "$zip" aarch64
+
+# Negative cases for bin/verify-scoop.
+reject_scoop() {
+  cp bucket/who-fic.json scoop-mut.json
+  "$@"
+  reject bin/verify-scoop --expect-version 1.2.3 scoop-mut.json
+}
+reject_scoop sh -c 'sed "s/\"1.2.3\"/\"1.2.4\"/" scoop-mut.json > scoop-t && mv scoop-t scoop-mut.json'
+reject_scoop sh -c 'sed "s/MIT|Apache-2.0/MIT OR Apache-2.0/" scoop-mut.json > scoop-t && mv scoop-t scoop-mut.json'
+reject_scoop sh -c 'sed "s/who-fic.exe/other.exe/" scoop-mut.json > scoop-t && mv scoop-t scoop-mut.json'
+reject_scoop sh -c "sed 's/$arm64_lower/$x64_lower/' scoop-mut.json > scoop-t && mv scoop-t scoop-mut.json"
+reject_scoop sh -c "sed 's/$x64_lower/$x64_sha/' scoop-mut.json > scoop-t && mv scoop-t scoop-mut.json"
+reject_scoop sh -c 'sed "s/\"version\": \"1.2.3\",/\"version\": \"1.2.3\", \"extra\": true,/" scoop-mut.json > scoop-t && mv scoop-t scoop-mut.json'
+reject_scoop sh -c 'sed "s/\"version\": \"1.2.3\",/\"version\": \"1.2.3\", \"version\": \"1.2.3\",/" scoop-mut.json > scoop-t && mv scoop-t scoop-mut.json'
+reject_scoop python3 -c 'from pathlib import Path; p = Path("scoop-mut.json"); p.write_bytes(b"\xef\xbb\xbf" + p.read_bytes())'
+reject bin/verify-scoop --expect-version 1.2.3 --expect-x64 "$arm64_lower" --expect-arm64 "$x64_lower" bucket/who-fic.json
+
+# Exercise bin/publish-scoop with offline mock gh (release + contents API).
+mkdir -p scoop-store scoop-bucket-store
+export SCOOP_STORE="$work/scoop-store" SCOOP_UPLOADS="$work/scoop-uploads"
+export SCOOP_BUCKET_STORE="$work/scoop-bucket-store" SCOOP_PUTS="$work/scoop-puts"
+cat > bin/gh <<'SCOOP_GH'
+#!/bin/sh
+set -eu
+touch "$SCOOP_STORE.called"
+if [ "$1" = "release" ]; then
+  cmd="$2"
+  shift 2
+  shift
+  if [ "${1:-}" = "--repo" ]; then shift 2; fi
+  case "$cmd" in
+    view)
+      for f in "$SCOOP_STORE"/*; do
+        if [ -e "$f" ]; then basename "$f"; fi
+      done ;;
+    download)
+      dir=""
+      patterns=""
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --pattern) patterns="$patterns $2"; shift 2 ;;
+          --dir) dir="$2"; shift 2 ;;
+          *) shift ;;
+        esac
+      done
+      mkdir -p "$dir"
+      for p in $patterns; do
+        cp "$SCOOP_STORE/$p" "$dir/$p"
+      done ;;
+    upload)
+      for f in "$@"; do
+        base="$(basename "$f")"
+        echo "$base" >> "$SCOOP_UPLOADS"
+        cp "$f" "$SCOOP_STORE/$base"
+      done ;;
+    *) exit 2 ;;
+  esac
+elif [ "$1" = "api" ]; then
+  shift
+  method="GET"
+  input=""
+  path=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --method) method="$2"; shift 2 ;;
+      --input) input="$2"; shift 2 ;;
+      *) path="$1"; shift ;;
+    esac
+  done
+  [ -n "${GH_TOKEN:-}" ] || { echo "gh: HTTP 401 Unauthorized" >&2; exit 1; }
+  if [ "${SCOOP_API_FAIL:-}" = "403" ]; then
+    echo "gh: HTTP 403 Forbidden" >&2
+    exit 1
+  fi
+  if [ "$method" = "GET" ]; then
+    if [ -f "$SCOOP_BUCKET_STORE/who-fic.json" ]; then
+      python3 - "$SCOOP_BUCKET_STORE/who-fic.json" "$SCOOP_BUCKET_STORE/sha" <<'PYTHON'
+import base64, json, sys
+from pathlib import Path
+content = base64.b64encode(Path(sys.argv[1]).read_bytes()).decode("ascii")
+sha = Path(sys.argv[2]).read_text(encoding="utf-8").strip()
+print(json.dumps({"sha": sha, "content": content}))
+PYTHON
+    else
+      echo "gh: Not Found (HTTP 404)" >&2
+      exit 1
+    fi
+  elif [ "$method" = "PUT" ]; then
+    python3 - "$input" "$SCOOP_BUCKET_STORE/who-fic.json" "$SCOOP_BUCKET_STORE/sha" "$SCOOP_PUTS" "$path" <<'PYTHON'
+import base64, hashlib, json, sys
+from pathlib import Path
+payload = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+raw = base64.b64decode(payload["content"])
+Path(sys.argv[2]).write_bytes(raw)
+new_sha = hashlib.sha1(raw).hexdigest()
+Path(sys.argv[3]).write_text(new_sha + "\n", encoding="utf-8")
+with open(sys.argv[4], "a", encoding="utf-8") as log:
+    log.write(f"{sys.argv[5]} sha={payload.get('sha', '')} msg={payload['message']}\n")
+PYTHON
+  else
+    exit 2
+  fi
+else
+  exit 2
+fi
+SCOOP_GH
+chmod +x bin/gh
+
+# Invalid manifest must fail before contacting gh.
+reject env SCOOP_BUCKET_REPO=who-fic-rust/scoop-bucket SCOOP_BUCKET_TOKEN=tok \
+  bin/publish-scoop 1.2.4 bucket/who-fic.json
+test ! -e "$SCOOP_STORE.called"
+test ! -e "$SCOOP_PUTS"
+
+# Missing bucket env fails without --skip-missing-bucket, succeeds with it (GitHub upload only).
+reject env -u SCOOP_BUCKET_REPO -u SCOOP_BUCKET_TOKEN \
+  bin/publish-scoop --bucket-only 1.2.3 bucket/who-fic.json
+env -u SCOOP_BUCKET_REPO -u SCOOP_BUCKET_TOKEN \
+  bin/publish-scoop --skip-missing-bucket 1.2.3 bucket/who-fic.json >/dev/null
+test "$(sed -n '1p' "$SCOOP_UPLOADS")" = "who-fic.json.sha256"
+test "$(sed -n '2p' "$SCOOP_UPLOADS")" = "who-fic.json"
+test ! -e "$SCOOP_PUTS"
+rm -f "$SCOOP_UPLOADS"
+
+# Incomplete GitHub pair fails before touching bucket.
+mv scoop-store/who-fic.json.sha256 saved-scoop-sha
+reject env SCOOP_BUCKET_REPO=who-fic-rust/scoop-bucket SCOOP_BUCKET_TOKEN=tok \
+  bin/publish-scoop 1.2.3 bucket/who-fic.json
+test ! -e "$SCOOP_UPLOADS"
+test ! -e "$SCOOP_PUTS"
+mv saved-scoop-sha scoop-store/who-fic.json.sha256
+
+# Corrupted published manifest fails before touching bucket.
+cp scoop-store/who-fic.json saved-scoop-json
+printf '{}\n' > scoop-store/who-fic.json
+reject env SCOOP_BUCKET_REPO=who-fic-rust/scoop-bucket SCOOP_BUCKET_TOKEN=tok \
+  bin/publish-scoop 1.2.3 bucket/who-fic.json
+test ! -e "$SCOOP_PUTS"
+mv saved-scoop-json scoop-store/who-fic.json
+
+# Invalid bucket repo format and non-404 API error fail without PUT.
+reject env SCOOP_BUCKET_REPO="bad repo" SCOOP_BUCKET_TOKEN=tok \
+  bin/publish-scoop --bucket-only 1.2.3 bucket/who-fic.json
+reject env SCOOP_BUCKET_REPO=who-fic-rust/scoop-bucket SCOOP_BUCKET_TOKEN=tok SCOOP_API_FAIL=403 \
+  bin/publish-scoop --bucket-only 1.2.3 bucket/who-fic.json
+test ! -e "$SCOOP_PUTS"
+
+# Fresh external bucket (404 -> create without sha), then rerun (200 identical -> skip PUT).
+env SCOOP_BUCKET_REPO=who-fic-rust/scoop-bucket SCOOP_BUCKET_TOKEN=tok \
+  bin/publish-scoop 1.2.3 bucket/who-fic.json >/dev/null
+test ! -e "$SCOOP_UPLOADS"
+test "$(wc -l < "$SCOOP_PUTS" | tr -d ' ')" = 1
+grep -Fq "repos/who-fic-rust/scoop-bucket/contents/bucket/who-fic.json sha= msg=Update who-fic to 1.2.3" "$SCOOP_PUTS"
+cmp bucket/who-fic.json scoop-bucket-store/who-fic.json
+rm -f "$SCOOP_PUTS"
+env SCOOP_BUCKET_REPO=who-fic-rust/scoop-bucket SCOOP_BUCKET_TOKEN=tok \
+  bin/publish-scoop 1.2.3 bucket/who-fic.json >/dev/null
+test ! -e "$SCOOP_UPLOADS"
+test ! -e "$SCOOP_PUTS"
+
+# Outdated external bucket (200 differing -> PUT with existing sha).
+printf '{"version":"0.1.0"}\n' > scoop-bucket-store/who-fic.json
+printf 'deadbeef\n' > scoop-bucket-store/sha
+env SCOOP_BUCKET_REPO=who-fic-rust/scoop-bucket SCOOP_BUCKET_TOKEN=tok \
+  bin/publish-scoop --bucket-only 1.2.3 bucket/who-fic.json >/dev/null
+test "$(wc -l < "$SCOOP_PUTS" | tr -d ' ')" = 1
+grep -Fq "sha=deadbeef msg=Update who-fic to 1.2.3" "$SCOOP_PUTS"
+cmp bucket/who-fic.json scoop-bucket-store/who-fic.json
+rm -f bin/gh
 
 # Debian package generator: reproducibility, inspection, and negative cases.
 tar -xOf assets/who-fic-1.2.3-x86_64-unknown-linux-musl.tar.gz who-fic > bin-amd64

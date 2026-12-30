@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Verify Chocolatey package source files and optional .nupkg offline."""
+
+import hashlib
+import io
+from pathlib import Path, PureWindowsPath
+import re
+import stat
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+
+REPO = "who-fic-rust/who-fic-rust"
+NUSPEC_NS = "http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd"
+PACKED_NUSPEC_NAMESPACES = {
+    NUSPEC_NS,
+    "http://schemas.microsoft.com/packaging/2011/08/nuspec.xsd",
+    "http://schemas.microsoft.com/packaging/2010/07/nuspec.xsd",
+}
+VERSION_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+)?$")
+SHA256_RE = re.compile(r"^[0-9A-Fa-f]{64}$")
+FORBIDDEN_EXTENSIONS = {
+    ".exe",
+    ".dll",
+    ".zip",
+    ".msi",
+    ".msu",
+    ".cab",
+    ".7z",
+    ".tar",
+    ".gz",
+    ".xz",
+}
+
+
+def parse_xml_safe(raw: bytes, label: str) -> ET.Element:
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{label} is not valid UTF-8") from exc
+    if text.startswith("\ufeff"):
+        raise ValueError(f"{label} must not start with a UTF-8 BOM")
+    lower = text.lower()
+    if "<!doctype" in lower or "<!entity" in lower:
+        raise ValueError(f"{label} must not contain DOCTYPE or ENTITY declarations")
+    try:
+        return ET.fromstring(text)
+    except ET.ParseError as exc:
+        raise ValueError(f"{label} is not well-formed XML: {exc}") from exc
+
+
+def split_tag(tag: str):
+    if tag.startswith("{") and "}" in tag:
+        ns, local = tag[1:].split("}", 1)
+        return ns, local
+    return "", tag
+
+
+def extract_metadata(root: ET.Element, allowed_namespaces: set[str], label: str) -> dict[str, str]:
+    ns, local = split_tag(root.tag)
+    if local != "package" or ns not in allowed_namespaces:
+        raise ValueError(f"{label} has unexpected root element {root.tag!r}")
+    meta_elems = [child for child in root if split_tag(child.tag) == (ns, "metadata")]
+    if len(meta_elems) != 1:
+        raise ValueError(f"{label} must contain exactly one <metadata> element")
+    metadata: dict[str, str] = {}
+    for child in meta_elems[0]:
+        c_ns, c_local = split_tag(child.tag)
+        if c_ns != ns:
+            raise ValueError(f"{label} metadata child {child.tag!r} has wrong namespace")
+        if c_local in metadata:
+            raise ValueError(f"{label} has duplicate metadata element <{c_local}>")
+        if list(child):
+            # Allow an empty <dependencies/> container in packed nuspec only if empty,
+            # handled by caller; non-empty nested elements are unexpected here.
+            raise ValueError(f"{label} metadata element <{c_local}> must not contain child elements")
+        metadata[c_local] = (child.text or "").strip()
+    return metadata
+
+
+def verify_source_nuspec(nuspec_path: Path, version: str) -> dict[str, str]:
+    root = parse_xml_safe(nuspec_path.read_bytes(), "who-fic.nuspec")
+    metadata = extract_metadata(root, {NUSPEC_NS}, "who-fic.nuspec")
+    tag = f"who-fic-cli-v{version}"
+    expected = {
+        "id": "who-fic",
+        "version": version,
+        "packageSourceUrl": f"https://github.com/{REPO}/tree/main/bin",
+        "owners": "who-fic-rust",
+        "title": "who-fic",
+        "authors": "Joel Parker Henderson",
+        "projectUrl": f"https://github.com/{REPO}",
+        "licenseUrl": f"https://github.com/{REPO}/blob/{tag}/LICENSE.md",
+        "requireLicenseAcceptance": "false",
+        "projectSourceUrl": f"https://github.com/{REPO}",
+        "docsUrl": "https://who-fic-rust.github.io/who-fic-rust/",
+        "bugTrackerUrl": f"https://github.com/{REPO}/issues",
+        "releaseNotes": f"https://github.com/{REPO}/releases/tag/{tag}",
+    }
+    for key, value in expected.items():
+        if metadata.get(key) != value:
+            raise ValueError(
+                f"who-fic.nuspec <{key}> expected {value!r}, got {metadata.get(key)!r}"
+            )
+
+    tags = metadata.get("tags", "")
+    if not tags or "," in tags:
+        raise ValueError("who-fic.nuspec <tags> must be non-empty and space-separated")
+    tag_words = tags.split()
+    lower_words = [w.lower() for w in tag_words]
+    if "who-fic" not in lower_words:
+        raise ValueError("who-fic.nuspec <tags> must include 'who-fic'")
+    if "chocolatey" in lower_words:
+        raise ValueError("who-fic.nuspec <tags> must not include 'chocolatey'")
+
+    summary = metadata.get("summary", "")
+    if not summary:
+        raise ValueError("who-fic.nuspec <summary> must not be empty")
+    description = metadata.get("description", "")
+    if len(description) < 30:
+        raise ValueError("who-fic.nuspec <description> is too short")
+
+    files_elems = [child for child in root if split_tag(child.tag) == (NUSPEC_NS, "files")]
+    if len(files_elems) != 1:
+        raise ValueError("who-fic.nuspec must contain exactly one <files> element")
+    file_entries = list(files_elems[0])
+    if len(file_entries) != 1:
+        raise ValueError("who-fic.nuspec <files> must contain exactly one <file> element")
+    entry = file_entries[0]
+    if (
+        split_tag(entry.tag) != (NUSPEC_NS, "file")
+        or entry.attrib.get("src") != r"tools\**"
+        or entry.attrib.get("target") != "tools"
+    ):
+        raise ValueError("who-fic.nuspec <file> must map tools\\** to tools")
+
+    return metadata
+
+
+def verify_install_script(
+    script_path: Path,
+    version: str,
+    expect_x64: str | None,
+    expect_arm64: str | None,
+) -> tuple[bytes, str, str]:
+    raw = script_path.read_bytes()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("tools/chocolateyinstall.ps1 is not valid UTF-8") from exc
+    if text.startswith("\ufeff"):
+        raise ValueError("tools/chocolateyinstall.ps1 must not start with a UTF-8 BOM")
+    if "$ErrorActionPreference = 'Stop'" not in text:
+        raise ValueError("tools/chocolateyinstall.ps1 must set $ErrorActionPreference = 'Stop'")
+
+    base = f"https://github.com/{REPO}/releases/download/who-fic-cli-v{version}"
+    expected_arm64_url = f"{base}/who-fic-{version}-aarch64-pc-windows-msvc.zip"
+    expected_x64_url = f"{base}/who-fic-{version}-x86_64-pc-windows-msvc.zip"
+
+    branch_re = re.compile(
+        r"if\s*\(\s*\$arch\s+-eq\s+'ARM64'\s*\)\s*\{(?P<arm>[^}]*)\}\s*"
+        r"elseif\s*\(\s*\$arch\s+-eq\s+'AMD64'\s*\)\s*\{(?P<x64>[^}]*)\}\s*"
+        r"else\s*\{(?P<other>[^}]*)\}",
+        re.S,
+    )
+    match = branch_re.search(text)
+    if not match:
+        raise ValueError("tools/chocolateyinstall.ps1 missing ARM64/AMD64/else architecture switch")
+
+    def extract_branch(body: str, label: str, expected_url: str) -> str:
+        urls = re.findall(r"\$url64\s*=\s*'([^']+)'", body)
+        shas = re.findall(r"\$checksum64\s*=\s*'([^']+)'", body)
+        if urls != [expected_url]:
+            raise ValueError(f"{label} branch URL expected {expected_url!r}, got {urls!r}")
+        if len(shas) != 1 or not SHA256_RE.match(shas[0]):
+            raise ValueError(f"{label} branch must specify one 64-hex SHA-256 checksum")
+        return shas[0].upper()
+
+    arm64_sha = extract_branch(match.group("arm"), "ARM64", expected_arm64_url)
+    x64_sha = extract_branch(match.group("x64"), "AMD64", expected_x64_url)
+    if "throw " not in match.group("other"):
+        raise ValueError("else branch must reject unsupported architectures with throw")
+
+    # Reject stray download URLs outside the two expected release ZIPs.
+    download_urls = re.findall(r"https://[^\s'\"]+\.zip", text)
+    if sorted(download_urls) != sorted([expected_arm64_url, expected_x64_url]):
+        raise ValueError(f"unexpected download URLs in install script: {download_urls!r}")
+
+    if arm64_sha == x64_sha:
+        raise ValueError("ARM64 and AMD64 checksums must not be identical")
+    if expect_x64 is not None and x64_sha != expect_x64:
+        raise ValueError(f"AMD64 checksum {x64_sha} does not match expected {expect_x64}")
+    if expect_arm64 is not None and arm64_sha != expect_arm64:
+        raise ValueError(f"ARM64 checksum {arm64_sha} does not match expected {expect_arm64}")
+
+    required_snippets = [
+        "unzipLocation  = $toolsDir",
+        "url64bit       = $url64",
+        "checksum64     = $checksum64",
+        "checksumType64 = 'sha256'",
+        "Install-ChocolateyZipPackage @packageArgs",
+    ]
+    for snippet in required_snippets:
+        if snippet not in text:
+            raise ValueError(f"tools/chocolateyinstall.ps1 missing {snippet!r}")
+
+    return raw, x64_sha, arm64_sha
+
+
+def verify_package_dir(
+    pkg_dir: Path,
+    version: str,
+    expect_x64: str | None,
+    expect_arm64: str | None,
+) -> tuple[dict[str, str], bytes]:
+    if not pkg_dir.is_dir() or pkg_dir.is_symlink():
+        raise ValueError(f"{pkg_dir} is not a directory")
+
+    allowed_root = {
+        "who-fic.nuspec",
+        "tools",
+        f"who-fic.{version}.nupkg",
+        f"who-fic.{version}.nupkg.sha256",
+    }
+    root_entries = {p.name: p for p in pkg_dir.iterdir()}
+    unexpected = sorted(set(root_entries) - allowed_root)
+    if unexpected:
+        raise ValueError(f"unexpected entries in package directory: {unexpected!r}")
+    if "who-fic.nuspec" not in root_entries or "tools" not in root_entries:
+        raise ValueError("package directory must contain who-fic.nuspec and tools/")
+
+    nuspec_path = root_entries["who-fic.nuspec"]
+    tools_dir = root_entries["tools"]
+    if not nuspec_path.is_file() or nuspec_path.is_symlink():
+        raise ValueError("who-fic.nuspec must be a regular file")
+    if not tools_dir.is_dir() or tools_dir.is_symlink():
+        raise ValueError("tools must be a directory")
+
+    for opt_name in (f"who-fic.{version}.nupkg", f"who-fic.{version}.nupkg.sha256"):
+        if opt_name in root_entries:
+            opt = root_entries[opt_name]
+            if not opt.is_file() or opt.is_symlink():
+                raise ValueError(f"{opt_name} must be a regular file")
+
+    tools_entries = list(tools_dir.iterdir())
+    if len(tools_entries) != 1 or tools_entries[0].name != "chocolateyinstall.ps1":
+        raise ValueError(
+            f"tools/ must contain only chocolateyinstall.ps1, found {[p.name for p in tools_entries]!r}"
+        )
+    script_path = tools_entries[0]
+    if not script_path.is_file() or script_path.is_symlink():
+        raise ValueError("tools/chocolateyinstall.ps1 must be a regular file")
+
+    metadata = verify_source_nuspec(nuspec_path, version)
+    script_bytes, _, _ = verify_install_script(script_path, version, expect_x64, expect_arm64)
+    return metadata, script_bytes
+
+
+def verify_nupkg(
+    nupkg_path: Path,
+    version: str,
+    source_metadata: dict[str, str],
+    source_script: bytes,
+) -> str:
+    expected_name = f"who-fic.{version}.nupkg"
+    if nupkg_path.name != expected_name:
+        raise ValueError(f"nupkg filename expected {expected_name!r}, got {nupkg_path.name!r}")
+    if not nupkg_path.is_file() or nupkg_path.is_symlink():
+        raise ValueError(f"{nupkg_path} is not a regular file")
+
+    data = nupkg_path.read_bytes()
+    digest = hashlib.sha256(data).hexdigest()
+
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        entries = archive.infolist()
+        seen_lower: set[str] = set()
+        normalized: dict[str, zipfile.ZipInfo] = {}
+        for entry in entries:
+            win_path = PureWindowsPath(entry.filename)
+            if (
+                entry.filename.startswith(("/", "\\"))
+                or win_path.is_absolute()
+                or win_path.drive
+                or ".." in win_path.parts
+            ):
+                raise ValueError(f"unsafe archive path {entry.filename!r}")
+            if entry.create_system == 3 and stat.S_IFMT(entry.external_attr >> 16) not in (
+                0,
+                stat.S_IFREG,
+                stat.S_IFDIR,
+            ):
+                raise ValueError(f"unsupported archive member type {entry.filename!r}")
+            norm = entry.filename.replace("\\", "/").rstrip("/")
+            if not norm:
+                raise ValueError(f"empty archive path {entry.filename!r}")
+            if norm.lower() in seen_lower:
+                raise ValueError(f"duplicate archive member {entry.filename!r}")
+            seen_lower.add(norm.lower())
+            if not entry.is_dir():
+                suffix = Path(norm).suffix.lower()
+                if suffix in FORBIDDEN_EXTENSIONS:
+                    raise ValueError(f"nupkg must not embed binary/archive {entry.filename!r}")
+                normalized[norm] = entry
+
+        for required in ("[Content_Types].xml", "_rels/.rels", "who-fic.nuspec"):
+            if required not in normalized:
+                raise ValueError(f"nupkg missing required member {required!r}")
+
+        parse_xml_safe(archive.read(normalized["[Content_Types].xml"]), "[Content_Types].xml")
+        parse_xml_safe(archive.read(normalized["_rels/.rels"]), "_rels/.rels")
+
+        packed_nuspec = parse_xml_safe(archive.read(normalized["who-fic.nuspec"]), "packed who-fic.nuspec")
+        packed_metadata = extract_metadata(packed_nuspec, PACKED_NUSPEC_NAMESPACES, "packed who-fic.nuspec")
+        # Ignore an empty <dependencies/> if emitted by NuGet serializer.
+        if packed_metadata.get("dependencies") == "" and "dependencies" not in source_metadata:
+            packed_metadata.pop("dependencies")
+        if packed_metadata != source_metadata:
+            raise ValueError("packed who-fic.nuspec metadata differs from source")
+
+        tool_files = [name for name in normalized if name.lower().startswith("tools/")]
+        if tool_files != ["tools/chocolateyinstall.ps1"]:
+            raise ValueError(f"nupkg tools/ must contain only chocolateyinstall.ps1, found {tool_files!r}")
+        if archive.read(normalized["tools/chocolateyinstall.ps1"]) != source_script:
+            raise ValueError("packed tools/chocolateyinstall.ps1 differs from source")
+
+    return digest
+
+
+def main(argv: list[str]) -> int:
+    expect_x64: str | None = None
+    expect_arm64: str | None = None
+    positional: list[str] = []
+    idx = 0
+    while idx < len(argv):
+        arg = argv[idx]
+        if arg == "--expect-x64":
+            if idx + 1 >= len(argv):
+                raise ValueError("--expect-x64 requires a SHA-256 value")
+            expect_x64 = argv[idx + 1].upper()
+            idx += 2
+        elif arg == "--expect-arm64":
+            if idx + 1 >= len(argv):
+                raise ValueError("--expect-arm64 requires a SHA-256 value")
+            expect_arm64 = argv[idx + 1].upper()
+            idx += 2
+        elif arg.startswith("-"):
+            raise ValueError(f"unknown option {arg!r}")
+        else:
+            positional.append(arg)
+            idx += 1
+
+    if len(positional) not in (2, 3):
+        sys.exit(
+            "usage: bin/verify-choco [--expect-x64 SHA256] [--expect-arm64 SHA256] VERSION PACKAGE_DIR [NUPKG]"
+        )
+
+    version = positional[0]
+    if not VERSION_RE.match(version):
+        raise ValueError(f"invalid Chocolatey version {version!r}")
+    if expect_x64 is not None and not SHA256_RE.match(expect_x64):
+        raise ValueError(f"invalid --expect-x64 digest {expect_x64!r}")
+    if expect_arm64 is not None and not SHA256_RE.match(expect_arm64):
+        raise ValueError(f"invalid --expect-arm64 digest {expect_arm64!r}")
+
+    pkg_dir = Path(positional[1])
+    source_metadata, source_script = verify_package_dir(pkg_dir, version, expect_x64, expect_arm64)
+    if len(positional) == 3:
+        digest = verify_nupkg(Path(positional[2]), version, source_metadata, source_script)
+        print(digest)
+    else:
+        print("ok")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except (OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile) as error:
+        sys.exit(f"verify-choco: {error}")

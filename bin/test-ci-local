@@ -150,10 +150,13 @@ assert_not_contains "$crates" "who-fic-icd" "fake closure excludes its dependenc
 classify who-fic-cli/src/lib.rs
 assert_eq "$crates" "-p who-fic -p who-fic-cli" "cli closure"
 
-# Homebrew formula and cargo-dist config -> no Cargo work
+# Homebrew formula, Scoop bucket manifest, and cargo-dist config -> no Cargo work
 classify Formula/who-fic.rb
 assert_eq "$rust" "false" "formula-only sets rust=false"
 assert_eq "$ci" "true" "formula-only sets ci=true"
+classify bucket/who-fic.json
+assert_eq "$rust" "false" "scoop-bucket-only sets rust=false"
+assert_eq "$ci" "true" "scoop-bucket-only sets ci=true"
 classify dist-workspace.toml
 assert_eq "$rust" "false" "dist-workspace.toml sets rust=false"
 assert_eq "$ci" "true" "dist-workspace.toml sets ci=true"
