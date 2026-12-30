@@ -338,11 +338,13 @@ psmdcp = (
 )
 
 with zipfile.ZipFile(out_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+    # Mirror .NET XmlWriter in `choco pack`, which emits a UTF-8 BOM on OPC XML.
+    bom = b"\xef\xbb\xbf"
     if mode != "missing-ct":
-        zf.writestr("[Content_Types].xml", content_types)
-    zf.writestr("_rels/.rels", rels)
-    zf.writestr("package/services/metadata/core-properties/0123456789abcdef.psmdcp", psmdcp)
-    zf.writestr("who-fic.nuspec", packed_nuspec)
+        zf.writestr("[Content_Types].xml", bom + content_types)
+    zf.writestr("_rels/.rels", bom + rels)
+    zf.writestr("package/services/metadata/core-properties/0123456789abcdef.psmdcp", bom + psmdcp)
+    zf.writestr("who-fic.nuspec", bom + packed_nuspec)
     zf.writestr("tools/chocolateyinstall.ps1", script)
     if mode == "alt-guid":
         zf.writestr("package/services/metadata/core-properties/fedcba9876543210.psmdcp", psmdcp)

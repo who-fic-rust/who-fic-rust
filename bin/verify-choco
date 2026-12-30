@@ -34,12 +34,12 @@ FORBIDDEN_EXTENSIONS = {
 }
 
 
-def parse_xml_safe(raw: bytes, label: str) -> ET.Element:
+def parse_xml_safe(raw: bytes, label: str, *, allow_bom: bool = False) -> ET.Element:
     try:
-        text = raw.decode("utf-8")
+        text = raw.decode("utf-8-sig" if allow_bom else "utf-8")
     except UnicodeDecodeError as exc:
         raise ValueError(f"{label} is not valid UTF-8") from exc
-    if text.startswith("\ufeff"):
+    if not allow_bom and text.startswith("\ufeff"):
         raise ValueError(f"{label} must not start with a UTF-8 BOM")
     lower = text.lower()
     if "<!doctype" in lower or "<!entity" in lower:
@@ -307,10 +307,23 @@ def verify_nupkg(
             if required not in normalized:
                 raise ValueError(f"nupkg missing required member {required!r}")
 
-        parse_xml_safe(archive.read(normalized["[Content_Types].xml"]), "[Content_Types].xml")
-        parse_xml_safe(archive.read(normalized["_rels/.rels"]), "_rels/.rels")
+        # .NET XmlWriter in `choco pack` writes OPC XML files with a UTF-8 BOM.
+        parse_xml_safe(
+            archive.read(normalized["[Content_Types].xml"]),
+            "[Content_Types].xml",
+            allow_bom=True,
+        )
+        parse_xml_safe(
+            archive.read(normalized["_rels/.rels"]),
+            "_rels/.rels",
+            allow_bom=True,
+        )
 
-        packed_nuspec = parse_xml_safe(archive.read(normalized["who-fic.nuspec"]), "packed who-fic.nuspec")
+        packed_nuspec = parse_xml_safe(
+            archive.read(normalized["who-fic.nuspec"]),
+            "packed who-fic.nuspec",
+            allow_bom=True,
+        )
         packed_metadata = extract_metadata(packed_nuspec, PACKED_NUSPEC_NAMESPACES, "packed who-fic.nuspec")
         # Ignore an empty <dependencies/> if emitted by NuGet serializer.
         if packed_metadata.get("dependencies") == "" and "dependencies" not in source_metadata:
