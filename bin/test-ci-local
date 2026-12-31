@@ -10,6 +10,9 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 GIT_CONFIG_NOSYSTEM=1
 GIT_CONFIG_GLOBAL=/dev/null
 export GIT_CONFIG_NOSYSTEM GIT_CONFIG_GLOBAL
+# Fixture builds must not share a caller's (or the pre-push hook's) target, and
+# fixtures must not inherit the settings of the run that launched them.
+unset CARGO_TARGET_DIR CI_PRE_PUSH_MODE CI_PRE_PUSH_NO_CACHE CI_PRE_PUSH_DRY_RUN CI_ALLOW_MISSING_TOOLS
 
 if [ "${CI_TEST_ISOLATION_PROBE:-0}" = "1" ]; then
   probe_dir="$(mktemp -d "${TMPDIR:-/tmp}/who-fic-git-probe.XXXXXX")"
@@ -489,7 +492,7 @@ assert_eq "$(cat "$STUB_LOG")" "--changed $base_sha..$head_sha
 --changed $older_sha..$head_sha
 --smoke" "only matching ranges share a changed pass"
 
-echo "5. Testing .githooks/pre-push restaged, untracked, and non-HEAD pushes (A36)..."
+echo "5. Testing .githooks/pre-push uncommitted, untracked, and non-HEAD pushes (A36, A51)..."
 # Dirty working tree with untracked files never reuses a cached pass.
 : > "$STUB_LOG"
 printf 'one\n' > "$WORK_REPO/untracked.txt"
@@ -515,36 +518,61 @@ git -C "$REAL_REPO" add README.md bin/ci-local bin/ci-changes .githooks/pre-push
 git -C "$REAL_REPO" commit -q -m "base"
 a36_base="$(git -C "$REAL_REPO" rev-parse HEAD)"
 
-# Restaged llms.json probe: status stays `A  llms.json` on both runs.
-printf '{}\n' > "$REAL_REPO/llms.json"
-git -C "$REAL_REPO" add llms.json
-if printf 'refs/heads/main %s refs/heads/main %s\n' "$a36_base" "$a36_init" |
-  (cd "$REAL_REPO" && CI_PRE_PUSH_MODE=changed CI_SKIP_SELF_TEST=1 .githooks/pre-push origin m1 >/dev/null 2>&1); then
-  pass
-else
-  fail "staged valid llms.json should pass pre-push"
-fi
-printf '{\n' > "$REAL_REPO/llms.json"
-git -C "$REAL_REPO" add llms.json
-if printf 'refs/heads/main %s refs/heads/main %s\n' "$a36_base" "$a36_init" |
-  (cd "$REAL_REPO" && CI_PRE_PUSH_MODE=changed CI_SKIP_SELF_TEST=1 .githooks/pre-push origin m1 >/dev/null 2>&1); then
-  fail "restaged invalid llms.json must not reuse cached pass"
-else
-  pass
-fi
-git -C "$REAL_REPO" reset -q HEAD llms.json
-rm -f "$REAL_REPO/llms.json"
-
-# Replacing untracked content also leaves porcelain status unchanged.
-printf '{}\n' > "$REAL_REPO/llms.json"
-git -C "$REAL_REPO" config status.showUntrackedFiles no
-check_untracked() {
-  printf 'refs/heads/main %s refs/heads/main %s\n' "$a36_base" "$a36_init" |
-    (cd "$REAL_REPO" && CI_PRE_PUSH_MODE=changed CI_SKIP_SELF_TEST=1 .githooks/pre-push origin m1 >/dev/null 2>&1)
+# A51: the pushed commit decides the result, not uncommitted edits.
+push_head() {
+  printf 'refs/heads/main %s refs/heads/main %s\n' "$(git -C "${1:-$REAL_REPO}" rev-parse HEAD)" "$a36_init" |
+    (cd "${1:-$REAL_REPO}" && CI_PRE_PUSH_MODE=changed CI_PRE_PUSH_NO_CACHE=1 CI_SKIP_SELF_TEST=1 \
+      .githooks/pre-push origin m1 >/dev/null 2>&1)
 }
-if check_untracked; then pass; else fail "valid untracked JSON should pass"; fi
 printf '{\n' > "$REAL_REPO/llms.json"
-if check_untracked; then fail "untracked edits must invalidate the pass"; else pass; fi
+git -C "$REAL_REPO" add llms.json
+if push_head; then pass; else fail "staged but uncommitted JSON must not decide the push"; fi
+git -C "$REAL_REPO" commit -q -m "broken"
+printf '{}\n' > "$REAL_REPO/llms.json"
+if push_head; then fail "an uncommitted fix must not pass a broken HEAD"; else pass; fi
+git -C "$REAL_REPO" add llms.json
+git -C "$REAL_REPO" commit -q -m "fixed"
+printf '{\n' > "$REAL_REPO/llms.json"
+if push_head; then pass; else fail "an uncommitted break must not fail a good HEAD"; fi
+git -C "$REAL_REPO" checkout -q -- llms.json
+
+# Untracked files, even hidden ones, are not part of the pushed commit.
+git -C "$REAL_REPO" config status.showUntrackedFiles no
+printf '[x](missing.md)\n' > "$REAL_REPO/untracked.md"
+if push_head; then pass; else fail "untracked files must not decide the push"; fi
+rm -f "$REAL_REPO/untracked.md"
+
+# Git exports GIT_DIR to hooks run from a linked worktree.
+git -C "$REAL_REPO" worktree add -q --detach "$TMP_ROOT/a51-linked" HEAD
+printf '{\n' > "$TMP_ROOT/a51-linked/llms.json"
+git -C "$TMP_ROOT/a51-linked" commit -q -am "broken in linked worktree"
+printf '{}\n' > "$TMP_ROOT/a51-linked/llms.json"
+git init -q --bare "$TMP_ROOT/a51-remote.git"
+# The remote needs the parent, or the hook cannot scope the range.
+git -C "$REAL_REPO" push -q "$TMP_ROOT/a51-remote.git" HEAD:refs/heads/main
+git -C "$REAL_REPO" config core.hooksPath .githooks
+linked_push() {
+  (cd "$TMP_ROOT/a51-linked" && CI_PRE_PUSH_MODE=changed CI_PRE_PUSH_NO_CACHE=1 CI_SKIP_SELF_TEST=1 \
+    git push -q "$TMP_ROOT/a51-remote.git" HEAD:refs/heads/main > "$TMP_ROOT/a51.log" 2>&1)
+}
+if linked_push; then
+  fail "linked worktree push of a broken commit must fail"
+else
+  assert_contains "$(cat "$TMP_ROOT/a51.log")" "doc/link checks" "linked worktree push fails in the doc check"
+fi
+git -C "$TMP_ROOT/a51-linked" add llms.json
+git -C "$TMP_ROOT/a51-linked" commit -q -m "fixed in linked worktree"
+if linked_push; then
+  pass
+else
+  fail "linked worktree push of a good commit should pass: $(cat "$TMP_ROOT/a51.log")"
+fi
+# The checks build throwaway repositories, which an exported GIT_DIR would hijack.
+printf '#!/bin/sh\n[ -z "${GIT_DIR:-}" ]\n' > "$TMP_ROOT/a51-linked/bin/ci-local"
+git -C "$TMP_ROOT/a51-linked" commit -q -am "stub that rejects GIT_DIR"
+if linked_push; then pass; else fail "the hook must not pass GIT_DIR to the checks"; fi
+git -C "$REAL_REPO" config --unset core.hooksPath
+git -C "$REAL_REPO" reset -q --hard "$a36_base"
 
 # Pushing a commit tip different from HEAD checks the pushed commit's tree.
 printf '{}\n' > "$REAL_REPO/llms.json"
@@ -698,6 +726,89 @@ META
 crypto_err="$("$SCRIPT_DIR/check-crypto-inventory" --tree-file "$CRYPTO_TREE" --metadata-file "$CRYPTO_META" 2>&1 || true)"
 assert_contains "$crypto_err" "unlisted-tls-provider" "check-crypto-inventory rejects unlisted crypto crate"
 
+echo "7b. Testing bin/check-doc-claims on public pages (A49, A54)..."
+if [ -f "$ROOT/docs/index.html" ]; then
+  if "$SCRIPT_DIR/check-doc-claims" "$ROOT"; then
+    pass
+  else
+    fail "public pages disagree with the repository"
+  fi
+fi
+CLAIMS="$TMP_ROOT/claims"
+mkdir -p "$CLAIMS/docs" "$CLAIMS/demo" "$CLAIMS/bin"
+printf '[workspace]\nmembers = [\n    "demo",\n]\n\n[workspace.package]\nversion = "1.2.3"\n' > "$CLAIMS/Cargo.toml"
+printf '[package]\nname = "demo"\nversion.workspace = true\n' > "$CLAIMS/demo/Cargo.toml"
+claims_page() {
+  printf '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"hasPart":[{"name":"demo","version":"%s"}]}]}</script>\n' "$1" > "$CLAIMS/docs/index.html"
+}
+claims_fail() {
+  if "$SCRIPT_DIR/check-doc-claims" "$CLAIMS" >/dev/null 2>&1; then fail "$1"; else pass; fi
+}
+claims_page 1.2.3
+if "$SCRIPT_DIR/check-doc-claims" "$CLAIMS"; then pass; else fail "matching versions should pass"; fi
+claims_page 1.2.2
+claims_fail "stale JSON-LD version must fail"
+claims_page 1.2.3
+printf 'irm https://example.invalid/who-fic-cli-installer.ps1 | iex\n' > "$CLAIMS/README.md"
+claims_fail "PowerShell command without the checksum note must fail"
+printf 'This script does not verify\nchecksums.\nirm https://example.invalid/who-fic-cli-installer.ps1 | iex\n' > "$CLAIMS/README.md"
+if "$SCRIPT_DIR/check-doc-claims" "$CLAIMS"; then pass; else fail "a wrapped note should count"; fi
+
+# A52: a page that offers APT must say when APT lags the released version.
+mkdir -p "$CLAIMS/bucket" "$CLAIMS/docs/apt/dists/stable/main/binary-amd64"
+printf '{"version": "1.2.3"}\n' > "$CLAIMS/bucket/who-fic.json"
+apt_index() {
+  printf 'Package: who-fic\nVersion: %s\n' "$1" > "$CLAIMS/docs/apt/dists/stable/main/binary-amd64/Packages"
+}
+printf 'deb https://who-fic-rust.github.io/who-fic-rust/apt stable main\n' > "$CLAIMS/README.md"
+apt_index 1.2.2
+claims_fail "a lagging APT repository without a note must fail"
+printf 'The APT repository currently serves\nwho-fic 1.2.2.\n' >> "$CLAIMS/README.md"
+if "$SCRIPT_DIR/check-doc-claims" "$CLAIMS"; then pass; else fail "a lagging APT repository with a note should pass"; fi
+apt_index 1.2.3
+claims_fail "a note that APT lags must go once APT is current"
+rm -rf "$CLAIMS/README.md" "$CLAIMS/bucket" "$CLAIMS/docs/apt"
+
+# The documentation check runs it, so a stale page fails bin/ci-local.
+claims_page 1.2.3
+git -C "$CLAIMS" init -q -b main
+git -C "$CLAIMS" add .
+git -C "$CLAIMS" -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -q -m initial
+claims_page 1.2.2
+cp "$SCRIPT_DIR/ci-local" "$SCRIPT_DIR/ci-changes" "$SCRIPT_DIR/check-doc-claims" "$CLAIMS/bin/"
+if CI_SKIP_SELF_TEST=1 "$CLAIMS/bin/ci-local" --changed > "$TMP_ROOT/claims.log" 2>&1; then
+  fail "bin/ci-local must fail on a stale page"
+else
+  assert_contains "$(cat "$TMP_ROOT/claims.log")" "JSON-LD lists demo 1.2.2" "ci-local names the stale version"
+fi
+
+echo "7c. Testing that bin/ci-local --full does not skip checks silently (A56)..."
+FULL_REPO="$TMP_ROOT/full-repo"
+FULL_BIN="$TMP_ROOT/full-bin"
+mkdir -p "$FULL_REPO/bin" "$FULL_BIN"
+git -C "$FULL_REPO" init -q -b main
+cp "$SCRIPT_DIR/ci-local" "$SCRIPT_DIR/ci-changes" "$FULL_REPO/bin/"
+printf '#!/bin/sh\nexit 0\n' > "$FULL_REPO/bin/test-serde-forwarding"
+printf '#!/bin/sh\nexit 0\n' > "$FULL_BIN/cargo"
+chmod +x "$FULL_REPO/bin/test-serde-forwarding" "$FULL_BIN/cargo"
+# The argument sets CI_ALLOW_MISSING_TOOLS. A prefix assignment on a function
+# call would outlive it in POSIX sh.
+full_run() {
+  CI_ALLOW_MISSING_TOOLS="$1" CI_SKIP_SELF_TEST=1 CARGO_NEXTEST=0 CARGO_HOME="$TMP_ROOT/no-cargo-home" \
+    PATH="$FULL_BIN:/usr/bin:/bin" "$FULL_REPO/bin/ci-local" --full > "$TMP_ROOT/full.log" 2>&1
+}
+if full_run 0; then
+  fail "--full must fail when cargo-hack, cargo-deny and cargo-audit are missing"
+else
+  assert_contains "$(cat "$TMP_ROOT/full.log")" "missing: cargo-deny" "--full names the missing tool"
+  assert_contains "$(cat "$TMP_ROOT/full.log")" "cargo bench smoke" "--full still runs the remaining checks"
+fi
+if full_run 1; then
+  pass
+else
+  fail "CI_ALLOW_MISSING_TOOLS=1 should allow missing tools"
+fi
+
 # Only the default suite launches the nested script-only run.
 if [ "$WITH_CARGO" = 0 ]; then finish; fi
 echo "8. Testing script and CI changes with a sentinel Cargo executable..."
@@ -705,7 +816,8 @@ SCRIPT_REPO="$TMP_ROOT/script-repo"
 mkdir -p "$SCRIPT_REPO/bin" "$SCRIPT_REPO/.githooks" "$SCRIPT_REPO/fuzz"
 git -C "$SCRIPT_REPO" init -q -b main
 cp "$SCRIPT_DIR/ci-local" "$SCRIPT_DIR/ci-changes" "$SCRIPT_DIR/test-ci-local" \
-  "$SCRIPT_DIR/check-crypto-inventory" "$SCRIPT_DIR/make-ci-minimum-supported-rust-version" "$SCRIPT_REPO/bin/"
+  "$SCRIPT_DIR/check-crypto-inventory" "$SCRIPT_DIR/check-doc-claims" \
+  "$SCRIPT_DIR/make-ci-minimum-supported-rust-version" "$SCRIPT_REPO/bin/"
 cp "$ROOT/.githooks/pre-push" "$SCRIPT_REPO/.githooks/"
 touch "$SCRIPT_REPO/Cargo.toml" "$SCRIPT_REPO/fuzz/Cargo.toml"
 git -C "$SCRIPT_REPO" add Cargo.toml fuzz/Cargo.toml

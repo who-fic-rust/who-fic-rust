@@ -91,11 +91,25 @@ if [ "$mode" != "bucket" ]; then
   if [ "$has_manifest" = true ]; then
     mkdir -p "$work/existing"
     gh release download "$tag" --repo "$repo" --pattern "$asset" --pattern "$asset.sha256" --dir "$(native_path "$work/existing")"
-    cmp -s "$work/existing/$asset" "$manifest" || {
-      echo "publish-scoop: published $asset differs from $manifest" >&2
-      exit 1
-    }
-    awk -v file="$asset" -v digest="$local_digest" '
+    published_digest="$local_digest"
+    if ! cmp -s "$work/existing/$asset" "$manifest"; then
+      # The 0.6.0 asset was generated on Windows with CRLF line endings.
+      # Accept that difference only; its checksum must match its own bytes.
+      published_digest="$("$PYTHON" - "$(native_path "$work/existing/$asset")" "$(native_path "$manifest")" <<'PYTHON'
+import hashlib, sys
+from pathlib import Path
+published = Path(sys.argv[1]).read_bytes()
+if published.replace(b"\r\n", b"\n") != Path(sys.argv[2]).read_bytes():
+    sys.exit(1)
+print(hashlib.sha256(published).hexdigest())
+PYTHON
+)" || {
+        echo "publish-scoop: published $asset differs from $manifest" >&2
+        exit 1
+      }
+      published_digest="$(printf '%s' "$published_digest" | tr -d '\r')"
+    fi
+    awk -v file="$asset" -v digest="$published_digest" '
       { sub(/\r$/, "") }
       NR != 1 || tolower(substr($0, 1, 64)) != digest || (substr($0, 65) != "  " file && substr($0, 65) != " *" file) { exit 1 }
       END { if (NR != 1) exit 1 }

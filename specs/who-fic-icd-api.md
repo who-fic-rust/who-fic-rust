@@ -314,7 +314,8 @@ rejections share one refresh. Local mode never repeats a request.
 `#[non_exhaustive]`, `std::error::Error + Display + Debug`. Variants at
 minimum: `Auth(String)` (token fetch/refresh failed — carries a
 description, see the token-endpoint carve-out above), `Http`
-(transport-level `reqwest::Error`), `Status { status: u16, body: String }`
+(transport-level `reqwest::Error` with its URL removed, so the search text
+is not reachable through `source()`), `Status { status: u16, body: String }`
 (a non-2xx *API* response), `Decode` (an API response body didn't parse
 as the expected JSON shape), `ResponseTooLarge { limit }`, `ResponseAllocation`
 (API-1), `InvalidPathSegment` (API-5), `InvalidBaseUrl`, `RequestTooLarge { limit }`,

@@ -644,7 +644,9 @@ docs already promised, adding no new API surface.
 - [x] Windows binaries in the release workflow; `bin/winget-manifests`
 - [x] Build the Windows binaries of `who-fic-cli-v0.1.0`, then submit
       `who-fic-rust.who-fic` 0.1.0 to `microsoft/winget-pkgs`
-      (https://github.com/microsoft/winget-pkgs/pull/515247)
+      (https://github.com/microsoft/winget-pkgs/pull/515247). On 2026-12-31
+      the newest open submission was 0.4.0
+      (https://github.com/microsoft/winget-pkgs/pull/517201).
 - [x] Tell the winget reviewers to run `who-fic.exe --version`
       (label `Validation-Executable-Error`)
 - [ ] When that pull request is merged, remove the "not in Microsoft's
@@ -1190,11 +1192,8 @@ and the locked fuzz build passed.
    `who-fic-claml` tests are purely synchronous in-memory checks with no
    subprocesses or threads. Run via `bin/ci-local` or unset
    `CARGO_TARGET_*_RUNNER` for clean-room nextest runs.
-2. Check `gh run list --workflow scheduled.yml` for a run newer than
-   `52314947817` (checked 2026-12-29: still only `52314947817` because
-   local commits `28de2ec..HEAD` have not been pushed yet). Confirm that
-   all six targets actually ran on the host triple after pushing before
-   closing the scheduled fuzz task.
+2. The scheduled fuzz task is closed: run `52697689966` passed on
+   2026-12-30 with all six targets on the host triple.
 3. When ready to release, repeat `cargo publish --locked --dry-run -p who-fic-cli`
    on the clean release commit and follow [AGENTS/release.md](AGENTS/release.md).
    The winget 0.5.0 submission remains separate.
@@ -1248,10 +1247,12 @@ and the locked fuzz build passed.
       smoke test, GitHub `.nupkg` + `.sha256` attachment, and CCR push when
       `CHOCOLATEY_API_KEY` is configured), offline tests in
       `bin/test-release-scripts`, and specs/docs updates.
-- [ ] Configure the `CHOCOLATEY_API_KEY` repository secret on GitHub and
-      publish the first `who-fic` release to the Chocolatey Community
-      Repository (`community.chocolatey.org`); once approved, remove the
-      "not in Chocolatey's community repository yet" notes (`AGENTS/release.md`).
+- [x] Configured the `CHOCOLATEY_API_KEY` repository secret and pushed
+      `who-fic` 0.6.0 to `community.chocolatey.org` on 2026-12-30 (release
+      run `52794106144`).
+- [ ] Chocolatey 0.6.0 is under moderation (checked 2026-12-31). Once it is
+      approved, remove the "not in Chocolatey's community repository yet"
+      notes (`AGENTS/release.md`).
 - [x] Windows Scoop packaging and publishing: in-repo Scoop bucket manifest
       `bucket/who-fic.json` (0.6.0), `bin/update-scoop`, `bin/verify-scoop`,
       `bin/publish-scoop`, `.github/workflows/release.yml` `scoop` job

@@ -27,6 +27,9 @@ sudo apt update
 sudo apt install who-fic
 ```
 
+The APT repository currently serves who-fic 0.5.0. For 0.6.0, download the
+`.deb` from the releases page and run `sudo apt install ./<FILE>.deb`.
+
 Windows, with [winget](https://learn.microsoft.com/windows/package-manager/winget/):
 
 ```sh
@@ -65,6 +68,10 @@ PowerShell installer (Windows, `x64` and `arm64`):
 ```powershell
 powershell -ExecutionPolicy Bypass -c "irm https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.ps1 | iex"
 ```
+
+This script does not verify checksums. For SHA-256 verification, use Scoop,
+or download the `.zip` from the releases page and check it against its
+`.sha256` file.
 
 With [`cargo-binstall`](https://github.com/cargo-bins/cargo-binstall):
 

@@ -109,7 +109,8 @@
           "sudo chmod 0644 /etc/apt/keyrings/who-fic.asc /etc/apt/sources.list.d/who-fic.list",
           "sudo apt update",
           "sudo apt install who-fic"
-        ]
+        ],
+        "note": "The APT repository currently serves who-fic 0.5.0; for 0.6.0, use the .deb on the releases page."
       },
       "winget": {
         "platforms": [
@@ -175,7 +176,8 @@
         ],
         "commands": [
           "powershell -ExecutionPolicy Bypass -c \"irm https://github.com/who-fic-rust/who-fic-rust/releases/latest/download/who-fic-cli-installer.ps1 | iex\""
-        ]
+        ],
+        "note": "This script does not verify checksums; for SHA-256 verification, use Scoop or check the .zip against its .sha256 file."
       },
       "cargo_binstall": {
         "platforms": [

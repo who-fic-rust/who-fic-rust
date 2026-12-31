@@ -496,6 +496,24 @@ scoop_out="$(bin/update-scoop 1.2.3)"
 test "$scoop_out" = "$(pwd)/bucket/who-fic.json"
 bin/update-scoop 1.2.3 scoop-2.json >/dev/null
 cmp bucket/who-fic.json scoop-2.json
+# A Windows Python writes "\n" as CRLF in text mode; the manifest must not change.
+mkdir -p crlf-site
+cat > crlf-site/sitecustomize.py <<'PYTHON'
+import pathlib
+
+
+def write_text(self, data, encoding=None, errors=None, newline=None):
+    if newline is None:
+        data = data.replace("\n", "\r\n")
+        newline = ""
+    with self.open("w", encoding=encoding, errors=errors, newline=newline) as handle:
+        return handle.write(data)
+
+
+pathlib.Path.write_text = write_text
+PYTHON
+PYTHONPATH="$work/crlf-site" bin/update-scoop 1.2.3 scoop-crlf.json >/dev/null
+cmp bucket/who-fic.json scoop-crlf.json
 cp bucket/who-fic.json scoop-orig.json
 x64_lower="$(printf '%s' "$x64_sha" | tr '[:upper:]' '[:lower:]')"
 arm64_lower="$(printf '%s' "$arm64_sha" | tr '[:upper:]' '[:lower:]')"
@@ -530,6 +548,7 @@ reject_scoop sh -c "sed 's/$x64_lower/$x64_sha/' scoop-mut.json > scoop-t && mv 
 reject_scoop sh -c 'sed "s/\"version\": \"1.2.3\",/\"version\": \"1.2.3\", \"extra\": true,/" scoop-mut.json > scoop-t && mv scoop-t scoop-mut.json'
 reject_scoop sh -c 'sed "s/\"version\": \"1.2.3\",/\"version\": \"1.2.3\", \"version\": \"1.2.3\",/" scoop-mut.json > scoop-t && mv scoop-t scoop-mut.json'
 reject_scoop python3 -c 'from pathlib import Path; p = Path("scoop-mut.json"); p.write_bytes(b"\xef\xbb\xbf" + p.read_bytes())'
+reject_scoop python3 -c 'from pathlib import Path; p = Path("scoop-mut.json"); p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n"))'
 reject bin/verify-scoop --expect-version 1.2.3 --expect-x64 "$arm64_lower" --expect-arm64 "$x64_lower" bucket/who-fic.json
 
 # Exercise bin/publish-scoop with offline mock gh (release + contents API).
@@ -654,6 +673,25 @@ reject env SCOOP_BUCKET_REPO=who-fic-rust/scoop-bucket SCOOP_BUCKET_TOKEN=tok \
   bin/publish-scoop 1.2.3 bucket/who-fic.json
 test ! -e "$SCOOP_PUTS"
 mv saved-scoop-json scoop-store/who-fic.json
+
+# The 0.6.0 release asset was written on Windows with CRLF line endings. A rerun
+# accepts that difference, and only with a checksum that matches the asset.
+cp scoop-store/who-fic.json saved-scoop-json
+cp scoop-store/who-fic.json.sha256 saved-scoop-sha
+python3 - scoop-store/who-fic.json <<'PYTHON'
+import hashlib, sys
+from pathlib import Path
+path = Path(sys.argv[1])
+path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+digest = hashlib.sha256(path.read_bytes()).hexdigest()
+Path(f"{path}.sha256").write_bytes(f"{digest}  {path.name}\n".encode("ascii"))
+PYTHON
+bin/publish-scoop --github-only 1.2.3 bucket/who-fic.json >/dev/null
+test ! -e "$SCOOP_UPLOADS"
+cp saved-scoop-sha scoop-store/who-fic.json.sha256
+reject bin/publish-scoop --github-only 1.2.3 bucket/who-fic.json
+mv saved-scoop-json scoop-store/who-fic.json
+mv saved-scoop-sha scoop-store/who-fic.json.sha256
 
 # Invalid bucket repo format and non-404 API error fail without PUT.
 reject env SCOOP_BUCKET_REPO="bad repo" SCOOP_BUCKET_TOKEN=tok \
@@ -1262,5 +1300,16 @@ PYTHON
   test ! -e "$DIST_UPLOADS"
   mv saved-store-manifest dist-store/dist-manifest.json
 fi
+
+# No checkout in the release workflow may leave a write token on disk.
+python3 - "$root/.github/workflows/release.yml" <<'PYTHON'
+import re, sys
+from pathlib import Path
+steps = re.split(r"(?m)^      - ", Path(sys.argv[1]).read_text(encoding="utf-8"))
+checkouts = [step for step in steps if "uses: actions/checkout@" in step]
+bad = [step for step in checkouts if not re.search(r"(?m)^\s+persist-credentials: false$", step)]
+if not checkouts or bad:
+    sys.exit(f"release.yml: {len(bad)} of {len(checkouts)} checkout steps keep credentials")
+PYTHON
 
 echo "Release script tests passed"

@@ -25,6 +25,9 @@ esac
 ROOT="$(git rev-parse --show-toplevel)"
 GIT_DIR="$(git rev-parse --git-dir)"
 STAMP_FILE="$GIT_DIR/ci-local-pre-push.stamp"
+# Git exports GIT_DIR and friends to hooks run from a linked worktree. They
+# would point the checks (and their throwaway repositories) at the wrong tree.
+unset $(git rev-parse --local-env-vars)
 
 # Consume all stdin ref lines (`<local_ref> <local_sha> <remote_ref> <remote_sha>`).
 ZERO_SHA="0000000000000000000000000000000000000000"
@@ -74,6 +77,8 @@ fi
 
 NEEDS_ISOLATED_TREE=0
 if [ -n "$PUSHED_SHAS" ]; then
+  # Uncommitted and untracked files are not part of the push.
+  [ "$IS_CLEAN" = "1" ] || NEEDS_ISOLATED_TREE=1
   for sha in $PUSHED_SHAS; do
     if [ "$sha" != "$HEAD_SHA" ]; then
       NEEDS_ISOLATED_TREE=1
@@ -125,7 +130,9 @@ if [ "$NEEDS_ISOLATED_TREE" = "1" ]; then
       cleanup_wt
       exit 1
     fi
-    "$TMP_WT/bin/ci-local" "$@"
+    # Keep build output between pushes. The fresh checkout has newer
+    # timestamps, so Cargo rebuilds the workspace crates from it.
+    CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target/pre-push}" "$TMP_WT/bin/ci-local" "$@"
     cleanup_wt
   done
 else

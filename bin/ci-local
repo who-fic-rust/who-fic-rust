@@ -33,6 +33,9 @@ Options:
 Environment:
   CARGO_NEXTEST=0   Force cargo test fallback instead of cargo-nextest.
   CI_KEEP_CACHE=1   Keep RUSTC_WRAPPER / kache runner environment variables.
+  CI_ALLOW_MISSING_TOOLS=1
+                    Let --full pass when cargo-hack, cargo-deny or cargo-audit
+                    is unavailable. Without it, --full fails.
 EOF
 }
 
@@ -125,6 +128,14 @@ run_step() {
   fi
 }
 
+# A check that did not run must not look like one that passed.
+missing_tool() {
+  echo "==> missing: $1 (CI_ALLOW_MISSING_TOOLS=1 skips it)" >&2
+  if [ "$LIST_ONLY" != "1" ] && [ "${CI_ALLOW_MISSING_TOOLS:-0}" != "1" ]; then
+    FAILED=1
+  fi
+}
+
 check_docs() {
   if [ -f "$ROOT/llms.json" ] && command -v python3 >/dev/null 2>&1; then
     python3 -m json.tool "$ROOT/llms.json" >/dev/null || return 1
@@ -153,6 +164,10 @@ for idx, raw in enumerate(blocks, 1):
         print(f"docs/index.html: JSON-LD block {idx} must contain a non-empty @graph list", file=sys.stderr)
         sys.exit(1)
 PY
+  fi
+
+  if [ -x "$SCRIPT_DIR/check-doc-claims" ] && command -v python3 >/dev/null 2>&1; then
+    "$SCRIPT_DIR/check-doc-claims" "$ROOT" || return 1
   fi
 
   if [ -d "$ROOT/docs/apt" ]; then
@@ -354,19 +369,19 @@ run_full() {
     run_step "cargo hack each feature (who-fic)" cargo hack check -p who-fic --each-feature --all-targets
     run_step "cargo hack feature powerset (who-fic-core)" cargo hack check -p who-fic-core --feature-powerset --all-targets
   else
-    echo "==> skip: cargo-hack not installed"
+    missing_tool "cargo-hack"
   fi
 
   if command -v cargo-deny >/dev/null 2>&1; then
     run_step "cargo deny check" cargo deny check
   else
-    echo "==> skip: cargo-deny not installed"
+    missing_tool "cargo-deny"
   fi
 
   if command -v cargo-audit >/dev/null 2>&1 && [ -d "${CARGO_HOME:-$HOME/.cargo}/advisory-db" ]; then
     run_step "cargo audit (--no-fetch)" cargo audit --deny warnings --no-fetch
   else
-    echo "==> skip: cargo-audit or local advisory-db unavailable"
+    missing_tool "cargo-audit or its local advisory database"
   fi
 
   if [ -f "$ROOT/fuzz/Cargo.toml" ]; then

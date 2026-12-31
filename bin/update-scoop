@@ -105,7 +105,8 @@ manifest = {
     },
 }
 
-Path(out_path).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+# Bytes, so Windows does not turn the line endings into CRLF.
+Path(out_path).write_bytes((json.dumps(manifest, indent=2) + "\n").encode("utf-8"))
 PYTHON
 
 "$PYTHON" "$(py_path "$root/bin/verify-scoop")" \

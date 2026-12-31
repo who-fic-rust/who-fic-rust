@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+"""Check claims the public pages make against the repository (no Cargo).
+
+Usage: bin/check-doc-claims [ROOT]
+"""
+
+import json
+from pathlib import Path
+import re
+import sys
+
+
+PAGES = (
+    "README.md",
+    "who-fic-cli/README.md",
+    "TUTORIAL.md",
+    "docs/index.html",
+    "llms.txt",
+    "llms.json",
+    "skills/who-fic-rust-skill/SKILL.md",
+)
+APT_URL = "who-fic-rust.github.io/who-fic-rust/apt"
+APT_NOTE = "apt repository currently serves who-fic"
+PS1 = "who-fic-cli-installer.ps1"
+NOTE = "does not verify checksums"
+NEAR = 8
+
+
+def table(text: str, name: str) -> str:
+    found = re.search(rf"(?ms)^\[{re.escape(name)}\]\s*$(.*?)(?=^\[|\Z)", text)
+    return found.group(1) if found else ""
+
+
+def manifest_versions(root: Path) -> dict[str, str]:
+    workspace = (root / "Cargo.toml").read_text(encoding="utf-8")
+    shared = re.search(r'(?m)^version\s*=\s*"([^"]+)"', table(workspace, "workspace.package"))
+    members = re.search(r"(?ms)^members\s*=\s*\[(.*?)\]", table(workspace, "workspace"))
+    if not members:
+        raise ValueError("Cargo.toml: no [workspace] members")
+    versions = {}
+    for member in re.findall(r'"([^"]+)"', members.group(1)):
+        package = table((root / member / "Cargo.toml").read_text(encoding="utf-8"), "package")
+        name = re.search(r'(?m)^name\s*=\s*"([^"]+)"', package)
+        own = re.search(r'(?m)^version\s*=\s*"([^"]+)"', package)
+        inherited = re.search(r"(?m)^version\.workspace\s*=\s*true", package)
+        version = own or (shared if inherited else None)
+        if not name or not version:
+            raise ValueError(f"{member}/Cargo.toml: cannot read the package name and version")
+        versions[name.group(1)] = version.group(1)
+    return versions
+
+
+def site_versions(html: str) -> dict[str, str]:
+    versions = {}
+
+    def walk(node):
+        if isinstance(node, dict):
+            for part in node.get("hasPart", []):
+                versions[part.get("name")] = part.get("version")
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    for raw in re.findall(
+        r"""<script[^>]*type=["']application/ld\+json["'][^>]*>(.*?)</script>""",
+        html,
+        flags=re.I | re.S,
+    ):
+        walk(json.loads(raw))
+    return versions
+
+
+def check_versions(root: Path) -> list[str]:
+    page = root / "docs/index.html"
+    if not page.is_file() or not (root / "Cargo.toml").is_file():
+        return []
+    listed = site_versions(page.read_text(encoding="utf-8"))
+    if not listed:
+        return []
+    actual = manifest_versions(root)
+    return [
+        f"docs/index.html: JSON-LD lists {name} {listed.get(name, 'nowhere')}, "
+        f"Cargo.toml has {actual.get(name, 'no such crate')}"
+        for name in sorted(set(listed) | set(actual))
+        if listed.get(name) != actual.get(name)
+    ]
+
+
+def check_installer_notes(root: Path) -> list[str]:
+    errors = []
+    for relative in PAGES:
+        page = root / relative
+        if not page.is_file():
+            continue
+        lines = page.read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines):
+            # A line that runs the script, not one that only names it.
+            if PS1 not in line or "irm " not in line:
+                continue
+            nearby = " ".join(lines[max(number - NEAR, 0) : number + NEAR + 1])
+            if NOTE not in " ".join(nearby.split()).lower():
+                errors.append(
+                    f"{relative}:{number + 1}: PowerShell install command without "
+                    f"a nearby note that it {NOTE}"
+                )
+    return errors
+
+
+def check_apt_version(root: Path) -> list[str]:
+    """APT is signed by hand after a release, so pages must say when it lags."""
+    indexes = sorted((root / "docs/apt/dists/stable/main").glob("binary-*/Packages"))
+    released_by = root / "bucket/who-fic.json"
+    if not indexes or not released_by.is_file():
+        return []
+    released = json.loads(released_by.read_text(encoding="utf-8"))["version"]
+    served = set()
+    for index in indexes:
+        served.update(re.findall(r"(?m)^Version: (\S+)$", index.read_text(encoding="utf-8")))
+    if not served:
+        raise ValueError("docs/apt: no package versions in the indexes")
+    newest = max(served, key=lambda version: [int(n) for n in re.findall(r"\d+", version)])
+    errors = []
+    for relative in PAGES:
+        page = root / relative
+        if not page.is_file():
+            continue
+        text = " ".join(page.read_text(encoding="utf-8").split()).lower()
+        if APT_URL not in text:
+            continue
+        if released in served:
+            if APT_NOTE in text:
+                errors.append(f"{relative}: APT now serves {released}; remove the note that it lags")
+        elif f"{APT_NOTE} {newest}" not in text:
+            errors.append(
+                f"{relative}: offers APT without saying '{APT_NOTE} {newest}' "
+                f"(the release is {released})"
+            )
+    return errors
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) > 1:
+        sys.exit("usage: bin/check-doc-claims [ROOT]")
+    root = Path(argv[0]) if argv else Path(__file__).resolve().parent.parent
+    errors = check_versions(root) + check_installer_notes(root) + check_apt_version(root)
+    for error in errors:
+        print(error, file=sys.stderr)
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except (OSError, ValueError) as error:
+        sys.exit(f"check-doc-claims: {error}")

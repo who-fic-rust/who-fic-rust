@@ -69,7 +69,10 @@ The APT repository is hosted on GitHub Pages at
 `main`), signed locally with GPG key
 `82BF111F447042D14B08AF68D2724C1A0E3153FD`
 (`https://who-fic-rust.github.io/who-fic-rust/apt/who-fic.asc`). The private
-signing key never leaves the maintainer's machine.
+signing key never leaves the maintainer's machine. Signing follows a release, so
+while `docs/apt` differs from the released version in `bucket/who-fic.json`,
+each public page that offers APT says which version the repository currently
+serves. The note goes once they agree (`bin/check-doc-claims`).
 
 ```sh
 sudo install -d -m 0755 /etc/apt/keyrings
@@ -258,6 +261,7 @@ release checked by SHA-256, and includes `checkver` and `autoupdate`
   `bucket/who-fic.json`), and validates it with `bin/verify-scoop` before
   replacing `<OUTPUT_FILE>`. Validation failures leave existing output intact.
 - `bin/verify-scoop [--expect-version <VERSION>] [--expect-x64 <SHA>] [--expect-arm64 <SHA>] <MANIFEST>`
+  requires LF line endings, so every platform generates the same bytes. It
   runs offline before `bin/update-scoop` replaces its output, during
   `bin/ci-local` doc checks for `bucket/who-fic.json`, and before
   `bin/publish-scoop` contacts GitHub. Parse `<MANIFEST>` as UTF-8 JSON without
@@ -274,7 +278,9 @@ release checked by SHA-256, and includes `checkver` and `autoupdate`
   `who-fic.json` and `who-fic.json.sha256` on the GitHub release
   `who-fic-cli-v<VERSION>` without overwriting: an incomplete pair fails; an
   existing pair is downloaded, checksum-checked, and compared byte-for-byte
-  against `<MANIFEST>` (failing on any difference); when both are absent,
+  against `<MANIFEST>`. The only difference accepted is CRLF line endings in
+  the published file, as in the 0.6.0 asset generated on Windows; its checksum
+  must then match the published bytes. When both are absent,
   `who-fic.json.sha256` is uploaded before `who-fic.json`. Unless
   `--github-only` is set, when `SCOOP_BUCKET_REPO` and `SCOOP_BUCKET_TOKEN`
   are set, it updates `bucket/who-fic.json` in that bucket repository (skipping
@@ -311,7 +317,8 @@ target Unix archive before installing. `sha256.sum` and the per-archive
 `.sha256` files cover all six archives. `cargo-dist 0.33.1`'s generated
 `who-fic-cli-installer.ps1` does not verify checksums; Windows users who want
 SHA-256 verification should use `winget`, `choco`, `scoop`, or check the `.zip` against its
-`.sha256`. The published `dist-manifest.json` also enables
+`.sha256`. Each public page that gives the PowerShell command says next to it
+that the script does not verify checksums (`bin/check-doc-claims`). The published `dist-manifest.json` also enables
 `cargo binstall who-fic-cli` to install prebuilt binaries without compiling.
 
 - `bin/update-dist <VERSION> [OUTPUT_DIRECTORY]` checks all six
@@ -352,6 +359,10 @@ SHA-256 verification should use `winget`, `choco`, `scoop`, or check the `.zip` 
   `.sha256` before its archive.
 
 ## Release binaries
+
+Every checkout in `.github/workflows/release.yml` sets
+`persist-credentials: false`, so build scripts cannot read a write token from
+disk. Upload steps pass the token to `gh` in their own environment.
 
 `.github/workflows/release.yml` builds `who-fic-<VERSION>-<TARGET>.tar.gz`
 (`.zip` for Windows) and its `.sha256` from the tag and attaches both to the

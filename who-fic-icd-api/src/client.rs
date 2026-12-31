@@ -569,8 +569,14 @@ impl IcdApiClient {
             .header("Accept-Language", &self.language)
             .send()
             .await
-            .map_err(IcdApiError::Http)
+            .map_err(transport_error)
     }
+}
+
+/// The request URL holds the caller's search text, and `source()` exposes this
+/// error to anything that prints the chain.
+fn transport_error(error: reqwest::Error) -> IcdApiError {
+    IcdApiError::Http(error.without_url())
 }
 
 // API-1: count delivered bytes even for chunked responses.
@@ -579,7 +585,7 @@ const TOKEN_LIMIT: usize = 64 * 1024;
 
 async fn read_body(mut response: reqwest::Response, limit: usize) -> Result<Vec<u8>, IcdApiError> {
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(IcdApiError::Http)? {
+    while let Some(chunk) = response.chunk().await.map_err(transport_error)? {
         if body
             .len()
             .checked_add(chunk.len())

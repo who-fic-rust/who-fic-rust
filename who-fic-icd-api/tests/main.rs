@@ -844,6 +844,26 @@ async fn transport_failures_map_to_auth_and_http_errors() {
     assert!(std::error::Error::source(&http_err).is_some());
 }
 
+// A55: no link of the error chain may carry the request URL, which holds the
+// search text.
+#[tokio::test]
+async fn transport_error_chain_omits_the_request_url() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    drop(listener);
+
+    let local = IcdApiClient::local(format!("http://{addr}")).build();
+    let error = local.entity_search("sensitivetext").await.unwrap_err();
+    assert!(matches!(error, IcdApiError::Http(_)));
+    let mut link: Option<&dyn std::error::Error> = Some(&error);
+    while let Some(current) = link {
+        let text = format!("{current} {current:?}");
+        assert!(!text.contains("sensitivetext"), "{text}");
+        assert!(!text.contains("/icd/"), "{text}");
+        link = current.source();
+    }
+}
+
 #[tokio::test]
 async fn debug_output_redacts_client_credentials_and_cached_tokens() {
     let server = MockServer::start().await;

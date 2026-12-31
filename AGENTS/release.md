@@ -113,7 +113,8 @@ requirements to dodge it; stop and ask the maintainer.
    `who-fic*/README.md`, `TUTORIAL.md`, `FAQ.md`, `docs/index.html`
    (including its Schema.org JSON-LD block), `llms.txt`, `llms.json`,
    `skills/who-fic-rust-skill/SKILL.md`, and
-   `.github/ISSUE_TEMPLATE/bug_report.md`.
+   `.github/ISSUE_TEMPLATE/bug_report.md`. `bin/check-doc-claims` fails when
+   the JSON-LD versions differ from the crate manifests.
 
 3. Push to **all three** git remotes (this repo's `origin` is configured
    to push to GitHub, GitLab, and Codefloe in one `git push`):
@@ -196,6 +197,11 @@ bin/update-apt <VERSION>
 git add docs/apt && git commit -m "Sign APT repository metadata for who-fic <VERSION>"
 git push origin main
 ```
+
+While APT is behind the released version (`bucket/who-fic.json`), the install
+pages must say "APT repository currently serves who-fic <VERSION>". Remove
+those notes in the commit that adds the new signature; `bin/check-doc-claims`
+fails until the pages and `docs/apt/` agree.
 
 For an older tag, dispatch the workflow as above. The workflow and
 `bin/update-apt` use `bin/prepare-deb` to package the executable from

@@ -14,6 +14,16 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 - Windows Chocolatey (`choco`) packaging and publishing for `who-fic` (`x64` and `arm64`, SHA-256 verified via `Install-ChocolateyZipPackage`): generator `bin/choco-package`, offline source and `.nupkg` verifier `bin/verify-choco`, non-clobbering GitHub release + Chocolatey Community Repository publisher `bin/publish-choco`, automated `choco` pack/install/uninstall/publish job on `windows-latest` in `.github/workflows/release.yml`, and offline regression tests in `bin/test-release-scripts`.
 - Windows Scoop packaging and publishing for `who-fic` (`64bit` and `arm64`, SHA-256 verified): in-repo Scoop bucket manifest `bucket/who-fic.json` (pointing at `0.6.0`), generator `bin/update-scoop`, offline verifier `bin/verify-scoop` (also run in `bin/ci-local`), non-clobbering GitHub release + optional external Scoop bucket publisher `bin/publish-scoop`, automated `scoop` job on `windows-latest` in `.github/workflows/release.yml`, `bucket/*` classification in `bin/ci-changes`, and offline regression tests in `bin/test-release-scripts` and `bin/test-ci-local`.
 
+### Fixed
+
+- `who-fic-icd-api`: `IcdApiError::Http` no longer carries the request URL, so printing the error chain does not reveal search text. (Audit A55.)
+- `.githooks/pre-push` checks the pushed commit, not the working tree, when there are uncommitted or untracked files. (A51.)
+- `bin/update-scoop` writes LF line endings on Windows too, and `bin/publish-scoop` accepts the CRLF manifest already attached to the 0.6.0 release. (A50.)
+- Release workflow checkouts no longer keep the write token on disk. (A53.)
+- `bin/ci-local --full` fails when a required tool is missing; `CI_ALLOW_MISSING_TOOLS=1` allows it. (A56.)
+- The public site's crate versions are current, and the install pages say that the PowerShell installer does not verify checksums. `bin/check-doc-claims` checks both. (A49, A54.)
+- Install pages say which version APT serves while it is behind the release, and `bin/check-doc-claims` requires it. Signing 0.6.0 is still to be done. (A52.)
+
 ## who-fic* [0.10.0], who-fic-linearization [0.6.0], who-fic-claml [0.7.0], who-fic-icd-api [0.8.0], who-fic-fake [0.5.0], and who-fic-cli [0.6.0] - 2026-12-29
 
 ### Changed (breaking)
