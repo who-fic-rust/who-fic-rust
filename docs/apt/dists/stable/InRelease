@@ -5,25 +5,25 @@ Origin: who-fic-rust
 Label: who-fic
 Suite: stable
 Codename: stable
-Date: Mon, 28 Dec 2026 12:45:42 UTC
+Date: Thu, 31 Dec 2026 11:41:22 UTC
 Architectures: amd64 arm64
 Components: main
 Description: Command-line interface for the WHO Family of International Classifications
 SHA256:
- 8056958e344e0990f60cbfc46df7ab63f3bcefb11ffc0f2a9a45a533e6271dbb              707 main/binary-amd64/Packages
- 7006cab6365370fbbdf79e30721b29c380a860262348c418ba6d0aea80ae509c              482 main/binary-amd64/Packages.gz
- 2284d692a09892c0dcc333a0752a04ba1d5e2fd9c776d9c3c0f1e1cec6581a08              707 main/binary-arm64/Packages
- 21460b502b697e131670b02443de29c13fc8d61cff2b115c87a1f62a053ae3ce              483 main/binary-arm64/Packages.gz
+ c77bd281bcc060c158022a9d2a59efaaa342ffd252f04278c052a13bfbe02424              707 main/binary-amd64/Packages
+ edc7264b9aa9d620537f8cd95473e5f3aa480a717d83690a98d16adcb31ccab4              480 main/binary-amd64/Packages.gz
+ 3df42ba5c02ef569f4e1cdd7472ebbc3fb7e1731fc4fc8276ea7ad71765ca217              707 main/binary-arm64/Packages
+ b52dcc0c352dba000e64dd0d493e0bbf483441973b80b74fb4bace668229e74a              483 main/binary-arm64/Packages.gz
 SHA512:
- 71da7c5242a7820eafd11c75ecebcd5fec0719455eeb73a8ecbf61dd9e10d90c08f348684d7af42ad0eae43fffe3e220243cc948230bd5c1785aded2e69949be              707 main/binary-amd64/Packages
- e51e9af49fa74c859465b6e1250d769c8545c71907a69868e7b94e38bb4491f033c8c146ab1ca163fa3e4bd9132bed472f108032e976ba7ca297387a55183cf1              482 main/binary-amd64/Packages.gz
- ae28d05a2cef6559d80651662c455aaecfbf5beeb4c7006b0932eebdb46e7c438f2f603593009e04f6f901244527414db88593d901b0ac50c90f27e7aa66f097              707 main/binary-arm64/Packages
- a7a9e76777acade58f831e951502d35a50a38053f158bd4afc4200cb6f91b87d8427f1d76b38a3583e6e65916f8404dc8e0c3f80961b9df96d826f83bcbc912d              483 main/binary-arm64/Packages.gz
+ 16cacd6eb8aad1873e9e0456547380de1e8599f80571e9ce6c8b54a4004e0088837474f2bfb9799caf770264f18fb296cf1a8a523948a3f18281845476a97cc5              707 main/binary-amd64/Packages
+ bac2488d32d3122b741a9f9884114839550b7ca3d432cde8399e7b9e459b81b638edffa2baa08382a8988a5bea301a5b6e1902cea7c022b1c5749f7cadbe24b9              480 main/binary-amd64/Packages.gz
+ 749218ce2a38ced37114d1b0bb59f4a39d4e826bb281312416cc2c50b6ae3cd5979970fd424cd911241e859f70dbb12b6ea11d6eb1aa1f6281147bf8132ef0c4              707 main/binary-arm64/Packages
+ a496d228063441fa2a914c5656eee383863b1fdae011552cb46b40266e1b5690df2fa2b536db816d8341547d400ad5081e82f5d0d79b063be195c563cf0cab2c              483 main/binary-arm64/Packages.gz
 -----BEGIN PGP SIGNATURE-----
 
-iJEEARYIADkWIQSCvxEfRHBC0UsIr2jSckwaDjFT/QUCazJZ9hsUgAAAAAAEAA5t
-YW51MiwyLjUrMS4xMiwwLDMACgkQ0nJMGg4xU/2CCAEA7n3VL1XALpLY7VgT2+do
-2sHrflg5E+a9pSYtVQ9VtlQBAK1ZZWZjC4aY/tArutuM5ycU5uoE1Du3GswzsRhb
-6bQM
-=6Wsc
+iJEEARYIADkWIQSCvxEfRHBC0UsIr2jSckwaDjFT/QUCazY/YhsUgAAAAAAEAA5t
+YW51MiwyLjUrMS4xMiwwLDMACgkQ0nJMGg4xU/00LAD+JroqTgyYIdbgPZR7lTZf
+NxTvH6e358V3O9w6ILuL4IkBAPuPqqov/cpd0doE6srom7uYwWBBsNxp/lje+UA8
+m4AF
+=gEXS
 -----END PGP SIGNATURE-----

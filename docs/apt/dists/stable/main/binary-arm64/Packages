@@ -1,16 +1,16 @@
 Package: who-fic
-Version: 0.5.0
+Version: 0.6.0
 Architecture: arm64
 Maintainer: Joel Parker Henderson <joel@joelparkerhenderson.com>
-Installed-Size: 1379
+Installed-Size: 1377
 Section: science
 Priority: optional
 Homepage: https://github.com/who-fic-rust/who-fic-rust
 Description: Command-line interface for the WHO Family of International Classifications
  Unofficial command-line tool for the ICD-10, ICD-11, ICF and ICHI code
  formats. Contains no WHO classification content.
-Filename: pool/main/who-fic_0.5.0_arm64.deb
-Size: 383056
-SHA256: 91d1a637a7bb5bc5f45366690a178f93dd6afbc364efd992ecd1c068ff91fcab
-SHA512: 454780c55552e075566ef9d26d5bf0b5ec60e32a655b05611e33cdd7a2054d9490a46d7c18396b867903180a370754f0ec1b7e141ffa02c4998252789db466f0
+Filename: pool/main/who-fic_0.6.0_arm64.deb
+Size: 382604
+SHA256: de664c1001c0a77c65010cca9a6ca3e34a58905e23c66637d8a65f7c0270b42a
+SHA512: 89648ec41457d4b8b68ed085033c3fc9c8d78a0878a228af1f01e80d936eab811482bee351a89a71f8aff3e042e5bd8c58621ebc5d5823778a62406d66eec2a2
 

@@ -22,7 +22,7 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 - Release workflow checkouts no longer keep the write token on disk. (A53.)
 - `bin/ci-local --full` fails when a required tool is missing; `CI_ALLOW_MISSING_TOOLS=1` allows it. (A56.)
 - The public site's crate versions are current, and the install pages say that the PowerShell installer does not verify checksums. `bin/check-doc-claims` checks both. (A49, A54.)
-- Install pages say which version APT serves while it is behind the release, and `bin/check-doc-claims` requires it. Signing 0.6.0 is still to be done. (A52.)
+- The APT repository is signed for 0.6.0. While it is behind a release, install pages say which version it serves, and `bin/check-doc-claims` requires it. (A52.)
 
 ## who-fic* [0.10.0], who-fic-linearization [0.6.0], who-fic-claml [0.7.0], who-fic-icd-api [0.8.0], who-fic-fake [0.5.0], and who-fic-cli [0.6.0] - 2026-12-29
 

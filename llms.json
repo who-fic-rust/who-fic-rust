@@ -109,8 +109,7 @@
           "sudo chmod 0644 /etc/apt/keyrings/who-fic.asc /etc/apt/sources.list.d/who-fic.list",
           "sudo apt update",
           "sudo apt install who-fic"
-        ],
-        "note": "The APT repository currently serves who-fic 0.5.0; for 0.6.0, use the .deb on the releases page."
+        ]
       },
       "winget": {
         "platforms": [

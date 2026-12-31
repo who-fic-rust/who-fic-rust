@@ -268,9 +268,6 @@ sudo apt update
 sudo apt install who-fic
 ```
 
-The APT repository currently serves who-fic 0.5.0. For 0.6.0, download the
-`.deb` from the releases page and run `sudo apt install ./<FILE>.deb`.
-
 Windows, with [winget](https://learn.microsoft.com/windows/package-manager/winget/):
 
 ```sh

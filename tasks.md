@@ -1233,7 +1233,7 @@ and the locked fuzz build passed.
       updated `Formula/who-fic.rb` in both this repository and
       `who-fic-rust/homebrew-tap`, and generated `0.6.0` winget manifests in
       `target/winget/manifests/w/who-fic-rust/who-fic/0.6.0`.
-- [ ] Run `bin/update-apt 0.6.0` interactively in a terminal with GPG
+- [x] Run `bin/update-apt 0.6.0` interactively in a terminal with GPG
       pinentry to sign `docs/apt/` with `82BF111F447042D14B08AF68D2724C1A0E3153FD`,
       then commit and push `docs/apt/` so `Pages` deploys `/apt` for `0.6.0`.
 - [ ] Submit `0.6.0` winget manifests (`bin/winget-manifests 0.6.0`) to
