@@ -2,7 +2,7 @@
 class WhoFic < Formula
   desc "Command-line interface for the WHO Family of International Classifications"
   homepage "https://github.com/who-fic-rust/who-fic-rust"
-  version "0.6.0"
+  version "0.6.1"
   license any_of: [
     "MIT",
     "Apache-2.0",
@@ -14,11 +14,11 @@ class WhoFic < Formula
   ]
 
   bottle do
-    root_url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.0"
-    sha256 cellar: :any_skip_relocation, arm64_big_sur: "e23e749ea8ce7481ed52112bd119125c54df663274f219aab0dc1c3271c8fbdd"
-    sha256 cellar: :any_skip_relocation, big_sur:       "c20421d3e8c64a793f80c12d6f8c1ad25c474c15b1ec12ec5c75bc68b8703aa6"
-    sha256 cellar: :any_skip_relocation, arm64_linux:   "a74280ea311ffb3dcaee8fc8f0693a599e537f0f5fa4437f95cf54ddaede6d46"
-    sha256 cellar: :any_skip_relocation, x86_64_linux:  "eec0111ce32a46812f0e6d84a50f6ff44cfec3730b6ac097c08ec40f1ebec8de"
+    root_url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.1"
+    sha256 cellar: :any_skip_relocation, arm64_big_sur: "18658fda2497300b92f0bd0d1ef93ca9f451a579ee913a5e00e142096322285d"
+    sha256 cellar: :any_skip_relocation, big_sur:       "a01280ce617ccd16b29878ed4e8cfabaee3a0e0d9d89c44e40d1889cb2fa1718"
+    sha256 cellar: :any_skip_relocation, arm64_linux:   "80e13ce4706aea4ba783eb4b40a287adebd06edab093c32e943119cb69111fd7"
+    sha256 cellar: :any_skip_relocation, x86_64_linux:  "1ef7ccc37885898f85d2e6585eefbe54975c71951d1493a4ccae7a273137b3b9"
   end
 
   head do
@@ -28,23 +28,23 @@ class WhoFic < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.0/who-fic-0.6.0-aarch64-apple-darwin.tar.gz"
-      sha256 "bb6d60dc84353a8b55b7a6dd5e823b6dbf1654f332286e3cec82abe644c8679d"
+      url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.1/who-fic-0.6.1-aarch64-apple-darwin.tar.gz"
+      sha256 "758af5a143825f0a945d6d0cb91a834f43899b9fda646d5304122f788719dca5"
     end
     on_intel do
-      url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.0/who-fic-0.6.0-x86_64-apple-darwin.tar.gz"
-      sha256 "01b2a65ac742e1510378396a49928db577a75939f168e4312d5b8f4bf1fbc1bb"
+      url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.1/who-fic-0.6.1-x86_64-apple-darwin.tar.gz"
+      sha256 "89042e1603edeafcdbb947d6da7b4ca26781e043c2a04daa1bd99534ec64b09a"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.0/who-fic-0.6.0-aarch64-unknown-linux-musl.tar.gz"
-      sha256 "fea8bf579ceec0b1a51c546c9ee17026b0154aec915bc23a154b5d14ef359182"
+      url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.1/who-fic-0.6.1-aarch64-unknown-linux-musl.tar.gz"
+      sha256 "b758ee04ce803b37240711ea83cc8c60ce16e6eee7e874d8305690663a6a549d"
     end
     on_intel do
-      url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.0/who-fic-0.6.0-x86_64-unknown-linux-musl.tar.gz"
-      sha256 "76de2920906dadda046066134f9e716be426114af428e571a7efe8297ff91f41"
+      url "https://github.com/who-fic-rust/who-fic-rust/releases/download/who-fic-cli-v0.6.1/who-fic-0.6.1-x86_64-unknown-linux-musl.tar.gz"
+      sha256 "6d3e1574c284c69ae16dec3fc606e76d5b571e8995923de20c630fc940ca8b6c"
     end
   end
 
