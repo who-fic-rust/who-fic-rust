@@ -25,6 +25,13 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 - Release binaries, from the next release on, carry signed build provenance, checked with `gh attestation verify`. (A14.)
 - The architecture spec no longer says that every public item has a rustdoc example. (A45.)
 
+## who-fic-cli [0.6.1] - 2027-01-01
+
+### Fixed
+
+- `who-fic` with no arguments prints the help and exits 0, instead of printing usage and exiting 2. winget's validation runs it that way.
+- `who-fic --help` no longer shows a Rust code example from the library documentation.
+
 ## who-fic-icd-api [0.8.1] - 2027-01-01
 
 ### Fixed
