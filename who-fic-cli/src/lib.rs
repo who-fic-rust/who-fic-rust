@@ -29,7 +29,7 @@ use who_fic_fake::{Fake, FakeError, Kind, MAX_COUNT, Record, UnknownKindError};
 /// assert!(who_fic_cli::Cli::try_parse_from(["who-fic", "fake"]).is_ok());
 /// ```
 #[derive(Debug, Parser)]
-#[command(name = "who-fic", version, about)]
+#[command(name = "who-fic", version, about, long_about = None)]
 pub struct Cli {
     /// What to do.
     #[command(subcommand)]

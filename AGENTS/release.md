@@ -274,9 +274,10 @@ Open a pull request that adds that directory, and nothing else, to
 it first with `winget validate --manifest <DIRECTORY>` and
 `winget install --manifest <DIRECTORY>`. Microsoft's bot validates the pull
 request and asks first-time contributors to accept a license agreement; only
-the maintainer can do that. The bot runs `who-fic.exe` without arguments, which
-prints the usage and exits 2, so it may add `Validation-Executable-Error`. In
-that case, comment that `who-fic.exe --version` is the command to run; a
+the maintainer can do that. The bot runs `who-fic.exe` without arguments. Through
+`who-fic` 0.6.0 that prints the usage and exits 2, so it may add
+`Validation-Executable-Error`; later versions print the help and exit 0. For
+an affected version, comment that `who-fic.exe --version` is the command to run; a
 Windows Package Manager administrator then reviews it. Once the first pull request is merged, remove the
 "not in Microsoft's repository yet" notes from the install directions
 (`README.md`, `who-fic-cli/README.md`, `TUTORIAL.md`, `docs/index.html`,

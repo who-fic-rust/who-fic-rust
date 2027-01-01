@@ -65,7 +65,6 @@ fn invalid_arguments_exit_2_and_print_nothing_on_stdout() {
         &["fake", "--seed", "-1"],
         &["fake", "--format", "xml"],
         &["unknown"],
-        &[],
     ] {
         let output = who_fic(args);
         assert_eq!(output.status.code(), Some(2_i32), "{args:?}");
@@ -78,6 +77,17 @@ fn invalid_arguments_exit_2_and_print_nothing_on_stdout() {
 fn help_and_version_succeed() {
     assert!(stdout(&["--help"]).contains("fake"));
     assert!(stdout(&["--version"]).starts_with("who-fic "));
+}
+
+#[test]
+fn no_arguments_prints_the_help_and_exits_0() {
+    let output = who_fic(&[]);
+    assert_eq!(output.status.code(), Some(0_i32), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(help, stdout(&["--help"]));
+    // The library's rustdoc examples are not user help.
+    assert!(!help.contains("```"), "{help}");
 }
 
 #[test]

@@ -503,8 +503,11 @@ succeeds.
 
 ## Exit status
 
-- `0`: success, `--help`, `--version`, or the reader closed stdout early
-  (`who-fic fake | head`).
+- `0`: success, `--help`, `--version`, no arguments at all, or the reader
+  closed stdout early (`who-fic fake | head`). The binary treats `who-fic`
+  with no arguments as `who-fic --help`: the help goes to stdout. Package
+  validators run it that way. The library's `Cli` still requires a
+  subcommand.
 - `1`: `check` found an invalid code, or input, generation or output failed;
   the reason is on stderr when available. A broken pipe during stdin reads
   or the seed notice on stderr counts as a failure.
