@@ -23,7 +23,7 @@ The five crates `who-fic`, `who-fic-core`, `who-fic-icd`, `who-fic-icf` and
 - The public site's crate versions are current, and the install pages say that the PowerShell installer does not verify checksums. `bin/check-doc-claims` checks both. (A49, A54.)
 - The APT repository is signed for 0.6.0. While it is behind a release, install pages say which version it serves, and `bin/check-doc-claims` requires it. (A52.)
 
-## who-fic-icd-api [0.8.1] - 2026-12-31
+## who-fic-icd-api [0.8.1] - 2027-01-01
 
 ### Fixed
 

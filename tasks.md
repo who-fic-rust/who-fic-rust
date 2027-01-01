@@ -1067,6 +1067,14 @@ engineering work for this repository); real WHO export samples as fixtures
 the zero-dependency grammar policy); unchecked constructors; formal
 verification and `loom` (no shared mutable state beyond one `Mutex`).
 
+## who-fic-icd-api 0.8.1 (2027-01-01)
+
+- [x] Published `who-fic-icd-api` `0.8.1` from `a1294cd` (pull request 3):
+      `IcdApiError::Http` no longer carries the request URL (audit A55). It
+      waited for `who-fic-icd` `0.10.0` to pass the two-day minimum age, with
+      no override. Tagged `who-fic-icd-api-v0.8.1` on all three remotes. The
+      downloaded package matches the checksum in the crates.io index.
+
 ## Backlog / future subcrates (not scheduled)
 
 - [ ] Semantic cluster validation for ICD-11 postcoordination (needs WHO data).
