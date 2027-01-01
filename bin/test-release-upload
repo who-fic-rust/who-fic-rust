@@ -32,8 +32,41 @@ ruby -ryaml -e '
     abort "all platforms need dispatch tools" if tools.fetch("if").include?("runner.os")
     File.write("#{job}-tools.sh", copy.fetch("run"))
   end
+  # A14: released binaries carry signed build provenance.
+  %w[build dist].each do |job|
+    permissions = jobs.fetch(job).fetch("permissions")
+    abort "#{job} cannot sign provenance" unless
+      permissions["id-token"] == "write" && permissions["attestations"] == "write"
+    step = jobs.fetch(job).fetch("steps").find { |s| s["name"] == "Attest build provenance" }
+    abort "#{job} must attest with a pinned actions/attest" unless
+      step && step.fetch("uses").match?(%r{\Aactions/attest@[0-9a-f]{40}\z})
+    abort "#{job} must use the default provenance predicate" if
+      step.fetch("with").keys.any? { |key| key.start_with?("predicate") }
+  end
+  names = ->(job) { jobs.fetch(job).fetch("steps").map { |s| s["name"] } }
   steps = jobs.fetch("build").fetch("steps")
-  puts steps.find { |step| step["name"] == "Package and attach to the release" }.fetch("run")
+  package = names.call("build").index("Package the release files")
+  attest = names.call("build").index("Attest build provenance")
+  attach = names.call("build").index("Attach to the release")
+  # A failed attestation must stop before anything irreversible is uploaded.
+  abort "build must package, attest, then attach" unless
+    package && attest && attach && package < attest && attest < attach
+  abort "packaging must not upload" if steps[package].fetch("run").include?("gh release upload")
+  step = steps[attest]
+  abort "build must attest only the files this run uploads" unless
+    step.fetch("with") == { "subject-checksums" => "provenance.sha256" } &&
+    step.fetch("if") == "hashFiles(\x27provenance.sha256\x27) != \x27\x27"
+  # publish-dist proves the published files match, so a rerun may attest them.
+  dist = jobs.fetch("dist").fetch("steps")
+  publish = names.call("dist").index("Generate and attach cargo-dist assets")
+  abort "dist must attest after publishing" unless publish < names.call("dist").index("Attest build provenance")
+  abort "dist must attest the generated directory" unless
+    dist[publish].fetch("id") == "dist" &&
+    dist[publish].fetch("run").include?(%q(>> "$GITHUB_OUTPUT")) &&
+    dist[names.call("dist").index("Attest build provenance")].fetch("with") ==
+      { "subject-path" => "${{ steps.dist.outputs.dir }}/*" }
+  puts steps[package].fetch("run")
+  puts steps[attach].fetch("run")
 ' "$root/.github/workflows/release.yml" > attach.sh
 
 # Simulate a tag predating the packaging tools. Only scripts and dist config
@@ -143,8 +176,13 @@ test "$winners" = 1 || { cat first.log second.log >&2; exit 1; }
 test "$(ls assets | wc -l | tr -d ' ')" = 4
 test "$(sort -u uploads | wc -l | tr -d ' ')" = 4
 mv uploads initial-uploads
+# Provenance covers exactly the new files, with the digests that were uploaded.
+for writer in writer1 writer2; do
+  test "$(wc -l < "$writer/provenance.sha256" | tr -d ' ')" = 2
+done
 attach current verified
 test ! -e uploads
+test ! -e verified/provenance.sha256
 
 # Backfill: when only the .deb pair is missing, verify the .tar.gz pair and upload only the .deb pair.
 mv "assets/$deb_name" saved-deb
@@ -153,6 +191,7 @@ attach current backfill-deb
 test "$(wc -l < uploads | tr -d ' ')" = 2
 printf '%s.sha256\n%s\n' "$deb_name" "$deb_name" > expected-backfill
 cmp uploads expected-backfill
+cmp "assets/$deb_name.sha256" backfill-deb/provenance.sha256
 # The fresh build contains "backfill-deb". The published archive contains
 # the winning writer's bytes. Repackaging it must reproduce the original deb.
 cmp saved-deb "assets/$deb_name"
@@ -266,6 +305,7 @@ PY
   attach current "windows-$arch"
   printf '%s.sha256\n%s\n' "$name" "$name" > expected-windows
   cmp uploads expected-windows
+  cmp "assets/$name.sha256" "windows-$arch/provenance.sha256"
   mv uploads "uploads-$arch"
   # Windows sha256sum may mark binary files and use CRLF.
   digest="$(shasum -a 256 "assets/$name")"

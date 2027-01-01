@@ -336,11 +336,13 @@ Rules this workspace enforces:
   known-bad codes (with the expected error variant).
 - Property tests: parse→format→parse round trip; arbitrary strings never
   panic the parser.
-- Doc tests: every public item has compiling rustdoc examples. In
-  `who-fic-icd-api`, the async network methods and top-level client example
-  require live WHO credentials and network access, so they are marked
-  `no_run`; synchronous constructors, builders, response types, and all
-  offline crates execute as runnable doctests.
+- Doc tests: every public item is documented, which `missing_docs` enforces.
+  The main types, parsers, constructors and client methods have rustdoc
+  examples; plain accessors and constants may be described in prose alone,
+  and nothing checks that an item has an example. Examples that exist are
+  compiled. In `who-fic-icd-api`, the async network methods and top-level
+  client example require a server, so they are marked `no_run`; the others
+  run as doctests.
 - `who-fic-icd-api`'s test suite runs entirely against a local `wiremock`
   mock server — no live WHO credentials or network access required.
 - Umbrella crate and core: build under the feature power set (`cargo hack`,

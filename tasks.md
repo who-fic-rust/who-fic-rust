@@ -1067,6 +1067,18 @@ engineering work for this repository); real WHO export samples as fixtures
 the zero-dependency grammar policy); unchecked constructors; formal
 verification and `loom` (no shared mutable state beyond one `Mutex`).
 
+## Audit retest (2026-12-31)
+
+Findings A1–A48 of the earlier audits, checked again against `050bc3b`. Two
+were still partly open.
+
+- [x] A14: the release workflow attests build provenance for the binaries it
+      uploads. It had been left out of AUD-14.
+- [x] A45: `specs/architecture.md` no longer says that every public item has a
+      rustdoc example.
+- [ ] Confirm `gh attestation verify` on a file from the next release; the
+      new steps have only run in the offline test.
+
 ## who-fic-icd-api 0.8.1 (2027-01-01)
 
 - [x] Published `who-fic-icd-api` `0.8.1` from `a1294cd` (pull request 3):

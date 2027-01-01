@@ -409,6 +409,19 @@ first and then the archive or package, without overwriting either. An upload
 conflict fails the job. A partial pair requires manual review before another
 release attempt.
 
+Released binaries carry signed build provenance from `actions/attest`. The
+build job attests the archives and Debian packages that the run built and
+is about to upload, before uploading them, so a failed attestation
+publishes nothing. It does not attest a file that was already published,
+so releases older than this rule have no provenance for their platform
+archives. The `cargo-dist` job attests its generated files after
+`bin/publish-dist` has matched them against the release. To check a
+downloaded file:
+
+```sh
+gh attestation verify <FILE> --repo who-fic-rust/who-fic-rust
+```
+
 `bin/verify-unix-archive [--dist | --bottle VERSION] TARGET ARCHIVE [OUTPUT]`
 checks a tar archive offline. Callers verify published release checksums
 separately. Reject unsafe archive paths (absolute paths or `..` traversal)
