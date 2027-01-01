@@ -803,7 +803,7 @@ The [December 25 audit](docs/audits/2026-12-25.md) records these failures.
       Verified all three schemas, both ZIP checksums and both PE
       architectures. The [binary workflow](https://github.com/who-fic-rust/who-fic-rust/actions/runs/52038833345)
       ran the command on Windows x64 and arm64.
-- [ ] [Submit winget 0.5.0 to Microsoft](https://github.com/microsoft/winget-pkgs/compare/master...joelparkerhenderson:winget-pkgs:who-fic-rust.who-fic-0.5.0?expand=1).
+- [x] Superseded by pull request 517201: [Submit winget 0.5.0 to Microsoft](https://github.com/microsoft/winget-pkgs/compare/master...joelparkerhenderson:winget-pkgs:who-fic-rust.who-fic-0.5.0?expand=1).
       GitHub denied `CreatePullRequest` for the maintainer account and
       returned HTTP 404 on the REST retry. No PR was created. Check
       permissions and submit the existing three-file branch once.
@@ -1076,8 +1076,9 @@ were still partly open.
       uploads. It had been left out of AUD-14.
 - [x] A45: `specs/architecture.md` no longer says that every public item has a
       rustdoc example.
-- [ ] Confirm `gh attestation verify` on a file from the next release; the
-      new steps have only run in the offline test.
+- [x] `gh attestation verify` passes on the six platform archives, both
+      `.deb` packages, the shell installer and one `cargo-dist` archive of
+      `who-fic-cli` 0.6.1.
 
 ## who-fic-icd-api 0.8.1 (2027-01-01)
 
@@ -1086,6 +1087,19 @@ were still partly open.
       waited for `who-fic-icd` `0.10.0` to pass the two-day minimum age, with
       no override. Tagged `who-fic-icd-api-v0.8.1` on all three remotes. The
       downloaded package matches the checksum in the crates.io index.
+
+## who-fic-cli 0.6.1 (2027-01-01)
+
+- [x] `who-fic` with no arguments prints the help and exits 0.
+- [x] Published `who-fic-cli` `0.6.1` from `f564398` and tagged
+      `who-fic-cli-v0.6.1`. The release run `53173856397` built the binaries,
+      packages and installers with build provenance.
+- [x] Homebrew formula and tap, signed APT metadata and the Scoop manifest
+      point at 0.6.1. Pushed 0.6.1 to Chocolatey.
+- [ ] Run `brew upgrade who-fic && brew test who-fic`; the release session
+      could not write to `/opt/homebrew`.
+- [ ] [winget pull request 517201](https://github.com/microsoft/winget-pkgs/pull/517201)
+      now holds 0.6.1 and awaits Microsoft. Pull request 515247 is closed.
 
 ## Backlog / future subcrates (not scheduled)
 
@@ -1256,8 +1270,8 @@ and the locked fuzz build passed.
 - [x] Run `bin/update-apt 0.6.0` interactively in a terminal with GPG
       pinentry to sign `docs/apt/` with `82BF111F447042D14B08AF68D2724C1A0E3153FD`,
       then commit and push `docs/apt/` so `Pages` deploys `/apt` for `0.6.0`.
-- [ ] Submit `0.6.0` winget manifests (`bin/winget-manifests 0.6.0`) to
-      `microsoft/winget-pkgs` once maintainer permissions/CLA are ready.
+- [x] Submitted `0.6.0` winget manifests in pull request 517201; 0.6.1
+      replaced them (see below).
 - [ ] Peel annotated tags (`^{commit}`) in `.githooks/pre-push` so pushing
       multiple release tags pointing to the same commit reuses the single
       cached smoke stamp instead of re-running per tag object SHA.
